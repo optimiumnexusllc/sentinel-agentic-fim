@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"strconv"
 	"strings"
 	"time"
@@ -20,10 +21,10 @@ import (
 func newID(prefix string) string {
 	b := make([]byte, 9)
 	rand.Read(b)
-	return prefix + "_" + strings.ToLower(strings.TrimRight(base32(b), "="))
+	return prefix + "_" + strings.ToLower(strings.TrimRight(idBase32(b), "="))
 }
 
-func base32(b []byte) string {
+func idBase32(b []byte) string {
 	const alpha = "abcdefghijklmnopqrstuvwxyz234567"
 	var sb strings.Builder
 	var buf uint64
@@ -47,6 +48,8 @@ func randToken(n int) string {
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
+
+func newSHA() hash.Hash { return sha256.New() }
 
 func sha256Hex(b []byte) string {
 	h := sha256.Sum256(b)

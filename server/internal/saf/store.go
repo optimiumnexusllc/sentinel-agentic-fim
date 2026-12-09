@@ -40,6 +40,10 @@ type Store struct {
 	Secrets    map[string]*EnrollSecret
 	Carves     map[string]*Carve
 	SettingsKV map[string]*Settings
+	Versions   map[string]*FileVersion
+	Hashes     map[string]*HashEntry
+	Approvals  map[string]*Approval
+	Pages      map[string]*PaymentPage
 
 	nodeKeys map[string]string // sha256(node_key) -> host id
 
@@ -49,6 +53,8 @@ type Store struct {
 	evDay     string
 
 	evMu sync.Mutex
+
+	lock *os.File
 }
 
 type journalRec struct {
@@ -62,12 +68,17 @@ func OpenStore(dir string, maxEvents int) (*Store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "events"), 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{
+	lk, err := lockDataDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{lock: lk,
 		dir: dir, maxEvents: maxEvents,
 		Hosts: map[string]*Host{}, Users: map[string]*User{}, Profiles: map[string]*Profile{},
 		Rules: map[string]*Rule{}, Changes: map[string]*Change{}, Alerts: map[string]*Alert{},
 		Baselines: map[string]*Baseline{}, Queries: map[string]*DistQuery{}, Secrets: map[string]*EnrollSecret{},
 		Carves: map[string]*Carve{}, SettingsKV: map[string]*Settings{}, nodeKeys: map[string]string{},
+		Versions: map[string]*FileVersion{}, Hashes: map[string]*HashEntry{}, Approvals: map[string]*Approval{}, Pages: map[string]*PaymentPage{},
 	}
 	for _, f := range []string{"snapshot.jsonl", "journal.jsonl"} {
 		if err := s.replay(filepath.Join(dir, f)); err != nil {
@@ -152,6 +163,14 @@ func (s *Store) apply(r journalRec) {
 		applyTo(s.Carves, r)
 	case "settings":
 		applyTo(s.SettingsKV, r)
+	case "versions":
+		applyTo(s.Versions, r)
+	case "hashes":
+		applyTo(s.Hashes, r)
+	case "approvals":
+		applyTo(s.Approvals, r)
+	case "pages":
+		applyTo(s.Pages, r)
 	}
 }
 
@@ -186,6 +205,8 @@ func (s *Store) compact() error {
 		writeTable(w, "rules", s.Rules), writeTable(w, "changes", s.Changes), writeTable(w, "alerts", s.Alerts),
 		writeTable(w, "baselines", s.Baselines), writeTable(w, "queries", s.Queries), writeTable(w, "secrets", s.Secrets),
 		writeTable(w, "carves", s.Carves), writeTable(w, "settings", s.SettingsKV),
+		writeTable(w, "versions", s.Versions), writeTable(w, "hashes", s.Hashes), writeTable(w, "approvals", s.Approvals),
+		writeTable(w, "pages", s.Pages),
 	} {
 		if e != nil {
 			f.Close()
@@ -256,6 +277,9 @@ func (s *Store) Close() {
 	s.compact()
 	s.jw.Flush()
 	s.journal.Close()
+	if s.lock != nil {
+		s.lock.Close()
+	}
 }
 
 func (s *Store) HostByNodeKey(hash string) *Host {
@@ -298,19 +322,28 @@ func (s *Store) loadEvents() error {
 }
 
 // AppendEvent stores an event (segment file + ring). Safe for concurrent use.
-func (s *Store) AppendEvent(e *Event) {
-	s.evMu.Lock()
-	defer s.evMu.Unlock()
-	day := e.TS.UTC().Format("20060102")
+// segment switches to today's segment (by arrival date): past segments stay
+// immutable so they can be sealed. Caller holds evMu.
+func (s *Store) segment() {
+	day := time.Now().UTC().Format("20060102")
 	if s.evDay != day || s.evFile == nil {
 		if s.evFile != nil {
+			s.evFile.Sync()
 			s.evFile.Close()
 		}
 		f, err := os.OpenFile(filepath.Join(s.dir, "events", "events-"+day+".jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 		if err == nil {
 			s.evFile, s.evDay = f, day
+		} else {
+			s.evFile = nil
 		}
 	}
+}
+
+func (s *Store) AppendEvent(e *Event) {
+	s.evMu.Lock()
+	defer s.evMu.Unlock()
+	s.segment()
 	if s.evFile != nil {
 		b, _ := json.Marshal(e)
 		s.evFile.Write(append(b, '\n'))
@@ -326,6 +359,7 @@ func (s *Store) AppendEvent(e *Event) {
 func (s *Store) UpdateEvent(e *Event) {
 	s.evMu.Lock()
 	defer s.evMu.Unlock()
+	s.segment()
 	if s.evFile != nil {
 		b, _ := json.Marshal(e)
 		s.evFile.Write(append(b, '\n'))
@@ -368,6 +402,30 @@ func (s *Store) RecentForHost(hostID string, window time.Duration, fn func(*Even
 			return
 		}
 	}
+}
+
+// EventsCopy is the reader API for code that does not hold s.mu: event
+// structs are mutated by the engine under s.mu, so copies are taken under it.
+func (s *Store) EventsCopy(filter func(*Event) bool, limit int) []*Event {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	src := s.Events(filter, limit)
+	out := make([]*Event, len(src))
+	for i, e := range src {
+		cp := *e
+		out[i] = &cp
+	}
+	return out
+}
+
+func (s *Store) EventCopy(id string) *Event {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if e := s.EventByID(id); e != nil {
+		cp := *e
+		return &cp
+	}
+	return nil
 }
 
 func (s *Store) EventByID(id string) *Event {

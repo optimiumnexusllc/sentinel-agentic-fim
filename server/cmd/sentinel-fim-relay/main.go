@@ -32,9 +32,9 @@ var version = "1.0.0"
 
 type relay struct {
 	server, secretFile, tokenFile, logPath, policyDir, tetra, policyFile, sock string
-	client                                                                *http.Client
-	token                                                                 string
-	etag                                                                  string
+	client                                                                     *http.Client
+	token                                                                      string
+	etag                                                                       string
 
 	mu  sync.Mutex
 	buf [][]byte

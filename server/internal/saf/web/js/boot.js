@@ -14,9 +14,9 @@
   if (b.danger) root.setProperty("--crit", b.danger);
   try {
     SAF.state.me = await SAF.api("GET", "/api/auth/me");
-    if (SAF.state.me.must_change) {
+    if (SAF.state.me.must_change || SAF.state.me.mfa_setup_required) {
       SAF.renderLogin();
-      SAF.mustChange();
+      SAF.afterLogin();
       return;
     }
     SAF.renderShell();

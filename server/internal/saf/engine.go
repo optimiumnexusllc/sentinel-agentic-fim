@@ -85,11 +85,69 @@ func changeCoversHost(c *Change, h *Host) bool {
 	return false
 }
 
-func changeCovers(c *Change, h *Host, p string, t time.Time) bool {
+// changeActiveAt evaluates one-off windows and recurring maintenance windows
+// (daily, weekly, Nth weekday of the month — e.g. "Patch Tuesday").
+func (a *App) changeActiveAt(c *Change, t time.Time) bool {
+	const slack = 5 * time.Minute
+	if c.Recurrence == "" {
+		return !t.Before(c.Start.Add(-slack)) && !t.After(c.End.Add(slack))
+	}
+	if t.Before(c.Start.Add(-slack)) || (!c.RecurUntil.IsZero() && t.After(c.RecurUntil.Add(24*time.Hour))) {
+		return false
+	}
+	loc := a.loc
+	if loc == nil {
+		loc = time.UTC
+	}
+	dur := c.End.Sub(c.Start)
+	if dur <= 0 || dur > 24*time.Hour {
+		dur = 4 * time.Hour
+	}
+	sl := c.Start.In(loc)
+	lt := t.In(loc)
+	for _, off := range []int{0, -1} {
+		d := lt.AddDate(0, 0, off)
+		occ := time.Date(d.Year(), d.Month(), d.Day(), sl.Hour(), sl.Minute(), 0, 0, loc)
+		if occ.Before(c.Start.Add(-time.Minute)) || !recurMatches(c, occ) {
+			continue
+		}
+		if !t.Before(occ.Add(-slack)) && !t.After(occ.Add(dur+slack)) {
+			return true
+		}
+	}
+	return false
+}
+
+func isoWeekday(t time.Time) int {
+	if wd := int(t.Weekday()); wd != 0 {
+		return wd
+	}
+	return 7
+}
+
+func recurMatches(c *Change, d time.Time) bool {
+	switch c.Recurrence {
+	case "daily":
+		return true
+	case "weekly":
+		return containsInt(c.RecurDays, isoWeekday(d))
+	case "monthly_nth":
+		if len(c.RecurDays) == 0 || isoWeekday(d) != c.RecurDays[0] {
+			return false
+		}
+		if c.RecurNth == -1 {
+			return d.AddDate(0, 0, 7).Month() != d.Month()
+		}
+		return (d.Day()-1)/7+1 == c.RecurNth
+	}
+	return false
+}
+
+func (a *App) changeCovers(c *Change, h *Host, p string, t time.Time) bool {
 	if c.State != "approved" {
 		return false
 	}
-	if t.Before(c.Start.Add(-5*time.Minute)) || t.After(c.End.Add(5*time.Minute)) {
+	if !a.changeActiveAt(c, t) {
 		return false
 	}
 	if !changeCoversHost(c, h) {
@@ -147,13 +205,22 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 		if !a.evaluate(h, e, profiles, st) {
 			continue
 		}
+		if e.Suppressed && !st.KeepSuppressed {
+			continue // known noise: counted on the rule, not stored
+		}
 		if merged {
 			s.UpdateEvent(e)
 		} else {
 			s.AppendEvent(e)
 		}
 		a.hub.Publish("event", e)
-		if e.Authorized || e.Suppressed {
+		if e.VersionID == "" && !e.Suppressed {
+			a.requestContent(h, e)
+		}
+		if (e.Authorized || e.Suppressed) && e.Reputation != "malicious" {
+			if e.Authorized {
+				a.queueAutoPromotion(e)
+			}
 			continue
 		}
 		if e.AlertID == "" && e.Process == "" && (h.Platform == "linux" || h.RealtimeSensor) && e.Source != "baseline" && !merged {
@@ -188,10 +255,10 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 // returns the alert when it is new. Caller holds s.mu.
 func (a *App) alertDecision(h *Host, e *Event, st *Settings) *Alert {
 	s := a.Store
-	if e.Authorized || e.Suppressed || e.AlertID != "" {
+	if e.AlertID != "" || ((e.Authorized || e.Suppressed) && e.Reputation != "malicious") {
 		return nil
 	}
-	escalated := false
+	escalated := e.Reputation == "malicious"
 	for _, rid := range e.Rules {
 		if r := s.Rules[rid]; r != nil && r.Effect == "escalate" {
 			escalated = true
@@ -257,8 +324,15 @@ func (a *App) FlushDeferred(force bool) {
 
 func (a *App) afterAlerts(newAlerts []*Alert, st *Settings) {
 	for _, al := range newAlerts {
+		a.Store.mu.RLock()
 		a.hub.Publish("alert", al)
-		go a.notify(al)
+		snap := *al
+		if al.Analysis != nil {
+			an := *al.Analysis
+			snap.Analysis = &an
+		}
+		a.Store.mu.RUnlock()
+		go a.notify(&snap)
 		if st.AutoInvestigate && sevRank(al.Severity) >= 3 {
 			a.autoInvestigate(al)
 		}
@@ -361,6 +435,11 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 				e.Criticality, e.Category, e.ProfileID, matched = ps.Criticality, ps.Category, p.ID, true
 			}
 		}
+		for _, lp := range p.LogPaths {
+			if pathMatchesSpec(lp, e.Path) {
+				e.Criticality, e.Category, e.ProfileID, matched = 4, "Journaux d'audit (PCI 10.3.4)", p.ID, true
+			}
+		}
 		if e.Source == "registry" {
 			for _, rk := range p.Registry {
 				if pathMatchesSpec(rk, e.Path) {
@@ -368,6 +447,12 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 				}
 			}
 		}
+	}
+	if h.Platform == "web" {
+		e.Criticality, e.Category, matched = 4, "Page de paiement (PCI 6.4.3 / 11.6.1)", true
+	}
+	if e.Source == "intel" && !matched {
+		e.Criticality, e.Category, matched = 3, "Renseignement sur la menace", true
 	}
 	if !matched {
 		if e.Category == "" {
@@ -390,7 +475,7 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	}
 
 	for _, c := range a.Store.Changes {
-		if changeCovers(c, h, e.Path, e.TS) {
+		if a.changeCovers(c, h, e.Path, e.TS) {
 			e.Authorized, e.ChangeRef = true, c.Ref
 			if !wasAuthorized {
 				c.Matched++
@@ -439,12 +524,13 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 			reasons = append(reasons, fmt.Sprintf("Règle « %s » (%+d)", r.Name, r.RiskBoost))
 		}
 	}
+	a.applyReputation(e, &risk, &minSev, &reasons)
 	e.Mitre = uniq(e.Mitre)
 	if e.Blocked {
 		reasons = append(reasons, "Opération bloquée par le capteur noyau")
 	}
 	e.Risk = clamp(risk, 0, 100)
-	if e.Authorized {
+	if e.Authorized && e.Reputation != "malicious" {
 		e.Risk = clamp(e.Risk, 0, 15)
 		reasons = append(reasons, "Couvert par le changement "+e.ChangeRef)
 		minSev = ""
@@ -526,10 +612,10 @@ func (a *App) reconcileChange(c *Change) (events int, alerts int) {
 	defer s.mu.Unlock()
 	touched := map[string]bool{}
 	for _, e := range s.Events(func(e *Event) bool {
-		return !e.Authorized && !e.TS.Before(c.Start.Add(-5*time.Minute)) && !e.TS.After(c.End.Add(5*time.Minute))
+		return !e.Authorized && a.changeActiveAt(c, e.TS)
 	}, 0) {
 		h := s.Hosts[e.HostID]
-		if h == nil || !changeCovers(c, h, e.Path, e.TS) {
+		if h == nil || !a.changeCovers(c, h, e.Path, e.TS) {
 			continue
 		}
 		e.Authorized, e.ChangeRef = true, c.Ref

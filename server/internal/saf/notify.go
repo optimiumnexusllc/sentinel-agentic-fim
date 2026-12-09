@@ -5,6 +5,8 @@ package saf
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -112,14 +114,31 @@ func (a *App) syslogCEF(al *Alert, st *Settings) {
 		al.CreatedAt.UnixMilli(), cefEsc(al.Hostname), cefEsc(al.Path), cefEsc(strings.Join(al.Mitre, ",")), al.Risk, al.Status, al.ID)
 	msg := fmt.Sprintf("<%d>1 %s %s %s - - - %s", 8*4+4, time.Now().UTC().Format(time.RFC3339), host, "sentinel-fim", cef)
 	proto := nz(st.SyslogProto, "udp")
-	conn, err := net.DialTimeout(proto, st.SyslogAddr, 5*time.Second)
+	var conn net.Conn
+	var err error
+	if proto == "tls" {
+		// RFC 5425: syslog over TLS with octet-counting framing.
+		pool, _ := x509.SystemCertPool()
+		if pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if st.SyslogCA != "" {
+			pool.AppendCertsFromPEM([]byte(st.SyslogCA))
+		}
+		host, _, _ := net.SplitHostPort(st.SyslogAddr)
+		conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", st.SyslogAddr,
+			&tls.Config{RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS12})
+		msg = fmt.Sprintf("%d %s", len(msg), msg)
+	} else {
+		conn, err = net.DialTimeout(proto, st.SyslogAddr, 5*time.Second)
+		if proto == "tcp" {
+			msg += "\n"
+		}
+	}
 	if err != nil {
 		log.Printf("syslog: %v", err)
 		return
 	}
 	defer conn.Close()
-	if proto == "tcp" {
-		msg += "\n"
-	}
 	conn.Write([]byte(msg))
 }

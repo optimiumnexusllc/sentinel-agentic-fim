@@ -28,6 +28,17 @@ Le serveur n'utilise que la bibliothèque standard de Go : aucune dépendance ti
 5. **Agent d'analyse** — synthèse, verdict, hypothèses et actions issus d'une base de connaissances par technique ; pour les alertes élevées et critiques, requêtes distribuées autonomes (état du fichier, sessions, processus, ports, connexions) dont les résultats sont résumés dans l'alerte. Enrichissement optionnel par un LLM hébergé dans le périmètre de la banque.
 6. **Notifications** — SSE vers la console, webhooks, syslog CEF.
 
+## Fonctions de conformité (v2)
+
+- **Capture de contenu** : sur modification d'un fichier texte d'un profil « contenu », le serveur demande à l'agent la collecte du seul fichier concerné (requête `carves` à égalité stricte, jamais de motif). Les valeurs secrètes sont masquées avant écriture, l'archive brute est détruite, la version est comparée à la précédente (algorithme de Myers) et les lignes ajoutées sont inspectées. À la signature d'une référence, le contenu initial des fichiers texte éligibles (≤ 300 fichiers, ≤ 20 Mo) est capturé.
+- **Versions de référence** : chaque promotion crée une version signée dont le manifeste contient l'empreinte du manifeste parent et la liste des changements acceptés (justification, ticket, auteur).
+- **Quatre yeux** : la requête d'origine est conservée telle quelle puis rejouée par le routeur interne avec l'identité du demandeur après validation d'un autre administrateur. Actif dès qu'il existe deux administrateurs.
+- **Santé (10.7.2)** : contrôle chaque minute ; délai de grâce après redémarrage du serveur ; fenêtre de maintenance respectée.
+- **Journaux (10.3.4)** : instantané toutes les 2 minutes (taille, inode, droits) des journaux protégés ; même inode et taille en baisse ⇒ troncature.
+- **Sceaux** : à chaque changement de jour (UTC), le segment d'événements de la veille est haché, chaîné et signé (`data/seals.jsonl`).
+- **Pages de paiement** : récupération de la page et des scripts externes (≤ 3 Mo), normalisation des jetons dynamiques des scripts en ligne, comparaison au dernier état observé, alertes via les règles `rul_pay_*` ; point de réception CSP public `/csp/{jeton}` limité à 120 rapports/min.
+- **Instance unique** : verrou exclusif sur le répertoire de données.
+
 ## Barème de risque (0-100)
 
 | Facteur | Points |
@@ -39,6 +50,9 @@ Le serveur n'utilise que la bibliothèque standard de Go : aucune dépendance ti
 | Processus interpréteur ou réseau (bash, python, curl, powershell, certutil…) | + 10 |
 | Suppression d'un fichier critique | + 10 |
 | Règles | − 100 à + 100 |
+| Empreinte de confiance | − 30 |
+| Empreinte malveillante connue | risque 100, critique, même pendant un changement |
+| Contenu suspect dans les lignes ajoutées | + 15 par constat, sévérité au moins élevée |
 
 Sévérité : ≥ 80 critique, ≥ 60 élevée, ≥ 40 moyenne. Une modification couverte par un changement est plafonnée à 15. Le seuil d'alerte par défaut est 40.
 
@@ -56,7 +70,8 @@ Sévérité : ≥ 80 critique, ≥ 60 élevée, ≥ 40 moyenne. Une modification
 - TLS 1.2+ uniquement, suites ECDHE-AES-GCM/ChaCha20 ; PKI interne générée ou certificat de la banque.
 - Installation des agents avec **épinglage de l'empreinte de la CA** avant tout envoi de secret.
 - Mots de passe PBKDF2-SHA256 (600 000 itérations) ; politique de complexité ; verrouillage après 5 échecs ; changement obligatoire au premier accès.
-- Sessions HttpOnly, Secure, SameSite=Strict, expiration à 30 min d'inactivité / 8 h ; en-tête anti-CSRF obligatoire sur les écritures.
+- MFA TOTP (secret chiffré AES-256-GCM, clé dérivée HKDF), anti-rejeu ; historique de 4 mots de passe ; verrouillage 30 min après 6 échecs.
+- Sessions HttpOnly, Secure, SameSite=Strict, expiration à 15 min d'inactivité / 8 h ; en-tête anti-CSRF obligatoire sur les écritures.
 - CSP stricte (aucun script en ligne dans la console), HSTS, X-Frame-Options DENY.
 - RBAC à trois rôles ; toutes les actions sensibles sont tracées dans le journal d'audit chaîné.
 - Requêtes en direct limitées aux `SELECT`, réservées aux administrateurs, désactivables.

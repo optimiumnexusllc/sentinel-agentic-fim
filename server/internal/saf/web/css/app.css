@@ -273,3 +273,18 @@ pre.code{background:rgba(4,8,18,.75);border:1px solid var(--line);border-radius:
 .hostpick{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:6px;background:rgba(4,8,18,.5)}
 .pathrow{display:grid;grid-template-columns:1fr 200px 110px 34px;gap:8px;margin-bottom:8px}
 @media(max-width:900px){.app{grid-template-columns:72px 1fr}.app .logo .wm,.app .nav .lbl,.app .nav .sect{display:none}.search{display:none}.form.c2{grid-template-columns:1fr}}
+
+/* ---------- diff viewer ---------- */
+pre.code.diff{padding:0;line-height:1.55}
+pre.diff .l{display:block;padding:0 14px;white-space:pre-wrap;word-break:break-all}
+pre.diff .l.add{background:rgba(52,211,153,.12);color:#a7f3d0}
+pre.diff .l.del{background:rgba(244,63,94,.12);color:#fecdd3}
+pre.diff .l.hunk{background:rgba(167,139,250,.12);color:#c9b8ff;margin-top:6px}
+pre.diff .l.hd{color:var(--tx3)}
+.deadline{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed rgba(120,160,255,.1);font-size:13px}
+.gov{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.gov a{display:block;border:1px solid var(--line);border-radius:12px;padding:12px;color:inherit;transition:.2s}
+.gov a:hover{border-color:var(--line-hi);background:rgba(120,160,255,.05)}
+.gov b{display:block;font-size:24px}
+.gov span{font-size:11.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:.1em}
+@media(max-width:1200px){.gov{grid-template-columns:repeat(2,1fr)}}

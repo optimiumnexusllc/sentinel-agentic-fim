@@ -33,6 +33,8 @@ type Host struct {
 	Criticality      int               `json:"criticality"` // 1..4 business criticality of the asset
 	Owner            string            `json:"owner,omitempty"`
 	Meta             map[string]string `json:"meta,omitempty"`
+	HealthAlertID    string            `json:"health_alert_id,omitempty"` // open "agent silent" alert (PCI 10.7.2)
+	Virtual          bool              `json:"virtual,omitempty"`         // e.g. monitored payment page
 }
 
 type EnrollSecret struct {
@@ -58,6 +60,14 @@ type User struct {
 	MustChange bool      `json:"must_change"`
 	FailCount  int       `json:"fail_count"`
 	LockedTill time.Time `json:"locked_till"`
+
+	PasswordChangedAt time.Time `json:"password_changed_at"`
+	PassHistory       []string  `json:"pass_history,omitempty"` // last 4 hashes (PCI DSS 8.3.7)
+	MFAEnabled        bool      `json:"mfa_enabled"`
+	MFASecret         string    `json:"mfa_secret,omitempty"`  // AES-GCM sealed TOTP secret
+	MFAPending        string    `json:"mfa_pending,omitempty"` // sealed secret awaiting confirmation
+	MFALastStep       int64     `json:"mfa_last_step,omitempty"`
+	DisabledReason    string    `json:"disabled_reason,omitempty"`
 }
 
 type PathSpec struct {
@@ -73,12 +83,15 @@ type Profile struct {
 	Platform       string     `json:"platform"` // linux | windows | darwin
 	Paths          []PathSpec `json:"paths"`
 	Excludes       []string   `json:"excludes"`
-	Registry       []string   `json:"registry,omitempty"` // Windows registry keys (LIKE patterns)
-	Groups         []string   `json:"groups"`             // host groups; "*" = all
-	Realtime       bool       `json:"realtime"`           // push kernel-level (eBPF) policy
-	Enforce        bool       `json:"enforce"`            // block writes from non allow-listed binaries
-	AllowedWriters []string   `json:"allowed_writers"`    // binaries allowed to write when enforcing
-	Frameworks     []string   `json:"frameworks"`         // pci, dora, iso27001, swift
+	Registry       []string   `json:"registry,omitempty"`  // Windows registry keys (LIKE patterns)
+	Groups         []string   `json:"groups"`              // host groups; "*" = all
+	Realtime       bool       `json:"realtime"`            // push kernel-level (eBPF) policy
+	Enforce        bool       `json:"enforce"`             // block writes from non allow-listed binaries
+	AllowedWriters []string   `json:"allowed_writers"`     // binaries allowed to write when enforcing
+	Frameworks     []string   `json:"frameworks"`          // pci, dora, iso27001, swift
+	CaptureContent bool       `json:"capture_content"`     // keep versions of text files and show diffs
+	NoDiff         []string   `json:"nodiff,omitempty"`    // globs never captured (secrets)
+	LogPaths       []string   `json:"log_paths,omitempty"` // audit logs protected against truncation (PCI 10.3.4)
 	Enabled        bool       `json:"enabled"`
 	Builtin        bool       `json:"builtin"`
 	UpdatedAt      time.Time  `json:"updated_at"`
@@ -125,6 +138,11 @@ type Change struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	Matched     int       `json:"matched"`
 	Link        string    `json:"link,omitempty"`
+	Recurrence  string    `json:"recurrence,omitempty"` // "" | daily | weekly | monthly_nth
+	RecurDays   []int     `json:"recur_days,omitempty"` // weekly: 1=Mon..7=Sun ; monthly_nth: weekday
+	RecurNth    int       `json:"recur_nth,omitempty"`  // monthly_nth: 1..4, -1 = last (e.g. 2nd Tuesday = Patch Tuesday)
+	RecurUntil  time.Time `json:"recur_until,omitempty"`
+	AutoPromote bool      `json:"auto_promote"` // promote covered changes into the signed baseline
 }
 
 type Event struct {
@@ -164,6 +182,10 @@ type Event struct {
 	AlertID     string    `json:"alert_id,omitempty"`
 	Suppressed  bool      `json:"suppressed,omitempty"`
 	Reasons     []string  `json:"reasons,omitempty"`
+	Reputation  string    `json:"reputation,omitempty"` // trusted | malicious
+	VersionID   string    `json:"version_id,omitempty"` // captured content version
+	DiffSummary string    `json:"diff_summary,omitempty"`
+	Inode       int64     `json:"inode,omitempty"`
 }
 
 type Note struct {
@@ -210,6 +232,24 @@ type Alert struct {
 	Resolution  string    `json:"resolution,omitempty"`
 	TicketRef   string    `json:"ticket_ref,omitempty"`
 	Investigate []string  `json:"investigate,omitempty"` // distributed query ids
+	Kind        string    `json:"kind,omitempty"`        // "" (FIM) | health | payment_page | csp
+	Incident    *Incident `json:"incident,omitempty"`
+}
+
+// Incident tracks DORA major ICT-related incident reporting (RTS JC 2024/33).
+type Incident struct {
+	Major              bool      `json:"major"`
+	Criteria           []string  `json:"criteria"`
+	DetectedAt         time.Time `json:"detected_at"`
+	ClassifiedAt       time.Time `json:"classified_at"`
+	ClassifiedBy       string    `json:"classified_by"`
+	InitialDue         time.Time `json:"initial_due"`
+	InitialSentAt      time.Time `json:"initial_sent_at,omitempty"`
+	IntermediateDue    time.Time `json:"intermediate_due,omitempty"`
+	IntermediateSentAt time.Time `json:"intermediate_sent_at,omitempty"`
+	FinalDue           time.Time `json:"final_due,omitempty"`
+	FinalSentAt        time.Time `json:"final_sent_at,omitempty"`
+	Reference          string    `json:"reference,omitempty"`
 }
 
 type BaselineItem struct {
@@ -223,10 +263,21 @@ type BaselineItem struct {
 }
 
 type DriftItem struct {
-	Path   string `json:"path"`
-	Kind   string `json:"kind"` // modified | added | removed | metadata
-	Before string `json:"before,omitempty"`
-	After  string `json:"after,omitempty"`
+	Path    string        `json:"path"`
+	Kind    string        `json:"kind"` // modified | added | removed | metadata
+	Before  string        `json:"before,omitempty"`
+	After   string        `json:"after,omitempty"`
+	Current *BaselineItem `json:"current,omitempty"`
+}
+
+// Promotion records an accepted change folded into a new baseline version.
+type Promotion struct {
+	Path          string        `json:"path"`
+	Item          *BaselineItem `json:"item,omitempty"` // nil = removed from the baseline
+	Justification string        `json:"justification"`
+	Ticket        string        `json:"ticket,omitempty"`
+	By            string        `json:"by"`
+	At            time.Time     `json:"at"`
 }
 
 type Baseline struct {
@@ -244,14 +295,20 @@ type Baseline struct {
 	Signature      string         `json:"signature"`
 	KeyFingerprint string         `json:"key_fingerprint"`
 	QueryID        string         `json:"query_id"`
-	Parts          []string       `json:"parts,omitempty"`        // pending collection queries
-	PartErrors     []string       `json:"part_errors,omitempty"`  // paths that could not be collected
-	DriftParts     []string       `json:"drift_parts,omitempty"`  // pending drift queries
-	DriftRows      []BaselineItem `json:"drift_rows,omitempty"`   // drift collection buffer
+	Parts          []string       `json:"parts,omitempty"`       // pending collection queries
+	PartErrors     []string       `json:"part_errors,omitempty"` // paths that could not be collected
+	DriftParts     []string       `json:"drift_parts,omitempty"` // pending drift queries
+	DriftRows      []BaselineItem `json:"drift_rows,omitempty"`  // drift collection buffer
 	LastCheckAt    time.Time      `json:"last_check_at,omitempty"`
 	LastCheckQuery string         `json:"last_check_query,omitempty"`
 	Drift          []DriftItem    `json:"drift,omitempty"`
 	Error          string         `json:"error,omitempty"`
+	Version        int            `json:"version"`
+	ParentID       string         `json:"parent_id,omitempty"`
+	ParentSHA256   string         `json:"parent_sha256,omitempty"`
+	Superseded     bool           `json:"superseded,omitempty"`
+	Promotions     []Promotion    `json:"promotions,omitempty"`      // accepted in this version
+	PendingPromote []Promotion    `json:"pending_promote,omitempty"` // queued auto-promotions
 }
 
 type DistQuery struct {
@@ -286,6 +343,105 @@ type Carve struct {
 	CreatedAt  time.Time `json:"created_at"`
 	CreatedBy  string    `json:"created_by"`
 	SHA256     string    `json:"sha256,omitempty"`
+	Purpose    string    `json:"purpose,omitempty"` // "" forensic | content
+	RefID      string    `json:"ref_id,omitempty"`  // event or baseline id
+	Files      int       `json:"files,omitempty"`
+}
+
+// FileVersion is a captured content version of a monitored text file.
+type FileVersion struct {
+	ID         string    `json:"id"`
+	HostID     string    `json:"host_id"`
+	Hostname   string    `json:"hostname"`
+	Path       string    `json:"path"`
+	SHA256     string    `json:"sha256"`
+	Size       int64     `json:"size"`
+	CapturedAt time.Time `json:"captured_at"`
+	EventID    string    `json:"event_id,omitempty"`
+	PrevID     string    `json:"prev_id,omitempty"`
+	Binary     bool      `json:"binary"`
+	Redacted   int       `json:"redacted"` // number of masked secret values
+	Added      int       `json:"added"`
+	Removed    int       `json:"removed"`
+	Findings   []string  `json:"findings,omitempty"` // suspicious content spotted by the agent
+}
+
+// HashEntry is a file reputation (known-good or known-bad fingerprint).
+type HashEntry struct {
+	SHA256  string    `json:"sha256"`
+	Verdict string    `json:"verdict"` // trusted | malicious
+	Label   string    `json:"label"`
+	Source  string    `json:"source"`
+	AddedAt time.Time `json:"added_at"`
+	AddedBy string    `json:"added_by"`
+}
+
+// Approval implements the four-eyes principle for sensitive operations.
+type Approval struct {
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	Summary     string    `json:"summary"`
+	Method      string    `json:"method"`
+	Path        string    `json:"path"`
+	Body        string    `json:"body"`
+	RequestedBy string    `json:"requested_by"`
+	RequestedAt time.Time `json:"requested_at"`
+	Status      string    `json:"status"` // pending | approved | rejected | expired | failed
+	DecidedBy   string    `json:"decided_by,omitempty"`
+	DecidedAt   time.Time `json:"decided_at,omitempty"`
+	Comment     string    `json:"comment,omitempty"`
+	Result      string    `json:"result,omitempty"`
+}
+
+// PaymentPage is an e-commerce/online-banking payment page monitored for
+// script and HTTP header tampering (PCI DSS 6.4.3 / 11.6.1).
+type PaymentPage struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	URL         string            `json:"url"`
+	IntervalMin int               `json:"interval_min"`
+	Enabled     bool              `json:"enabled"`
+	HostID      string            `json:"host_id"` // virtual host carrying events/alerts
+	ReportToken string            `json:"report_token"`
+	Headers     map[string]string `json:"headers"` // authorized security header values
+	Scripts     []PageScript      `json:"scripts"`
+	LastScanAt  time.Time         `json:"last_scan_at"`
+	LastStatus  string            `json:"last_status"`
+	LastError   string            `json:"last_error,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	CreatedBy   string            `json:"created_by"`
+	CSPReports  int               `json:"csp_reports"`
+}
+
+type PageScript struct {
+	Key           string    `json:"key"` // src URL or inline:<sha>
+	Src           string    `json:"src,omitempty"`
+	Inline        bool      `json:"inline"`
+	SHA256        string    `json:"sha256"`
+	SRI           string    `json:"sri,omitempty"`
+	SRIValid      *bool     `json:"sri_valid,omitempty"`
+	Size          int       `json:"size"`
+	FirstSeen     time.Time `json:"first_seen"`
+	LastSeen      time.Time `json:"last_seen"`
+	Present       bool      `json:"present"`
+	Status        string    `json:"status"` // pending | authorized | rejected
+	Justification string    `json:"justification,omitempty"`
+	AuthorizedBy  string    `json:"authorized_by,omitempty"`
+	AuthorizedAt  time.Time `json:"authorized_at,omitempty"`
+	AuthorizedSHA string    `json:"authorized_sha,omitempty"`
+	Source        string    `json:"source,omitempty"` // scan | csp-report
+}
+
+// Seal is the signed daily fingerprint of an event segment (PCI DSS 10.3.4).
+type Seal struct {
+	Day       string    `json:"day"`
+	File      string    `json:"file"`
+	SHA256    string    `json:"sha256"`
+	Size      int64     `json:"size"`
+	SealedAt  time.Time `json:"sealed_at"`
+	PrevHash  string    `json:"prev_hash"`
+	Hash      string    `json:"hash"`
+	Signature string    `json:"signature"`
 }
 
 type Webhook struct {
@@ -315,6 +471,14 @@ type Settings struct {
 	LLMKey          string    `json:"llm_key"`
 	LiveQuery       bool      `json:"live_query"`
 	UpdatedAt       time.Time `json:"updated_at"`
+	SchemaVersion   int       `json:"schema_version"`
+	SyslogCA        string    `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
+	HealthMinutes   int       `json:"health_minutes"`      // agent silence before a 10.7.2 alert
+	RequireMFA      bool      `json:"require_mfa"`         // PCI DSS 8.4.2
+	FourEyes        bool      `json:"four_eyes"`           // segregation of duties
+	AutoPromote     bool      `json:"auto_promote"`        // fold approved changes into baselines
+	ContentMaxKB    int       `json:"content_max_kb"`      // max size of captured text files
+	KeepSuppressed  bool      `json:"keep_suppressed"`
 }
 
 type AuditEntry struct {

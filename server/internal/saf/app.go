@@ -21,11 +21,13 @@ import (
 	"log"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -65,6 +67,11 @@ type App struct {
 	deferMu  sync.Mutex
 	deferred []deferred
 
+	mux          *http.ServeMux
+	started      time.Time
+	activeAdmins atomic.Int32
+	settings     atomic.Pointer[Settings]
+
 	loc *time.Location
 }
 
@@ -79,7 +86,7 @@ func New(cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Cfg: cfg, Store: st, hub: NewHub(), sessions: NewSessions()}
+	a := &App{Cfg: cfg, Store: st, hub: NewHub(), sessions: NewSessions(), started: time.Now()}
 	a.Brand = LoadBrand(cfg.BrandFile)
 	if err := a.initSigningKey(); err != nil {
 		return nil, err
@@ -100,11 +107,21 @@ func New(cfg Config) (*App, error) {
 	return a, nil
 }
 
+// Settings returns the current settings (lock-free, immutable snapshot:
+// settings are replaced, never mutated after publication).
 func (a *App) Settings() *Settings {
-	if s := a.Store.SettingsKV["global"]; s != nil {
+	if s := a.settings.Load(); s != nil {
 		return s
 	}
 	return defaultSettings()
+}
+
+// publishSettings makes a settings object visible to readers. Caller holds s.mu.
+func (a *App) publishSettings(st *Settings) {
+	a.Store.SettingsKV["global"] = st
+	a.Store.Put("settings", "global", st)
+	cp := *st
+	a.settings.Store(&cp)
 }
 
 func (a *App) location() *time.Location {
@@ -128,15 +145,22 @@ func (a *App) bootstrap() {
 	}
 	if len(s.Profiles) == 0 {
 		for _, p := range defaultProfiles() {
+			upgradeProfile(p)
 			s.Profiles[p.ID] = p
 			s.Put("profiles", p.ID, p)
 		}
 	}
 	if len(s.Rules) == 0 {
-		for _, r := range defaultRules() {
+		for _, r := range append(defaultRules(), v2Rules()...) {
 			s.Rules[r.ID] = r
 			s.Put("rules", r.ID, r)
 		}
+	}
+	a.migrate()
+	a.recountAdmins()
+	if st := s.SettingsKV["global"]; st != nil {
+		cp := *st
+		a.settings.Store(&cp)
 	}
 	if len(s.Secrets) == 0 {
 		for _, g := range []string{"production", "recette"} {
@@ -152,7 +176,7 @@ func (a *App) bootstrap() {
 			pw = randToken(12)
 		}
 		u := &User{ID: newID("usr"), Username: "admin", Name: "Administrateur", Role: "admin",
-			PassHash: hashPassword(pw), CreatedAt: time.Now().UTC(), MustChange: generated}
+			PassHash: hashPassword(pw), CreatedAt: time.Now().UTC(), MustChange: generated, PasswordChangedAt: time.Now().UTC()}
 		s.Users[u.ID] = u
 		s.Put("users", u.ID, u)
 		if generated {
@@ -163,6 +187,43 @@ func (a *App) bootstrap() {
 		}
 	}
 	s.jw.Flush()
+}
+
+// migrate upgrades data created by earlier versions. Caller holds s.mu.
+func (a *App) migrate() {
+	s := a.Store
+	st := s.SettingsKV["global"]
+	if st == nil || st.SchemaVersion >= schemaVersion {
+		return
+	}
+	if st.SchemaVersion < 2 {
+		st.HealthMinutes, st.RequireMFA, st.FourEyes, st.AutoPromote, st.ContentMaxKB = 15, true, true, true, 256
+		for _, p := range s.Profiles {
+			upgradeProfile(p)
+			s.Put("profiles", p.ID, p)
+		}
+		for _, r := range v2Rules() {
+			if s.Rules[r.ID] == nil {
+				s.Rules[r.ID] = r
+				s.Put("rules", r.ID, r)
+			}
+		}
+		for _, u := range s.Users {
+			if u.PasswordChangedAt.IsZero() {
+				u.PasswordChangedAt = time.Now().UTC()
+				s.Put("users", u.ID, u)
+			}
+		}
+		for _, b := range s.Baselines {
+			if b.Version == 0 {
+				b.Version = 1
+				s.Put("baselines", b.ID, b)
+			}
+		}
+	}
+	st.SchemaVersion = schemaVersion
+	s.Put("settings", "global", st)
+	log.Printf("données migrées vers le schéma v%d", schemaVersion)
 }
 
 // ---------------------------------------------------------------- signing
@@ -454,12 +515,18 @@ func (a *App) AuditEntries(limit int, filter string) []AuditEntry {
 func (a *App) Housekeeping(stop <-chan struct{}) {
 	flush := time.NewTicker(2 * time.Second)
 	hk := time.NewTicker(10 * time.Minute)
+	minute := time.NewTicker(time.Minute)
 	defer flush.Stop()
 	defer hk.Stop()
+	defer minute.Stop()
+	a.sealSegments()
 	for {
 		select {
 		case <-stop:
 			return
+		case <-minute.C:
+			a.checkHealth()
+			a.scanPaymentPages()
 		case <-flush.C:
 			a.FlushDeferred(false)
 			a.Store.Flush()
@@ -469,7 +536,12 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 				a.Audit("system", "", "retention.purge", "events", fmt.Sprintf("%d segment(s) supprimé(s)", n))
 			}
 			a.expireQueries()
+			a.flushAutoPromotions()
 			a.scheduleDriftChecks()
+			if n := a.sealSegments(); n > 0 {
+				a.Audit("system", "", "seals.created", "events", fmt.Sprintf("%d segment(s) scellé(s)", n))
+			}
+			a.disableInactiveAccounts()
 		}
 	}
 }
@@ -478,6 +550,12 @@ func (a *App) expireQueries() {
 	s := a.Store
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for id, c := range s.Carves {
+		if c.Status == "pending" && time.Since(c.CreatedAt) > time.Hour {
+			c.Status = "expired"
+			s.Put("carves", id, c)
+		}
+	}
 	for id, q := range s.Queries {
 		if (q.Status == "pending" || q.Status == "sent") && time.Since(q.CreatedAt) > 24*time.Hour {
 			q.Status, q.Error = "expired", "hôte injoignable pendant 24 h"

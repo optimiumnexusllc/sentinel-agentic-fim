@@ -34,7 +34,7 @@ const ST_FR = { new: "Nouvelle", acknowledged: "Prise en charge", investigating:
 const ACT_FR = { created: "Création", modified: "Modification", deleted: "Suppression", attributes: "Attributs", moved: "Déplacement", read: "Lecture", truncated: "Troncature" };
 const VERDICT_FR = { malicious: "Malveillance probable", suspicious: "Suspect", needs_review: "À qualifier", likely_benign: "Probablement légitime" };
 const ROLE_FR = { admin: "Administrateur", analyst: "Analyste SOC", auditor: "Auditeur" };
-const SRC_FR = { osquery: "Inventaire", ntfs: "Journal NTFS", audit: "Audit noyau", ebpf: "eBPF temps réel", registry: "Registre", baseline: "Référence" };
+const SRC_FR = { osquery: "Inventaire", ntfs: "Journal NTFS", audit: "Audit noyau", ebpf: "eBPF temps réel", registry: "Registre", baseline: "Référence", web: "Page de paiement", csp: "Navigateur (CSP)", intel: "Renseignement" };
 Object.assign(SAF, { SEV_FR, ST_FR, ACT_FR, VERDICT_FR, ROLE_FR, SRC_FR });
 
 SAF.sev = (s) => `<span class="sev ${esc(s)}">${esc(SEV_FR[s] || s)}</span>`;
@@ -82,10 +82,15 @@ SAF.icon = {
   radar: I('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>'),
   linux: I('<path d="M12 2c-2 0-3 2-3 4.5S8 11 7 13s-3 4-2 6 3 1 4 2 2 1 3 1 2 0 3-1 3 0 4-2-1-4-2-6-2-4-2-6.5S14 2 12 2z"/><circle cx="10.5" cy="7" r=".6"/><circle cx="13.5" cy="7" r=".6"/>'),
   windows: I('<path d="M3 5.5l7.5-1v7H3zM12 4.3L21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z"/>'),
+  inbox: I('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'),
+  card: I('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
+  fingerprint: I('<path d="M12 11c0 3.5-1 6.5-3 9M8 6.8A6 6 0 0 1 18 11c0 1.4-.1 2.8-.4 4.1M6 10a6 6 0 0 1 .6-2.6M16 19.5c.4-1 .8-2.2 1-3.5M12 11a2 2 0 0 0-4 0c0 2.6-.6 5-1.8 7M3.5 15c.6-1.2 1-2.6 1-4a7.5 7.5 0 0 1 12-6"/>'),
+  diff: I('<path d="M12 3v18M5 8h4M7 6v4M15 16h4"/><rect x="2" y="3" width="20" height="18" rx="2"/>'),
+  clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   apple: I('<path d="M16.5 13c0-2.6 2.1-3.4 2.2-3.5-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9C5.8 7.6 4 8.8 4 12.5c0 3.4 2.4 8 4.6 8 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c2 0 3.4-3.6 3.8-4.8-2.2-.9-1.9-2.7-1.9-2.7zM14.3 5.6c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/>'),
 };
 SAF.logo = () => `<svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--pri)"/><stop offset="1" stop-color="var(--sec)"/></linearGradient></defs><path d="M32 3 56 13v18c0 15-10 25-24 30C18 56 8 46 8 31V13z" fill="rgba(6,10,20,.9)" stroke="url(#lg)" stroke-width="3.5"/><circle cx="32" cy="31" r="10" fill="none" stroke="url(#lg)" stroke-width="3"/><circle cx="32" cy="31" r="3.4" fill="var(--pri)"><animate attributeName="r" values="3.4;5;3.4" dur="2.4s" repeatCount="indefinite"/></circle><path d="M32 13v6M32 43v6M14 31h6M44 31h6" stroke="url(#lg)" stroke-width="2.5" stroke-linecap="round"/></svg>`;
-SAF.plat = (p) => `<span class="plat">${SAF.icon[p === "windows" ? "windows" : p === "darwin" ? "apple" : "linux"]}${esc(p === "windows" ? "Windows" : p === "darwin" ? "macOS" : "Linux")}</span>`;
+SAF.plat = (p) => `<span class="plat">${SAF.icon[p === "windows" ? "windows" : p === "darwin" ? "apple" : p === "web" ? "card" : "linux"]}${esc(p === "windows" ? "Windows" : p === "darwin" ? "macOS" : p === "web" ? "Page web" : "Linux")}</span>`;
 
 /* ---------- API ---------- */
 SAF.api = async function (method, url, body) {
@@ -108,6 +113,19 @@ SAF.api = async function (method, url, body) {
     SAF.mustChange();
     throw new Error(data.error);
   }
+  if (r.status === 403 && data && data.mfa_setup) {
+    SAF.mfaSetup(true);
+    const e = new Error(data.error);
+    e.silent = true;
+    throw e;
+  }
+  if (r.status === 202 && data && data.approval_required) {
+    SAF.toast("Validation requise (quatre yeux)", data.message, "");
+    SAF.refreshApprovals && SAF.refreshApprovals();
+    const e = new Error(data.message);
+    e.silent = true;
+    throw e;
+  }
   if (!r.ok) throw new Error((data && data.error) || `Erreur ${r.status}`);
   return data;
 };
@@ -129,7 +147,10 @@ SAF.toast = function (title, body, kind = "", onclick) {
   $("#toasts").appendChild(t);
   setTimeout(() => t.remove(), kind === "crit" ? 9000 : 4500);
 };
-SAF.err = (e) => SAF.toast("Erreur", e.message || String(e), "err");
+SAF.err = (e) => {
+  if (e && e.silent) return SAF.closeOverlay && SAF.closeOverlay();
+  SAF.toast("Erreur", e.message || String(e), "err");
+};
 
 /* ---------- modal & drawer ---------- */
 SAF.modal = function ({ title, body, actions = [], wide }) {
@@ -200,9 +221,12 @@ SAF.nav = [
   { id: "evenements", label: "Événements", icon: "events" },
   { id: "parc", label: "Parc surveillé", icon: "hosts" },
   { id: "requetes", label: "Investigation live", icon: "query", role: "analyst" },
+  { id: "paiement", label: "Pages de paiement", icon: "card" },
   { sect: "Gouvernance" },
+  { id: "approbations", label: "Approbations", icon: "inbox", badge2: true },
   { id: "changements", label: "Changements", icon: "change" },
   { id: "references", label: "Références signées", icon: "baseline" },
+  { id: "empreintes", label: "Réputation des empreintes", icon: "fingerprint" },
   { id: "conformite", label: "Conformité", icon: "report" },
   { id: "audit", label: "Journal d'audit", icon: "audit" },
   { sect: "Configuration" },
@@ -238,7 +262,7 @@ SAF.renderShell = function () {
     b = SAF.state.brand;
   const nav = SAF.nav
     .filter((n) => !n.role || SAF.can(n.role))
-    .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}</a>`))
+    .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}${n.badge2 ? `<span class="badge" id="nav-badge2" style="background:var(--sec);box-shadow:0 0 12px rgba(167,139,250,.6)" hidden></span>` : ""}</a>`))
     .join("");
   const initials = (me.name || me.username).split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
   $("#root").innerHTML = `<div class="app" id="app">
@@ -259,7 +283,17 @@ SAF.renderShell = function () {
   $("#usermenu").addEventListener("click", () => SAF.userMenu());
   SAF.connectStream();
   SAF.refreshBadge();
+  SAF.refreshApprovals();
   SAF.route();
+};
+
+SAF.refreshApprovals = async function () {
+  try {
+    const d = await SAF.get("/api/approvals");
+    const n = d.filter((x) => x.status === "pending").length;
+    const b = $("#nav-badge2");
+    if (b) { b.hidden = n === 0; b.textContent = n; }
+  } catch (e) {}
 };
 
 SAF.refreshBadge = async function () {
@@ -278,8 +312,9 @@ SAF.userMenu = function () {
   const me = SAF.state.me;
   SAF.modal({
     title: "Mon compte",
-    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd></dl>`,
+    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd><dt>Double authentification</dt><dd>${me.mfa_enabled ? "Active (TOTP)" : "Inactive"}</dd><dt>Mot de passe changé</dt><dd>${fmtDate(me.password_changed_at)}</dd></dl>`,
     actions: [
+      ...(me.mfa_enabled ? [] : [{ label: `${SAF.icon.shield} Activer le MFA`, run: () => (SAF.mfaSetup(false), false) }]),
       { label: "Changer le mot de passe", run: () => (SAF.mustChange(true), false) },
       { label: `${SAF.icon.logout} Se déconnecter`, cls: "danger", run: async () => { await SAF.post("/api/auth/logout"); location.hash = ""; location.reload(); } },
     ],
@@ -301,6 +336,10 @@ SAF.connectStream = function () {
       const a = msg.data;
       SAF.toast(`${SEV_FR[a.severity]} · ${a.title}`, `${a.hostname} — ${a.path}`, a.severity === "critical" ? "crit" : "", () => SAF.go(`#/alertes/${a.id}`));
       SAF.refreshBadge();
+    } else if (msg.type === "approval") {
+      SAF.refreshApprovals();
+      if (msg.data.status === "pending" && msg.data.requested_by !== SAF.state.me.username && SAF.can("admin"))
+        SAF.toast("Demande d'approbation", `${msg.data.requested_by} : ${msg.data.summary}`, "", () => SAF.go("#/approbations"));
     } else if (msg.type === "alert") {
       clearTimeout(SAF._bt);
       SAF._bt = setTimeout(SAF.refreshBadge, 1500);
@@ -364,14 +403,64 @@ SAF.renderLogin = function () {
     const f = e.target;
     $("#lerr").textContent = "";
     try {
-      SAF.state.me = await SAF.api("POST", "/api/auth/login", { username: f.u.value, password: f.p.value });
-      if (SAF.state.me.must_change) return SAF.mustChange();
-      SAF.renderShell();
+      const r = await SAF.api("POST", "/api/auth/login", { username: f.u.value, password: f.p.value });
+      if (r.mfa_required) return SAF.mfaStep(r.mfa_token);
+      SAF.state.me = r;
+      SAF.afterLogin();
     } catch (err) {
       $("#lerr").textContent = err.message;
     }
   });
   $("input", $("#lf")).focus();
+};
+
+SAF.afterLogin = function () {
+  const me = SAF.state.me;
+  if (me.must_change) return SAF.mustChange();
+  if (me.mfa_setup_required) return SAF.mfaSetup(true);
+  SAF.renderShell();
+};
+
+SAF.mfaStep = function (token) {
+  const old = $(".login .card form");
+  const card = old.cloneNode(false); // drop the password-step listener
+  old.replaceWith(card);
+  card.innerHTML = `<p class="dim" style="margin:0">Saisissez le code à 6 chiffres de votre application d'authentification.</p>
+    <label class="f">Code à usage unique<input class="input mono" name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="font-size:22px;letter-spacing:.4em;text-align:center" required></label>
+    <div class="err" id="lerr"></div><button class="btn pri" style="justify-content:center;padding:11px">${SAF.icon.shield} Vérifier</button>`;
+  const f = card;
+  $("input", f).focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      SAF.state.me = await SAF.api("POST", "/api/auth/mfa", { mfa_token: token, code: f.c.value });
+      SAF.afterLogin();
+    } catch (err) {
+      $("#lerr").textContent = err.message;
+      if (/expirée/.test(err.message)) setTimeout(() => location.reload(), 1500);
+    }
+  };
+};
+
+SAF.mfaSetup = async function (forced) {
+  let d;
+  try { d = await SAF.post("/api/auth/mfa/setup"); } catch (e) { return SAF.err(e); }
+  const grp = d.secret.match(/.{1,4}/g).join(" ");
+  SAF.modal({
+    title: forced ? "Authentification à deux facteurs obligatoire" : "Activer l'authentification à deux facteurs",
+    body: `<div class="form"><p class="hint" style="margin:0">PCI DSS 8.4.2 impose une authentification multifacteur. Dans votre application (Microsoft Authenticator, Google Authenticator, FreeOTP…), choisissez « Saisir une clé de configuration » puis entrez :</p>
+      <div class="copy" style="font-size:16px;letter-spacing:.12em;text-align:center">${esc(grp)}<button class="icon-btn" data-copy="${esc(d.secret)}">${SAF.icon.copy}</button></div>
+      <div class="hint">Type : basé sur le temps · 6 chiffres · 30 secondes · compte : ${esc(SAF.state.me?.username || "")}. <a href="${esc(d.uri)}">Ouvrir dans l'application</a> (mobile).</div>
+      <label class="f">Code affiché par l'application<input class="input mono" id="mc" inputmode="numeric" maxlength="6" style="font-size:20px;letter-spacing:.4em;text-align:center"></label></div>`,
+    actions: [
+      ...(forced ? [{ label: "Se déconnecter", run: async () => { await SAF.post("/api/auth/logout").catch(() => {}); location.reload(); } }] : [{ label: "Annuler" }]),
+      { label: "Activer", cls: "pri", run: async (m) => {
+        SAF.state.me = await SAF.post("/api/auth/mfa/enable", { code: $("#mc", m).value });
+        SAF.toast("Double authentification activée", "", "ok");
+        if (forced) SAF.afterLogin();
+      } },
+    ],
+  });
 };
 
 SAF.mustChange = function (voluntary) {
@@ -390,7 +479,7 @@ SAF.mustChange = function (voluntary) {
           await SAF.post("/api/auth/password", { current: $("#pc", m).value, new: $("#pn", m).value });
           SAF.toast("Mot de passe modifié", "", "ok");
           SAF.state.me = await SAF.get("/api/auth/me");
-          if (!voluntary) SAF.renderShell();
+          if (!voluntary) SAF.afterLogin();
         },
       },
     ],

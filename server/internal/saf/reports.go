@@ -23,22 +23,29 @@ type control struct {
 }
 
 type reportData struct {
-	Brand                                       Brand
-	Org, Framework, FrameworkName, Period, User string
-	Generated                                   string
-	Hosts, Online, Realtime, Profiles, Paths    int
-	Events, Unauthorized, Authorized, Blocked   int
-	AlertsTotal, AlertsOpen, AlertsCritical     int
-	MTTA, MTTR                                  string
-	Baselines, BaselineHosts, Drift             int
-	Audit                                       AuditVerify
-	KeyFP, CAFP                                 string
-	Controls                                    []control
-	TopUnauth                                   []*Event
-	Changes                                     []*Change
-	Score                                       int
-	Primary, Secondary                          template.CSS
-	Logo                                        template.HTML
+	Brand                                         Brand
+	Org, Framework, FrameworkName, Period, User   string
+	Generated                                     string
+	Hosts, Online, Realtime, Profiles, Paths      int
+	Events, Unauthorized, Authorized, Blocked     int
+	AlertsTotal, AlertsOpen, AlertsCritical       int
+	MTTA, MTTR                                    string
+	Baselines, BaselineHosts, Drift               int
+	Audit                                         AuditVerify
+	KeyFP, CAFP                                   string
+	Controls                                      []control
+	TopUnauth                                     []*Event
+	Changes                                       []*Change
+	Score                                         int
+	HealthTotal, HealthOpen, SealCount            int
+	SealsOK                                       bool
+	Pages, ScriptsOK, ScriptsPending              int
+	MFAUsers, Users, ComparedWeek, BaselinedHosts int
+	FourEyes                                      bool
+	Versions                                      int
+	Incidents                                     []*Alert
+	Primary, Secondary                            template.CSS
+	Logo                                          template.HTML
 }
 
 var frameworks = map[string]string{
@@ -60,7 +67,7 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 		Period: from.In(loc).Format("02/01/2006") + " — " + time.Now().In(loc).Format("02/01/2006"), Generated: time.Now().In(loc).Format("02/01/2006 15:04 MST"),
 		KeyFP: a.signFP, CAFP: a.caFP, Primary: template.CSS(a.Brand.Primary), Secondary: template.CSS(a.Brand.Secondary)}
 
-	evs := a.Store.Events(func(e *Event) bool { return e.TS.After(from) }, 0)
+	evs := a.Store.EventsCopy(func(e *Event) bool { return e.TS.After(from) }, 0)
 	for _, e := range evs {
 		d.Events++
 		if e.Authorized {
@@ -115,14 +122,52 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bh := map[string]bool{}
+	week := map[string]bool{}
 	for _, b := range s.Baselines {
-		if b.Status == "signed" {
+		if b.Status == "signed" && !b.Superseded {
 			d.Baselines++
 			bh[b.HostID] = true
 			d.Drift += len(b.Drift)
+			if time.Since(b.LastCheckAt) < 7*24*time.Hour || time.Since(b.CreatedAt) < 7*24*time.Hour {
+				week[b.HostID] = true
+			}
 		}
 	}
-	d.BaselineHosts = len(bh)
+	d.BaselineHosts, d.BaselinedHosts, d.ComparedWeek = len(bh), len(bh), len(week)
+	for _, al := range s.Alerts {
+		if al.Kind == "health" && al.CreatedAt.After(from) {
+			d.HealthTotal++
+			if al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating" {
+				d.HealthOpen++
+			}
+		}
+		if al.Incident != nil && al.Incident.Major && al.CreatedAt.After(from) {
+			d.Incidents = append(d.Incidents, al)
+		}
+	}
+	for _, pg := range s.Pages {
+		if !pg.Enabled {
+			continue
+		}
+		d.Pages++
+		for _, sc := range pg.Scripts {
+			if sc.Status == "authorized" {
+				d.ScriptsOK++
+			} else if sc.Status == "pending" && sc.Present {
+				d.ScriptsPending++
+			}
+		}
+	}
+	for _, u := range s.Users {
+		if !u.Disabled {
+			d.Users++
+			if u.MFAEnabled {
+				d.MFAUsers++
+			}
+		}
+	}
+	d.Versions = len(s.Versions)
+	d.FourEyes = a.fourEyesEffective()
 	for _, c := range s.Changes {
 		if c.End.After(from) && len(d.Changes) < 40 {
 			d.Changes = append(d.Changes, c)
@@ -142,6 +187,10 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 	}
 	d.MTTA, d.MTTR = dur(ack, nA), dur(res, nR)
 	d.Audit = a.VerifyAudit()
+	a.sealSegments()
+	var seals []SealStatus
+	d.SealsOK, seals = a.verifySeals()
+	d.SealCount = len(seals)
 
 	st := func(ok, warn bool) string {
 		if ok {
@@ -170,21 +219,45 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 		{"FIM-5", "Intégrité et inaltérabilité des journaux de l'outil",
 			ev("Journal d'audit chaîné SHA-256 : %d entrée(s), intégrité %s ; tête signée par la clé %s.", d.Audit.Entries, map[bool]string{true: "vérifiée", false: "ROMPUE"}[d.Audit.OK], d.KeyFP), st(d.Audit.OK, false)},
 	}
+	common = append(common,
+		control{"FIM-6", "Détection et traitement des défaillances des mécanismes de détection",
+			ev("%d défaillance(s) d'agent détectée(s) et alertée(s) automatiquement sur la période, %d non résolue(s) ; seuil de silence : %d min ; rétablissement clos automatiquement et tracé.", d.HealthTotal, d.HealthOpen, a.Settings().HealthMinutes), st(d.HealthOpen == 0, true)},
+		control{"FIM-7", "Protection des journaux contre l'altération",
+			ev("Segments d'événements scellés quotidiennement (SHA-256 chaîné, signature Ed25519) : %d sceau(x), intégrité %s ; détection de troncature et de changement de droits des journaux d'audit des actifs ; transport SIEM %s.", d.SealCount, map[bool]string{true: "vérifiée", false: "ROMPUE"}[d.SealsOK], map[bool]string{true: "chiffré TLS", false: "syslog"}[a.Settings().SyslogProto == "tls"]), st(d.SealsOK, false)},
+		control{"FIM-8", "Comparaison au moins hebdomadaire avec la référence approuvée",
+			ev("%d/%d actif(s) disposant d'une référence comparé(s) depuis moins de 7 jours ; %d version(s) de contenu de fichiers conservée(s) pour l'analyse des différences.", d.ComparedWeek, d.BaselinedHosts, d.Versions), st(d.BaselinedHosts > 0 && d.ComparedWeek == d.BaselinedHosts, d.ComparedWeek > 0)},
+		control{"FIM-9", "Contrôle des accès à la plateforme",
+			ev("Authentification à deux facteurs active pour %d/%d compte(s) ; verrouillage après 6 échecs pendant 30 min ; expiration de session après 15 min d'inactivité ; refus des 4 derniers mots de passe ; désactivation après 90 jours d'inactivité ; principe des quatre yeux %s.", d.MFAUsers, d.Users, map[bool]string{true: "actif", false: "INACTIF (désactivé ou moins de deux administrateurs)"}[d.FourEyes]), st(d.Users > 0 && d.MFAUsers == d.Users && d.FourEyes, d.MFAUsers > 0)},
+	)
+	if fw != "swift" {
+		pageStatus := "na"
+		if d.Pages > 0 {
+			pageStatus = st(d.ScriptsPending == 0, true)
+		}
+		common = append(common, control{"FIM-10", "Intégrité des scripts et en-têtes des pages de paiement",
+			ev("%d page(s) de paiement surveillée(s) ; %d script(s) autorisé(s) avec justification écrite, %d en attente d'autorisation ; contrôle des en-têtes de sécurité et rapports CSP des navigateurs.", d.Pages, d.ScriptsOK, d.ScriptsPending), pageStatus})
+	}
 	mapping := map[string][]string{
-		"pci":      {"11.5.2", "11.5.2", "11.5.2 / 1.2.7", "6.5.1 / 6.5.2", "10.3.2 / 10.3.4"},
-		"dora":     {"Art. 9.2 / 10.1", "Art. 10.1 / 17", "Art. 9.4(c)", "Art. 9.4(e)", "Art. 9.3(b) / 12"},
-		"iso27001": {"A.8.16", "A.8.16 / A.5.25", "A.8.9", "A.8.32", "A.8.15"},
-		"swift":    {"6.2", "6.4", "6.2", "6.2 / 2.2", "6.4"},
+		"pci":      {"11.5.2", "11.5.2", "11.5.2 / 1.2.7", "6.5.1 / 6.5.2", "10.3.2 / 10.3.4", "10.7.2 / 10.7.3", "10.3.3 / 10.3.4 / 10.5.1", "11.5.2", "8.2.8 / 8.3.4 / 8.3.7 / 8.4.2", "6.4.3 / 11.6.1"},
+		"dora":     {"Art. 9.2 / 10.1", "Art. 10.1 / 17", "Art. 9.4(c)", "Art. 9.4(e)", "Art. 9.3(b) / 12", "Art. 10.1 / 10.3", "Art. 9.3(b) / 12.1", "Art. 9.4(c)", "Art. 9.4(c)-(d)", "Art. 9.2"},
+		"iso27001": {"A.8.16", "A.8.16 / A.5.25", "A.8.9", "A.8.32", "A.8.15", "A.8.16 / A.5.26", "A.8.15", "A.8.9", "A.5.15 / A.8.5", "A.8.26 / A.8.28"},
+		"swift":    {"6.2", "6.4", "6.2", "6.2 / 2.2", "6.4", "6.4", "6.4", "6.2", "4.2 / 5.1"},
 	}[fw]
 	for i, c := range common {
 		c.Ref = mapping[i]
 		d.Controls = append(d.Controls, c)
 	}
-	score := 0
+	score, n := 0, 0
 	for _, c := range d.Controls {
-		score += map[string]int{"ok": 20, "warn": 10}[c.Status]
+		if c.Status == "na" {
+			continue
+		}
+		n++
+		score += map[string]int{"ok": 100, "warn": 50}[c.Status]
 	}
-	d.Score = score
+	if n > 0 {
+		d.Score = score / n
+	}
 	if a.Brand.LogoSVG != "" {
 		d.Logo = template.HTML(a.Brand.LogoSVG)
 	}
@@ -203,7 +276,7 @@ var reportTpl = template.Must(template.New("r").Funcs(template.FuncMap{
 		}
 		return t.Local().Format("02/01/2006 15:04")
 	},
-	"up":   strings.ToUpper,
+	"up": strings.ToUpper,
 	"actfr": func(a string) string {
 		if v := actionLabel[a]; v != "" {
 			return v
@@ -215,7 +288,7 @@ var reportTpl = template.Must(template.New("r").Funcs(template.FuncMap{
 	},
 	"join": strings.Join,
 	"stlabel": func(s string) string {
-		return map[string]string{"ok": "Conforme", "warn": "À renforcer", "ko": "Écart"}[s]
+		return map[string]string{"ok": "Conforme", "warn": "À renforcer", "ko": "Écart", "na": "Non applicable"}[s]
 	},
 }).Parse(`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Rapport de conformité FIM — {{.FrameworkName}}</title>
 <style>
@@ -230,7 +303,7 @@ h1{font-size:20pt;margin:0 0 4px}h2{font-size:13pt;margin:26px 0 10px;padding-bo
 .kpi b{display:block;font-size:18pt}.kpi span{font-size:8.5pt;color:#475569;text-transform:uppercase;letter-spacing:.04em}
 table{width:100%;border-collapse:collapse;font-size:9.5pt}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
 th{background:#f8fafc;font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;color:#475569}
-.st{font-weight:700;border-radius:999px;padding:2px 9px;font-size:8.5pt;white-space:nowrap}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.ko{background:#fee2e2;color:#991b1b}
+.st{font-weight:700;border-radius:999px;padding:2px 9px;font-size:8.5pt;white-space:nowrap}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.ko{background:#fee2e2;color:#991b1b}.na{background:#f1f5f9;color:#475569}
 .score{font-size:30pt;font-weight:800;color:{{.Primary}}}.mono{font-family:ui-monospace,Consolas,monospace;font-size:8.5pt;word-break:break-all}
 .note{font-size:8.5pt;color:#64748b;margin-top:26px;border-top:1px solid #e2e8f0;padding-top:10px}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:30px}.sign div{border-top:1px solid #94a3b8;padding-top:6px;font-size:9pt;color:#475569;height:60px}
@@ -265,12 +338,19 @@ th{background:#f8fafc;font-size:8.5pt;text-transform:uppercase;letter-spacing:.0
 {{if .Changes}}<table><tr><th>Référence</th><th>Objet</th><th>Fenêtre</th><th>État</th><th>Modifications couvertes</th></tr>
 {{range .Changes}}<tr><td><b>{{.Ref}}</b><br><span class="meta">{{.Source}}</span></td><td>{{.Title}}</td><td>{{dt .Start}} → {{dt .End}}</td><td>{{.State}}</td><td>{{.Matched}}</td></tr>{{end}}</table>
 {{else}}<p class="meta">Aucun changement enregistré sur la période.</p>{{end}}
+{{if .Incidents}}<h2>Incidents majeurs (DORA)</h2>
+<table><tr><th>Alerte</th><th>Qualifié le</th><th>Notification initiale</th><th>Rapport intermédiaire</th><th>Rapport final</th></tr>
+{{range .Incidents}}<tr><td><b>#{{.Seq}}</b> {{.Title}}<br><span class="meta">{{.Hostname}}{{if .Incident.Reference}} · réf. {{.Incident.Reference}}{{end}}</span></td><td>{{dt .Incident.ClassifiedAt}}</td>
+<td>échéance {{dt .Incident.InitialDue}}<br>{{if not .Incident.InitialSentAt.IsZero}}<span class="st ok">transmise {{dt .Incident.InitialSentAt}}</span>{{else}}<span class="st warn">à transmettre</span>{{end}}</td>
+<td>échéance {{dt .Incident.IntermediateDue}}<br>{{if not .Incident.IntermediateSentAt.IsZero}}<span class="st ok">transmis</span>{{end}}</td>
+<td>échéance {{dt .Incident.FinalDue}}<br>{{if not .Incident.FinalSentAt.IsZero}}<span class="st ok">transmis</span>{{end}}</td></tr>{{end}}</table>{{end}}
 <h2>Intégrité de l'outil</h2>
 <table>
 <tr><th>Journal d'audit</th><td>{{if .Audit.OK}}<span class="st ok">Chaîne intègre</span>{{else}}<span class="st ko">Rupture à l'entrée {{.Audit.BrokenAt}} : {{.Audit.Reason}}</span>{{end}} — {{.Audit.Entries}} entrées</td></tr>
 <tr><th>Tête de chaîne</th><td class="mono">{{.Audit.Head}}</td></tr>
 <tr><th>Signature de la tête</th><td class="mono">{{.Audit.Signature}}</td></tr>
 <tr><th>Clé de signature Ed25519</th><td class="mono">{{.KeyFP}}</td></tr>
+<tr><th>Sceaux des segments d'événements</th><td>{{if .SealsOK}}<span class="st ok">Intègres</span>{{else}}<span class="st ko">Altération détectée</span>{{end}} — {{.SealCount}} sceau(x) quotidien(s)</td></tr>
 <tr><th>Autorité TLS des agents (SHA-256)</th><td class="mono">{{.CAFP}}</td></tr>
 </table>
 <div class="sign"><div>Responsable de la sécurité des systèmes d'information</div><div>Auditeur / évaluateur</div></div>

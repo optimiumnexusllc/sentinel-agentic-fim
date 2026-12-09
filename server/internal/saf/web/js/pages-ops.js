@@ -92,6 +92,13 @@
   }
 
   /* ================= CHANGES ================= */
+  const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+  function recurLabel(x) {
+    if (x.recurrence === "daily") return "Tous les jours";
+    if (x.recurrence === "weekly") return "Chaque " + (x.recur_days || []).map((d) => DAYS[d - 1]).join(", ");
+    if (x.recurrence === "monthly_nth") return `${x.recur_nth === -1 ? "Dernier" : ["", "1er", "2e", "3e", "4e"][x.recur_nth]} ${DAYS[(x.recur_days || [1])[0] - 1]} du mois`;
+    return "";
+  }
   SAF.pages.changements = async function (c) {
     const rows = await SAF.get("/api/changes");
     const now = Date.now();
@@ -102,7 +109,7 @@
         [
           { h: "Référence", f: (x) => `<b class="mono">${esc(x.ref)}</b><div class="muted" style="font-size:11.5px">${esc(x.source)}</div>` },
           { h: "Objet", f: (x) => esc(x.title) },
-          { h: "Fenêtre", f: (x) => `<span class="mono">${SAF.fmtDate(x.start)} → ${SAF.fmtDate(x.end)}</span>${x.state === "approved" && now > new Date(x.start) && now < new Date(x.end) ? ` <span class="chip" style="color:var(--ok)"><span class="dot on"></span> active</span>` : ""}` },
+          { h: "Fenêtre", f: (x) => (x.recurrence ? `<span class="chip" style="color:var(--sec)">${icon.clock.replace("<svg", '<svg width="12" height="12"')} ${esc(recurLabel(x))}</span><div class="mono muted" style="font-size:11.5px">${String(new Date(x.start).getHours()).padStart(2, "0")}:${String(new Date(x.start).getMinutes()).padStart(2, "0")} pendant ${Math.round((new Date(x.end) - new Date(x.start)) / 60000)} min${x.recur_until && !x.recur_until.startsWith("0001") ? " · jusqu'au " + SAF.fmtDate(x.recur_until).slice(0, 10) : ""}</div>` : `<span class="mono">${SAF.fmtDate(x.start)} → ${SAF.fmtDate(x.end)}</span>${x.state === "approved" && now > new Date(x.start) && now < new Date(x.end) ? ` <span class="chip" style="color:var(--ok)"><span class="dot on"></span> active</span>` : ""}`) },
           { h: "Périmètre", f: (x) => `<div class="mono" style="font-size:11.5px">${esc(x.hosts || "*")}</div><div class="path" style="font-size:11.5px">${esc(x.paths || "tous chemins")}</div>` },
           { h: "État", f: (x) => `<span class="st ${x.state === "approved" ? "resolved" : x.state === "rejected" ? "new" : x.state === "closed" ? "false_positive" : "acknowledged"}">${esc({ approved: "Approuvé", pending: "En attente", rejected: "Rejeté", closed: "Clos" }[x.state] || x.state)}</span>` },
           { h: "Couverts", f: (x) => `<b class="mono">${x.matched}</b>` },
@@ -122,12 +129,21 @@
           <label class="f">Début<input class="input" type="datetime-local" id="start" value="${start}"></label><label class="f">Fin<input class="input" type="datetime-local" id="end" value="${end}"></label>
           <label class="f full">Hôtes concernés (globs ou group:nom, séparés par des virgules)<input class="input mono" id="hosts" value="${esc(x.hosts || "")}" placeholder="srv-corebanking-*, group:production"></label>
           <label class="f full">Chemins autorisés (globs, vide = tous)<input class="input mono" id="paths" value="${esc(x.paths || "")}" placeholder="/etc/nginx/**, /opt/bank/**"></label>
-          <label class="f">Demandeur<input class="input" id="req" value="${esc(x.requester || "")}"></label><label class="f">Approbateur<input class="input" id="app" value="${esc(x.approver || "")}"></label></div>`,
+          <label class="f">Demandeur<input class="input" id="req" value="${esc(x.requester || "")}"></label><label class="f">Approbateur<input class="input" id="app" value="${esc(x.approver || "")}"></label>
+          <label class="f">Récurrence (exclusion planifiée)<select class="input" id="rec"><option value="">Aucune (fenêtre unique)</option><option value="daily" ${x.recurrence === "daily" ? "selected" : ""}>Quotidienne</option><option value="weekly" ${x.recurrence === "weekly" ? "selected" : ""}>Hebdomadaire</option><option value="monthly_nth" ${x.recurrence === "monthly_nth" ? "selected" : ""}>Mensuelle (ex. Patch Tuesday)</option></select></label>
+          <label class="f">Fin de la récurrence<input class="input" type="date" id="until" value="${x.recur_until && !x.recur_until.startsWith("0001") ? x.recur_until.slice(0, 10) : ""}"></label>
+          <div class="f full" id="recd"><span>Jours</span><div class="row">${DAYS.map((d, i) => `<label class="check"><input type="checkbox" class="rd" value="${i + 1}" ${(x.recur_days || []).includes(i + 1) ? "checked" : ""}> ${d.slice(0, 3)}</label>`).join("")}</div></div>
+          <label class="f" id="recn">Occurrence dans le mois<select class="input" id="nth">${[[1, "1er"], [2, "2e"], [3, "3e"], [4, "4e"], [-1, "Dernier"]].map(([v, l]) => `<option value="${v}" ${x.recur_nth === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <p class="hint full" style="margin:0">Pour une récurrence, Début/Fin définissent l'heure et la durée de chaque occurrence (≤ 24 h) à partir de la date de début. Un changement approuvé saisi manuellement est soumis au principe des quatre yeux.</p></div>`,
         actions: [
           ...(x.id && SAF.can("admin") ? [{ label: "Supprimer", cls: "danger", run: async () => { await SAF.del(`/api/changes/${x.id}`); SAF.route(); } }] : []),
           { label: "Annuler" },
           { label: "Enregistrer", cls: "pri", run: async (m) => {
-            const body = { ref: $("#ref", m).value.trim(), state: $("#state", m).value, title: $("#title", m).value, start: new Date($("#start", m).value).toISOString(), end: new Date($("#end", m).value).toISOString(), hosts: $("#hosts", m).value, paths: $("#paths", m).value, requester: $("#req", m).value, approver: $("#app", m).value, source: x.source || "manual" };
+            const rec = $("#rec", m).value;
+            const days = $$(".rd:checked", m).map((e) => +e.value);
+            const body = { ref: $("#ref", m).value.trim(), state: $("#state", m).value, title: $("#title", m).value, start: new Date($("#start", m).value).toISOString(), end: new Date($("#end", m).value).toISOString(), hosts: $("#hosts", m).value, paths: $("#paths", m).value, requester: $("#req", m).value, approver: $("#app", m).value, source: x.source || "manual",
+              recurrence: rec, recur_days: rec === "monthly_nth" ? days.slice(0, 1) : days, recur_nth: +$("#nth", m).value, recur_until: $("#until", m).value ? new Date($("#until", m).value + "T23:59:59").toISOString() : undefined };
+            if (rec && rec !== "daily" && !days.length) throw new Error("Choisissez au moins un jour");
             await (x.id ? SAF.put(`/api/changes/${x.id}`, body) : SAF.post("/api/changes", body));
             SAF.toast("Changement enregistré", "Les événements de la fenêtre ont été rapprochés.", "ok");
             SAF.route();
@@ -136,7 +152,15 @@
       });
     };
     $("#new", c)?.addEventListener("click", () => edit());
-    SAF.bindRows($("#list", c), rows, edit);
+    SAF.bindRows($("#list", c), rows, (x) => { edit(x); syncRec(); });
+    $("#new", c)?.addEventListener("click", syncRec);
+    function syncRec() {
+      const m = $(".modal");
+      if (!m || !$("#rec", m)) return;
+      const f = () => { const v = $("#rec", m).value; $("#recd", m).style.display = v === "weekly" || v === "monthly_nth" ? "" : "none"; $("#recn", m).style.display = v === "monthly_nth" ? "" : "none"; $("#until", m).closest("label").style.display = v ? "" : "none"; };
+      $("#rec", m).addEventListener("change", f);
+      f();
+    }
   };
 
   /* ================= BASELINES ================= */
@@ -148,7 +172,7 @@
       <div class="bd"><p class="hint" style="margin-top:0">Chaque référence est un manifeste des empreintes SHA-256 signé Ed25519 par la plateforme, vérifiable hors ligne par un auditeur avec OpenSSL. Un contrôle de dérive quotidien compare l'état réel à la dernière référence — y compris pour les changements survenus pendant qu'un agent était hors ligne.</p>
       <div id="list">${SAF.table(
         [
-          { h: "Référence", f: (b) => `<b>${esc(b.name)}</b><div class="mono muted" style="font-size:11.5px">${esc(b.id)}</div>` },
+          { h: "Référence", f: (b) => `<b>${esc(b.name)}</b> <span class="chip">v${b.version || 1}</span>${b.superseded ? ` <span class="chip muted">remplacée</span>` : ""}${b.pending_promote ? ` <span class="chip" style="color:var(--sec)">${b.pending_promote} promotion(s) en file</span>` : ""}<div class="mono muted" style="font-size:11.5px">${esc(b.id)}</div>` },
           { h: "Actif", f: (b) => esc(b.hostname) },
           { h: "Fichiers", f: (b) => `<b class="mono">${b.file_count}</b>` },
           { h: "Statut", f: (b) => (b.status === "signed" ? `<span class="st resolved">${icon.lock.replace("<svg", '<svg width="12" height="12"')} Signée</span>` : b.status === "error" ? `<span class="st new">Erreur</span>` : `<span class="st acknowledged"><span class="spin" style="width:11px;height:11px"></span> Collecte</span>`) },
@@ -195,12 +219,16 @@
         ${SAF.can("analyst") ? `<button class="btn" id="chk">${icon.radar} Contrôler la dérive</button>` : ""}<a class="btn pri" href="/api/baselines/${esc(b.id)}/export">${icon.download} Dossier auditeur (.zip)</a></div></div>
         <div class="bd"><dl class="kv"><dt>Actif</dt><dd>${esc(b.hostname)}</dd><dt>Créée</dt><dd>${SAF.fmtDate(b.created_at)} par ${esc(b.created_by)}</dd><dt>Fichiers</dt><dd>${b.file_count}</dd>
           <dt>SHA-256 du manifeste</dt><dd class="mono">${esc(b.manifest_sha256)}</dd><dt>Clé de signature</dt><dd class="mono">${esc(b.key_fingerprint)}</dd>
-          <dt>Dernier contrôle</dt><dd>${b.last_check_at && !b.last_check_at.startsWith("0001") ? SAF.fmtDate(b.last_check_at) : "—"}</dd></dl></div></div>
+          <dt>Version</dt><dd>v${b.version || 1}${b.superseded ? " (remplacée par une version plus récente)" : ""}</dd><dt>Dernier contrôle</dt><dd>${b.last_check_at && !b.last_check_at.startsWith("0001") ? SAF.fmtDate(b.last_check_at) : "—"}</dd></dl></div></div>
         <div class="panel"><div class="hd"><h3>Vérification cryptographique</h3></div><div class="bd" style="text-align:center">
           <div style="font-size:46px;color:${d.verified ? "var(--ok)" : "var(--crit)"};filter:drop-shadow(0 0 16px currentColor)">${d.verified ? icon.shield.replace("<svg", '<svg width="64" height="64"') : icon.alert.replace("<svg", '<svg width="64" height="64"')}</div>
           <b>${d.verified ? "Signature valide" : "Vérification impossible"}</b><div class="hint">${esc(d.verify_message)}</div>
           <div class="copy mt" style="text-align:left">openssl pkeyutl -verify -pubin -inkey public_key.pem -rawin -in manifest.json -sigfile manifest.sig<button class="icon-btn" data-copy>${icon.copy}</button></div></div></div></div>
-      ${(d.drift || []).length ? `<div class="panel mt"><div class="hd"><h3 style="color:var(--hi)">Écarts constatés (${d.drift.length})</h3></div><div class="bd">${SAF.table([{ h: "Type", f: (x) => `<span class="act ${x.kind === "added" ? "created" : x.kind === "removed" ? "deleted" : "modified"}">${esc({ added: "Ajouté", removed: "Supprimé", modified: "Modifié", metadata: "Droits" }[x.kind])}</span>` }, { h: "Fichier", f: (x) => `<span class="path">${esc(x.path)}</span>` }, { h: "Référence", f: (x) => `<span class="mono muted" style="font-size:11px">${esc((x.before || "").slice(0, 20))}</span>` }, { h: "Actuel", f: (x) => `<span class="mono" style="font-size:11px">${esc((x.after || "").slice(0, 20))}</span>` }], d.drift)}</div></div>` : ""}
+      ${(d.drift || []).length ? `<div class="panel mt"><div class="hd"><h3 style="color:var(--hi)">Écarts constatés (${d.drift.length})</h3><div class="sp">${SAF.can("analyst") && !b.superseded ? `<button class="btn sm pri" id="prom">${icon.check} Intégrer la sélection dans la référence</button>` : ""}</div></div><div class="bd">${SAF.table([{ h: `<input type="checkbox" id="dall">`, w: "30px", f: (x) => `<input type="checkbox" class="dsel" value="${esc(x.path)}">` }, { h: "Type", f: (x) => `<span class="act ${x.kind === "added" ? "created" : x.kind === "removed" ? "deleted" : "modified"}">${esc({ added: "Ajouté", removed: "Supprimé", modified: "Modifié", metadata: "Droits" }[x.kind])}</span>` }, { h: "Fichier", f: (x) => `<span class="path">${esc(x.path)}</span>` }, { h: "Référence", f: (x) => `<span class="mono muted" style="font-size:11px">${esc((x.before || "").slice(0, 20))}</span>` }, { h: "Actuel", f: (x) => `<span class="mono" style="font-size:11px">${esc((x.after || "").slice(0, 20))}</span>` }], d.drift)}</div></div>` : ""}
+      <div class="panel mt"><div class="hd"><h3>Chaîne des versions signées</h3></div><div class="bd"><div class="tl">${(d.chain || []).map((v) => `<div class="e"><div class="row" style="gap:8px"><span class="chip">v${v.version || 1}</span><span class="mono muted">${SAF.fmtDate(v.created_at)}</span><span class="muted">${esc(v.created_by)}</span>${v.id === b.id ? `<span class="chip" style="color:var(--pri)">affichée</span>` : `<a class="btn sm ghost" href="#/references/${esc(v.id)}">ouvrir</a>`}</div>
+        <div class="mono muted" style="font-size:11px">manifeste ${esc((v.manifest_sha256 || "").slice(0, 24))}…${v.parent_sha256 ? " ← parent " + esc(v.parent_sha256.slice(0, 12)) + "…" : " (origine)"}</div>
+        ${(v.promotions || []).map((p) => `<div class="dim" style="font-size:12.5px">• <span class="mono">${esc(p.path)}</span> — ${esc(p.justification)} <span class="muted">(${esc(p.by)})</span></div>`).join("")}</div>`).join("")}</div>
+        ${(d.pending_promote || []).length ? `<div class="hint mt">${d.pending_promote.length} changement(s) approuvé(s) seront intégrés automatiquement à la prochaine version (cycle de 10 min).</div>` : ""}</div></div>
       <div class="panel mt"><div class="hd"><h3>Contenu de la référence</h3><div class="sp"><input class="input" id="fq" placeholder="Filtrer…" style="width:200px"></div></div><div class="bd" id="items"></div></div></div>`;
     const draw = (q = "") => {
       const items = (d.items || []).filter((x) => !q || x.path.toLowerCase().includes(q)).slice(0, 2000);
@@ -208,6 +236,16 @@
     };
     draw();
     $("#fq", c).addEventListener("input", (e) => draw(e.target.value.toLowerCase()));
+    $("#dall", c)?.addEventListener("change", (e) => $$(".dsel", c).forEach((x) => (x.checked = e.target.checked)));
+    $("#prom", c)?.addEventListener("click", () => {
+      const paths = $$(".dsel:checked", c).map((x) => x.value);
+      if (!paths.length) return SAF.toast("Sélectionnez au moins un écart", "", "err");
+      SAF.modal({
+        title: `Intégrer ${paths.length} écart(s) dans une nouvelle version`,
+        body: `<div class="form"><p class="hint" style="margin:0">Une version ${(b.version || 1) + 1} signée, chaînée à la version actuelle, sera créée. Soumis au principe des quatre yeux.</p><label class="f">Justification<textarea class="input" id="j" style="font-family:var(--sans)"></textarea></label><label class="f">Ticket<input class="input" id="t"></label></div>`,
+        actions: [{ label: "Annuler" }, { label: "Créer la version", cls: "pri", run: async (m) => { const nb = await SAF.post(`/api/baselines/${id}/promote`, { paths, justification: $("#j", m).value, ticket: $("#t", m).value }); SAF.go(`#/references/${nb.id}`); } }],
+      });
+    });
     $("#chk", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/baselines/${id}/check`); SAF.toast("Contrôle de dérive lancé", "Résultat dès la réponse de l'agent.", "ok"); } catch (e) { SAF.err(e); } });
     SAF.on((m) => { if (m.type === "baseline" && m.data.id === id) baselineDetail(c, id); });
   }

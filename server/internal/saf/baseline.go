@@ -131,23 +131,12 @@ func (a *App) onBaselineRows(q *DistQuery) {
 		return
 	}
 	b.Items = dedupeItems(b.Items)
-	h := a.Store.Hosts[b.HostID]
-	manifest := map[string]any{
-		"format": "saf-baseline/1", "issuer": a.Brand.Name, "baseline_id": b.ID, "name": b.Name,
-		"host": map[string]string{"id": b.HostID, "hostname": b.Hostname, "host_identifier": h.HostIdentifier},
-		"profile_id": b.ProfileID, "created_at": b.CreatedAt.Format(time.RFC3339), "created_by": b.CreatedBy,
-		"signed_at": time.Now().UTC().Format(time.RFC3339), "key_fingerprint": a.signFP, "file_count": len(b.Items), "collection_errors": b.PartErrors, "files": b.Items,
-	}
-	raw, _ := json.MarshalIndent(manifest, "", "  ")
-	b.Manifest = raw
-	b.ManifestSHA256 = sha256Hex(raw)
-	b.Signature = base64.StdEncoding.EncodeToString(a.Sign(raw))
-	b.KeyFingerprint = a.signFP
-	b.Status = "signed"
+	a.signBaseline(b)
 	if len(b.PartErrors) > 0 {
 		b.Error = "collecte partielle : " + strings.Join(b.PartErrors, " ; ")
 	}
 	a.Store.Put("baselines", b.ID, b)
+	a.scheduleBaselineContent(b)
 	go a.Audit("system", "", "baseline.signed", b.Hostname, fmt.Sprintf("%s — %d fichiers — sha256 %s", b.ID, len(b.Items), b.ManifestSHA256[:16]))
 	a.hub.Publish("baseline", b.summary())
 }
@@ -165,11 +154,170 @@ func dedupeItems(in []BaselineItem) []BaselineItem {
 	return out
 }
 
+// signBaseline builds the canonical manifest (chained to its parent version)
+// and signs it. Caller holds s.mu.
+func (a *App) signBaseline(b *Baseline) {
+	h := a.Store.Hosts[b.HostID]
+	hid := ""
+	if h != nil {
+		hid = h.HostIdentifier
+	}
+	if b.Version == 0 {
+		b.Version = 1
+	}
+	manifest := map[string]any{
+		"format": "saf-baseline/2", "issuer": a.Brand.Name, "baseline_id": b.ID, "name": b.Name, "version": b.Version,
+		"parent_id": b.ParentID, "parent_manifest_sha256": b.ParentSHA256,
+		"host":       map[string]string{"id": b.HostID, "hostname": b.Hostname, "host_identifier": hid},
+		"profile_id": b.ProfileID, "created_at": b.CreatedAt.Format(time.RFC3339), "created_by": b.CreatedBy,
+		"signed_at": time.Now().UTC().Format(time.RFC3339), "key_fingerprint": a.signFP, "file_count": len(b.Items),
+		"collection_errors": b.PartErrors, "promotions": b.Promotions, "files": b.Items,
+	}
+	raw, _ := json.MarshalIndent(manifest, "", "  ")
+	b.Manifest = raw
+	b.ManifestSHA256 = sha256Hex(raw)
+	b.Signature = base64.StdEncoding.EncodeToString(a.Sign(raw))
+	b.KeyFingerprint = a.signFP
+	b.Status = "signed"
+}
+
+// promote folds accepted changes into a new signed baseline version
+// (Tripwire "promote", Netwrix closed-loop). Caller holds s.mu.
+func (a *App) promote(old *Baseline, proms []Promotion, actor string) (*Baseline, error) {
+	if old.Status != "signed" || old.Superseded {
+		return nil, errors.New("seule la dernière version signée peut être promue")
+	}
+	if len(proms) == 0 {
+		return nil, errors.New("aucun changement à promouvoir")
+	}
+	items := map[string]BaselineItem{}
+	for _, it := range old.Items {
+		items[it.Path] = it
+	}
+	promoted := map[string]bool{}
+	for _, p := range proms {
+		promoted[p.Path] = true
+		if p.Item == nil {
+			delete(items, p.Path)
+			continue
+		}
+		it := *p.Item
+		if prev, ok := items[it.Path]; ok {
+			if it.GID == "" {
+				it.GID = prev.GID
+			}
+			if it.Mode == "" {
+				it.Mode = prev.Mode
+			}
+			if it.UID == "" {
+				it.UID = prev.UID
+			}
+		}
+		items[it.Path] = it
+	}
+	nb := &Baseline{ID: newID("bsl"), Name: old.Name, HostID: old.HostID, Hostname: old.Hostname, ProfileID: old.ProfileID,
+		CreatedAt: time.Now().UTC(), CreatedBy: actor, Version: old.Version + 1, ParentID: old.ID, ParentSHA256: old.ManifestSHA256,
+		Promotions: proms, LastCheckAt: old.LastCheckAt}
+	for _, it := range items {
+		nb.Items = append(nb.Items, it)
+	}
+	nb.Items = dedupeItems(nb.Items)
+	for _, d := range old.Drift {
+		if !promoted[d.Path] {
+			nb.Drift = append(nb.Drift, d)
+		}
+	}
+	a.signBaseline(nb)
+	old.Superseded = true
+	a.Store.Baselines[nb.ID] = nb
+	a.Store.Put("baselines", nb.ID, nb)
+	a.Store.Put("baselines", old.ID, old)
+	a.hub.Publish("baseline", nb.summary())
+	return nb, nil
+}
+
+// currentBaseline returns the latest signed version covering a path. Caller holds s.mu.
+func (a *App) currentBaseline(hostID, path string) *Baseline {
+	var best *Baseline
+	for _, b := range a.Store.Baselines {
+		if b.HostID != hostID || b.Status != "signed" || b.Superseded {
+			continue
+		}
+		covers := false
+		if p := a.Store.Profiles[b.ProfileID]; p != nil {
+			for _, ps := range p.Paths {
+				if pathMatchesSpec(ps.Path, path) {
+					covers = true
+					break
+				}
+			}
+		}
+		if !covers {
+			for _, it := range b.Items {
+				if it.Path == path {
+					covers = true
+					break
+				}
+			}
+		}
+		if covers && (best == nil || b.CreatedAt.After(best.CreatedAt)) {
+			best = b
+		}
+	}
+	return best
+}
+
+// queueAutoPromotion records an approved change for the next baseline version. Caller holds s.mu.
+func (a *App) queueAutoPromotion(e *Event) {
+	if !a.Settings().AutoPromote || !e.Authorized || (e.SHA256 == "" && e.Action != "deleted") || e.Source == "web" || e.Source == "csp" {
+		return
+	}
+	b := a.currentBaseline(e.HostID, e.Path)
+	if b == nil {
+		return
+	}
+	p := Promotion{Path: e.Path, Justification: "Changement approuvé " + e.ChangeRef, Ticket: e.ChangeRef, By: "auto-promotion", At: time.Now().UTC()}
+	if e.Action != "deleted" {
+		p.Item = &BaselineItem{Path: e.Path, SHA256: strings.ToLower(e.SHA256), Size: e.Size, Mode: e.Mode, UID: e.UID, Mtime: e.TS.Unix()}
+	}
+	for i, x := range b.PendingPromote {
+		if x.Path == p.Path {
+			b.PendingPromote[i] = p
+			a.Store.Put("baselines", b.ID, b)
+			return
+		}
+	}
+	b.PendingPromote = append(b.PendingPromote, p)
+	a.Store.Put("baselines", b.ID, b)
+}
+
+// flushAutoPromotions creates the new signed versions for queued promotions.
+func (a *App) flushAutoPromotions() {
+	s := a.Store
+	s.mu.Lock()
+	var done []string
+	for _, b := range s.Baselines {
+		if len(b.PendingPromote) == 0 || b.Superseded || b.Status != "signed" {
+			continue
+		}
+		proms := b.PendingPromote
+		b.PendingPromote = nil
+		if nb, err := a.promote(b, proms, "auto-promotion"); err == nil {
+			done = append(done, fmt.Sprintf("%s v%d (%d changement(s))", nb.Hostname, nb.Version, len(proms)))
+		}
+	}
+	s.mu.Unlock()
+	for _, d := range done {
+		a.Audit("system", "", "baseline.autopromote", d, "changements approuvés intégrés à la référence signée")
+	}
+}
+
 func (b *Baseline) summary() map[string]any {
 	return map[string]any{"id": b.ID, "name": b.Name, "host_id": b.HostID, "hostname": b.Hostname, "profile_id": b.ProfileID,
 		"created_at": b.CreatedAt, "created_by": b.CreatedBy, "status": b.Status, "file_count": len(b.Items),
 		"manifest_sha256": b.ManifestSHA256, "key_fingerprint": b.KeyFingerprint, "last_check_at": b.LastCheckAt,
-		"drift_count": len(b.Drift), "error": b.Error}
+		"drift_count": len(b.Drift), "error": b.Error, "version": b.Version, "parent_id": b.ParentID, "superseded": b.Superseded,
+		"promotions": len(b.Promotions), "pending_promote": len(b.PendingPromote)}
 }
 
 func (a *App) VerifyBaseline(b *Baseline) (bool, string) {
@@ -257,15 +405,18 @@ func (a *App) onDriftRows(q *DistQuery) {
 		old, ok := ref[it.Path]
 		switch {
 		case !ok:
-			drift = append(drift, DriftItem{Path: it.Path, Kind: "added", After: it.SHA256})
+			cur := it
+			drift = append(drift, DriftItem{Path: it.Path, Kind: "added", After: it.SHA256, Current: &cur})
 			evs = append(evs, &Event{Source: "baseline", Path: it.Path, Action: "created", SHA256: it.SHA256, Size: it.Size, Mode: it.Mode, UID: it.UID, TS: now,
 				RawAction: "dérive : fichier absent de la référence " + b.ID})
 		case old.SHA256 != it.SHA256:
-			drift = append(drift, DriftItem{Path: it.Path, Kind: "modified", Before: old.SHA256, After: it.SHA256})
+			cur := it
+			drift = append(drift, DriftItem{Path: it.Path, Kind: "modified", Before: old.SHA256, After: it.SHA256, Current: &cur})
 			evs = append(evs, &Event{Source: "baseline", Path: it.Path, Action: "modified", SHA256: it.SHA256, PrevSHA256: old.SHA256, Size: it.Size, Mode: it.Mode, UID: it.UID, TS: now,
 				RawAction: "dérive : empreinte différente de la référence " + b.ID})
 		case old.Mode != it.Mode || old.UID != it.UID || old.GID != it.GID:
-			drift = append(drift, DriftItem{Path: it.Path, Kind: "metadata", Before: old.Mode + " " + old.UID + ":" + old.GID, After: it.Mode + " " + it.UID + ":" + it.GID})
+			cur := it
+			drift = append(drift, DriftItem{Path: it.Path, Kind: "metadata", Before: old.Mode + " " + old.UID + ":" + old.GID, After: it.Mode + " " + it.UID + ":" + it.GID, Current: &cur})
 			evs = append(evs, &Event{Source: "baseline", Path: it.Path, Action: "attributes", SHA256: it.SHA256, Mode: it.Mode, UID: it.UID, TS: now,
 				RawAction: "dérive : droits/propriétaire différents de la référence " + b.ID})
 		}
@@ -302,7 +453,7 @@ func (a *App) scheduleDriftChecks() {
 	defer s.mu.Unlock()
 	latest := map[string]*Baseline{}
 	for _, b := range s.Baselines {
-		if b.Status != "signed" {
+		if b.Status != "signed" || b.Superseded {
 			continue
 		}
 		k := b.HostID + "|" + b.ProfileID

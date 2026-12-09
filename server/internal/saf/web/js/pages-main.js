@@ -32,6 +32,14 @@
           <div class="bd" style="padding-top:0">${SAF.sevStack(k.alerts_by_severity)}</div></div>
       </div>
       <div class="grid g-dash mt">
+        <div class="panel"><div class="hd"><h3>Gouvernance & conformité continue</h3></div><div class="bd"><div class="gov">
+          <a href="#/approbations"><b style="color:${k.pending_approvals ? "var(--sec)" : "inherit"}">${k.pending_approvals}</b><span>Approbations en attente</span></a>
+          <a href="#/alertes"><b style="color:${k.health_open ? "var(--crit)" : "var(--ok)"}">${k.health_open}</b><span>Capteurs défaillants (10.7.2)</span></a>
+          <a href="#/paiement"><b style="color:${k.pending_scripts ? "var(--hi)" : "inherit"}">${k.pending_scripts}</b><span>Scripts de paiement à autoriser</span></a>
+          <a href="#/evenements"><b>${SAF.fmtN(k.versions)}</b><span>Versions de contenu</span></a></div></div></div>
+        <div class="panel"><div class="hd"><h3>Échéances réglementaires DORA</h3></div><div class="bd">${(d.deadlines || []).length ? d.deadlines.map((x) => `<a class="deadline" href="#/alertes/${esc(x.alert_id)}" style="color:inherit"><span><b>#${x.seq}</b> ${esc(x.stage)}<div class="hint trunc" style="max-width:300px">${esc(x.title)}</div></span><span>${SAF.countdown(x.due)}</span></a>`).join("") : `<div class="hint">Aucun incident majeur en cours de notification.</div>`}</div></div>
+      </div>
+      <div class="grid g-dash mt">
         <div class="panel"><div class="hd"><h3>Flux temps réel</h3><div class="sp"><a class="btn sm ghost" href="#/evenements">Tout voir</a></div></div><div class="bd"><div class="feed" id="feed"><div class="empty">En attente d'événements…</div></div></div></div>
         <div class="panel"><div class="hd"><h3>Dernières alertes</h3><div class="sp"><a class="btn sm ghost" href="#/alertes">Tout voir</a></div></div><div class="bd" id="recent"></div></div>
       </div>
@@ -150,7 +158,8 @@
           ${a.status !== "investigating" ? `<button class="btn" data-st="investigating">${icon.eye} Investiguer</button>` : ""}
           <button class="btn ok" data-res="resolved">Résoudre</button>
           <button class="btn" data-res="false_positive">Faux positif</button>
-          <button class="btn" data-res="authorized">Changement légitime</button>` : canA ? `<button class="btn" data-st="new">Rouvrir</button>` : ""}</div>
+          <button class="btn" data-res="authorized">Changement légitime</button>
+          ${a.kind ? "" : `<button class="btn" id="promote">${icon.baseline} Accepter dans la référence</button>`}` : canA ? `<button class="btn" data-st="new">Rouvrir</button>` : ""}</div>
       </div></div>
       <div class="grid g-dash mt">
         <div>
@@ -161,10 +170,12 @@
             <div class="panel"><div class="hd"><h3>Hypothèses</h3></div><div class="bd"><ul class="clean v">${(an.hypotheses || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
             <div class="panel"><div class="hd"><h3>Actions recommandées</h3></div><div class="bd"><ul class="clean g">${(an.actions || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
           </div>
-          <div class="panel mt"><div class="hd"><h3>Contexte collecté automatiquement</h3><div class="sp">${canA ? `<button class="btn sm" id="inv">${icon.radar} Relancer la collecte</button><button class="btn sm" id="collect">${icon.download} Collecter le fichier</button><button class="btn sm" id="rean">${icon.brain} Réanalyser</button>` : ""}</div></div>
-            <div class="bd">${(an.context || []).length ? `<ul class="clean">${an.context.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="hint">La collecte démarre automatiquement pour les alertes élevées et critiques dès que l'agent de l'hôte répond.</div>`}
+          <div class="panel mt"><div class="hd"><h3>Contexte collecté automatiquement</h3><div class="sp">${canA ? `${h.virtual ? "" : `<button class="btn sm" id="inv">${icon.radar} Relancer la collecte</button><button class="btn sm" id="collect">${icon.download} Collecter le fichier</button>`}<button class="btn sm" id="rean">${icon.brain} Réanalyser</button>` : ""}</div></div>
+            <div class="bd">${(an.context || []).length ? `<ul class="clean">${an.context.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="hint">${h.virtual ? "Page surveillée à distance : consultez l'inventaire des scripts depuis la rubrique Pages de paiement." : "La collecte démarre automatiquement pour les alertes élevées et critiques dès que l'agent de l'hôte répond."}</div>`}
             ${(d.investigations || []).length ? `<div class="mt">${d.investigations.map((q) => `<button class="btn sm ghost" data-q="${esc(q.id)}">${esc(q.label)} · ${esc(q.status)}</button>`).join(" ")}</div>` : ""}
             ${(d.carves || []).length ? `<div class="mt">${d.carves.map((cv) => cv.status === "complete" ? `<a class="btn sm ok" href="/api/carves/${esc(cv.id)}/download">${icon.download} Fichier collecté (${esc(cv.sha256.slice(0, 12))}…)</a>` : `<span class="chip">Collecte ${esc(cv.status)}</span>`).join(" ")}</div>` : ""}</div></div>
+          ${(() => { const ve = d.events.find((e) => e.version_id); return ve ? `<div class="panel mt"><div class="hd"><h3>Différence de contenu</h3><div class="sp"><button class="btn sm" id="fullv">${icon.diff} Ouvrir le visualiseur</button></div></div><div class="bd" id="vdiff" data-v="${esc(ve.version_id)}"><span class="spin"></span></div></div>` : ""; })()}
+          <div id="incp"></div>
           <div class="panel mt"><div class="hd"><h3>Chronologie des événements</h3></div><div class="bd"><div class="tl">${d.events.map((e) => `<div class="e" data-ev="${esc(e.id)}" style="cursor:pointer"><div class="row" style="gap:8px">${SAF.act(e.action)} <span class="mono muted">${SAF.fmtDate(e.ts, true)}</span> ${SAF.src(e.source)} ${e.blocked ? '<span class="chip" style="color:var(--ok)">bloqué</span>' : ""}</div>
             <div class="dim" style="margin-top:4px">${e.process ? `Processus <span class="mono">${esc(e.process)}</span>${e.pid ? ` (pid ${e.pid})` : ""} · ` : ""}${e.user ? `compte ${esc(e.user)} · ` : ""}${e.sha256 ? `SHA-256 <span class="mono">${esc(e.sha256.slice(0, 16))}…</span>` : ""}</div></div>`).join("")}</div></div></div>
         </div>
@@ -200,6 +211,23 @@
     $("#rean", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/reanalyze`); reload(); } catch (e) { SAF.err(e); } });
     $("#collect", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/collect`); SAF.toast("Collecte du fichier demandée", "Le fichier sera téléchargeable ici une fois transféré par l'agent.", "ok"); } catch (e) { SAF.err(e); } });
     $$("[data-q]", c).forEach((b) => b.addEventListener("click", () => SAF.showQuery(b.dataset.q)));
+    const ip = SAF.incidentPanel(a, reload);
+    $("#incp", c).innerHTML = ip.html;
+    ip.bind(c);
+    const vd = $("#vdiff", c);
+    if (vd) {
+      SAF.get(`/api/versions/${encodeURIComponent(vd.dataset.v)}`).then((v) => {
+        vd.innerHTML = (v.version.findings || []).map((f) => `<span class="chip" style="color:#ff8fa3;border-color:rgba(244,63,94,.4);margin:0 6px 8px 0">${esc(f)}</span>`).join("") +
+          (v.version.prev_id ? SAF.renderDiff(v.diff) : `<div class="hint">Première version capturée de ce fichier (${v.version.redacted} secret(s) masqué(s)).</div><pre class="code" style="max-height:240px">${esc(v.content.slice(0, 4000))}</pre>`);
+      }).catch((e) => (vd.innerHTML = `<div class="hint">${esc(e.message)}</div>`));
+      $("#fullv", c).addEventListener("click", () => SAF.showVersion(vd.dataset.v));
+    }
+    $("#promote", c)?.addEventListener("click", () => SAF.modal({
+      title: "Accepter le changement dans la référence signée",
+      body: `<div class="form"><p class="hint" style="margin:0">L'empreinte actuelle de <span class="mono">${esc(a.path)}</span> devient la nouvelle référence (nouvelle version signée, chaînée à la précédente) et l'alerte est close. Soumis au principe des quatre yeux.</p>
+        <label class="f">Justification<textarea class="input" id="j" style="font-family:var(--sans)"></textarea></label><label class="f">Ticket de changement<input class="input" id="t" placeholder="CHG0012345"></label></div>`,
+      actions: [{ label: "Annuler" }, { label: "Accepter", cls: "pri", run: async (m) => { await SAF.post(`/api/alerts/${id}/promote`, { justification: $("#j", m).value, ticket: $("#t", m).value }); SAF.toast("Référence mise à jour", "", "ok"); reload(); } }],
+    }));
     SAF.on((m) => { if ((m.type === "alert" && m.data.id === id) || (m.type === "carve")) { clearTimeout(SAF._ad); SAF._ad = setTimeout(reload, 800); } });
   }
 
@@ -234,7 +262,7 @@
           { h: "Horodatage", w: "150px", f: (e) => `<span class="mono">${SAF.fmtDate(e.ts, true)}</span>` },
           { h: "Sév.", f: (e) => SAF.sev(e.severity) },
           { h: "Action", f: (e) => SAF.act(e.action) + (e.blocked ? ` <span class="chip" style="color:var(--ok)">bloqué</span>` : "") },
-          { h: "Chemin", f: (e) => `<div class="path trunc" style="max-width:440px" title="${esc(e.path)}">${esc(e.path)}</div><div class="muted" style="font-size:11.5px">${esc(e.category)}</div>` },
+          { h: "Chemin", f: (e) => `<div class="path trunc" style="max-width:440px" title="${esc(e.path)}">${esc(e.path)}</div><div class="muted" style="font-size:11.5px">${esc(e.category)}${e.diff_summary ? ` · <span style="color:var(--sec)">${esc(e.diff_summary)}</span>` : ""}${e.reputation === "malicious" ? ` · <b style="color:var(--crit)">IOC</b>` : ""}</div>` },
           { h: "Actif", f: (e) => esc(e.hostname) },
           { h: "Auteur", f: (e) => (e.process ? `<span class="mono">${esc(e.process.split(/[\\/]/).pop())}</span>${e.user ? `<div class="muted" style="font-size:11.5px">${esc(e.user)}</div>` : ""}` : `<span class="muted">—</span>`) },
           { h: "Changement", f: (e) => (e.authorized ? `<span class="chip" style="color:var(--pri)">${esc(e.change_ref)}</span>` : `<span class="muted">non autorisé</span>`) },
@@ -277,12 +305,14 @@
         ${e.cmdline ? `<dt>Ligne de commande</dt><dd class="mono">${esc(e.cmdline)}</dd>` : ""}${e.parent_process ? `<dt>Processus parent</dt><dd class="mono">${esc(e.parent_process)}</dd>` : ""}
         <dt>Compte</dt><dd>${esc(e.user || "—")} ${e.uid ? `<span class="muted mono">uid ${esc(e.uid)}</span>` : ""}</dd>
         ${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
-        <dt>SHA-256</dt><dd class="mono">${esc(e.sha256 || "—")}</dd>${e.prev_sha256 ? `<dt>SHA-256 de référence</dt><dd class="mono">${esc(e.prev_sha256)}</dd>` : ""}
+        <dt>SHA-256</dt><dd class="mono">${esc(e.sha256 || "—")}${e.reputation ? ` <span class="${e.reputation === "malicious" ? "sev critical" : "st resolved"}">${e.reputation === "malicious" ? "IOC connu" : "empreinte de confiance"}</span>` : ""}</dd>
+        ${e.version_id ? `<dt>Contenu</dt><dd><a href="#" data-ver="${esc(e.version_id)}">${icon.diff.replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${esc(e.diff_summary || "voir la version")}</a></dd>` : ""}${e.prev_sha256 ? `<dt>SHA-256 de référence</dt><dd class="mono">${esc(e.prev_sha256)}</dd>` : ""}
         <dt>Taille / mode</dt><dd class="mono">${e.size || "—"} o · ${esc(e.mode || "—")}</dd>
         <dt>Autorisation</dt><dd>${e.authorized ? `Couvert par <b>${esc(e.change_ref)}</b>` : "Aucun changement approuvé"}</dd>
         <dt>Hors heures</dt><dd>${e.off_hours ? "Oui" : "Non"}</dd>
         ${e.alert_id ? `<dt>Alerte</dt><dd><a href="#/alertes/${esc(e.alert_id)}">Ouvrir l'alerte</a></dd>` : ""}
       </dl>`);
     $$(".drawer a[href^='#/']").forEach((a) => a.addEventListener("click", () => SAF.closeOverlay()));
+    $(".drawer [data-ver]")?.addEventListener("click", (ev) => { ev.preventDefault(); SAF.showVersion(ev.currentTarget.dataset.ver); });
   };
 })();

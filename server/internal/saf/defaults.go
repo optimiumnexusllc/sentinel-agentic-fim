@@ -10,7 +10,81 @@ func defaultSettings() *Settings {
 		OrgName: "Banque", RiskThreshold: 40, BusinessStart: 8, BusinessEnd: 19,
 		BusinessDays: []int{1, 2, 3, 4, 5}, Timezone: "Europe/Paris", AggregateMins: 15,
 		RetentionDays: 400, SyslogProto: "udp", AutoInvestigate: true, LiveQuery: true,
-		UpdatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(), SchemaVersion: schemaVersion,
+		HealthMinutes: 15, RequireMFA: true, FourEyes: true, AutoPromote: true, ContentMaxKB: 256,
+	}
+}
+
+const schemaVersion = 2
+
+// Secrets and private keys are never captured nor diffed (Wazuh "nodiff" equivalent).
+var defaultNoDiff = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/ssh/ssh_host_*_key",
+	"**/*.key", "**/*.pem", "**/*.p12", "**/*.pfx", "**/*.jks", "**/*.keystore", "**/private/**", "**/.ssh/id_*",
+	"**/*secret*", "**/*.kdbx", "**/wallet/**"}
+
+// upgradeProfile applies the v2 capabilities to builtin profiles (idempotent).
+func upgradeProfile(p *Profile) {
+	if !p.Builtin {
+		return
+	}
+	addPath := func(ps PathSpec) {
+		for _, x := range p.Paths {
+			if x.Path == ps.Path {
+				return
+			}
+		}
+		p.Paths = append(p.Paths, ps)
+	}
+	addExcl := func(x string) {
+		if !contains(p.Excludes, x) {
+			p.Excludes = append(p.Excludes, x)
+		}
+	}
+	switch p.ID {
+	case "prf_linux_core":
+		p.CaptureContent = true
+		addPath(PathSpec{"/opt/sentinel-fim/bin/%%", "Intégrité de l'agent", 4})
+		addPath(PathSpec{"/etc/sentinel-fim/%%", "Intégrité de l'agent", 4})
+		addPath(PathSpec{"/lib/systemd/system/sentinel-fim-%", "Intégrité de l'agent", 4})
+		addExcl("/etc/sentinel-fim/policies/%%")
+		if len(p.LogPaths) == 0 {
+			p.LogPaths = []string{"/var/log/audit/%", "/var/log/secure", "/var/log/auth.log", "/var/log/messages", "/var/log/syslog"}
+		}
+	case "prf_linux_bank_apps":
+		p.CaptureContent = true
+	case "prf_windows_core":
+		p.CaptureContent = true
+		addPath(PathSpec{`C:\Program Files\SENTINEL-FIM\%%`, "Intégrité de l'agent", 4})
+		addPath(PathSpec{`C:\ProgramData\SENTINEL-FIM\agent.flags`, "Intégrité de l'agent", 4})
+	}
+	for _, n := range defaultNoDiff {
+		if !contains(p.NoDiff, n) {
+			p.NoDiff = append(p.NoDiff, n)
+		}
+	}
+}
+
+func v2Rules() []*Rule {
+	now := time.Now().UTC()
+	r := func(id, name, desc string, m RuleMatch, effect, sev string, boost int, mitre ...string) *Rule {
+		return &Rule{ID: id, Name: name, Description: desc, Match: m, Effect: effect, Severity: sev, RiskBoost: boost,
+			Mitre: mitre, Enabled: true, Builtin: true, UpdatedAt: now}
+	}
+	return []*Rule{
+		r("rul_agent_tamper", "Altération de l'agent d'intégrité", "Tentative de neutralisation du contrôle FIM (PCI DSS 10.7.2).",
+			RuleMatch{Path: `{/opt/sentinel-fim/**,/etc/sentinel-fim/**,/lib/systemd/system/sentinel-fim-*,**\SENTINEL-FIM\**}`}, "escalate", "critical", 40, "T1562.001"),
+		r("rul_log_truncate", "Journal d'audit tronqué ou réécrit", "Les données existantes d'un journal ont été modifiées (PCI DSS 10.3.4).",
+			RuleMatch{Path: "/var/log/**", Action: "truncated"}, "escalate", "critical", 35, "T1070.002"),
+		r("rul_log_attrs", "Droits d'un journal d'audit modifiés", "Changement de propriétaire ou de permissions d'un journal protégé.",
+			RuleMatch{Path: "/var/log/**", Action: "attributes"}, "escalate", "high", 20, "T1070"),
+		r("rul_pay_script_new", "Script non autorisé sur une page de paiement", "Nouveau script absent de l'inventaire autorisé (PCI DSS 6.4.3 / 11.6.1) — vecteur typique d'e-skimming (Magecart).",
+			RuleMatch{Path: "**#script:**", Action: "created", Source: "web"}, "escalate", "critical", 40, "T1059.007"),
+		r("rul_pay_script_mod", "Script de page de paiement modifié", "Le contenu d'un script autorisé a changé (PCI DSS 11.6.1).",
+			RuleMatch{Path: "**#script:**", Action: "modified", Source: "web"}, "escalate", "critical", 40, "T1059.007"),
+		r("rul_pay_header", "En-tête de sécurité HTTP modifié", "Modification ou suppression d'un en-tête de sécurité d'une page de paiement (PCI DSS 11.6.1).",
+			RuleMatch{Path: "**#header:**", Source: "web"}, "escalate", "high", 25),
+		r("rul_csp_violation", "Script bloqué dans le navigateur d'un client (CSP)", "Le navigateur d'un client a signalé le chargement d'une ressource non autorisée sur une page de paiement.",
+			RuleMatch{Path: "**", Source: "csp"}, "escalate", "high", 25, "T1059.007"),
 	}
 }
 

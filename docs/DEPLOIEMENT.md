@@ -73,6 +73,14 @@ Paramètres → Intégrations → syslog CEF (QRadar, ArcSight, Splunk, Microsof
 ### LLM interne (optionnel)
 Paramètres → Agent IA : URL `/v1/chat/completions` d'un modèle hébergé dans le périmètre de la banque. Aucun appel sortant si le champ est vide.
 
+### Pages de paiement
+Console → Pages de paiement : le serveur doit joindre la page (proxy via `HTTPS_PROXY`). Pour les rapports CSP des navigateurs, exposez **uniquement** le chemin `/csp/` du serveur sur Internet via le reverse-proxy, puis ajoutez l'en-tête proposé par la console.
+
+### Premiers pas de sécurité
+1. Connexion `admin` → activation du MFA (obligatoire).
+2. Créer un second administrateur : le principe des quatre yeux devient effectif.
+3. Basculer le syslog en TLS et renseigner l'autorité du SIEM.
+
 ## 5. Exploitation
 
 - Santé : `GET /healthz`.

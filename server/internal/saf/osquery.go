@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -154,8 +155,9 @@ func catKey(label string) string {
 // osqueryConfig builds the per-host configuration. Caller holds s.mu.
 func (a *App) osqueryConfig(h *Host) map[string]any {
 	filePaths, excludes := map[string][]string{}, map[string][]string{}
-	var registry []string
+	var registry, logs []string
 	for _, p := range a.profilesFor(h) {
+		logs = append(logs, p.LogPaths...)
 		for _, ps := range p.Paths {
 			k := catKey(ps.Category)
 			if k == "" {
@@ -191,6 +193,9 @@ func (a *App) osqueryConfig(h *Host) map[string]any {
 		schedule["saf_fim"] = map[string]any{"query": "SELECT * FROM file_events;", "interval": 20, "removed": false}
 		if h.Platform == "linux" {
 			schedule["saf_fim_proc"] = map[string]any{"query": "SELECT * FROM process_file_events;", "interval": 20, "removed": false}
+		}
+		if len(logs) > 0 {
+			schedule["saf_logs"] = map[string]any{"query": logSnapshotSQL(logs), "interval": 120, "snapshot": true}
 		}
 	}
 	return map[string]any{
@@ -307,6 +312,10 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 					if e := normProcFileEvent(rw.cols); e != nil {
 						evs = append(evs, e)
 					}
+				}
+			case strings.HasSuffix(res.Name, "saf_logs"):
+				if e := normLogSnapshot(h.ID, rw.cols); e != nil {
+					evs = append(evs, e)
 				}
 			case strings.HasSuffix(res.Name, "saf_registry"):
 				evs = append(evs, normRegistry(rw.action, rw.cols, unixToTime(res.UnixTime)))
@@ -471,6 +480,14 @@ func (a *App) osqDistWrite(w http.ResponseWriter, r *http.Request) {
 			q.Status, q.Error = "error", nz(req.Messages[id], "code "+strconv.FormatInt(st, 10))
 		}
 		switch q.Purpose {
+		case "carve":
+			if ing := a.linkCarves(q); len(ing) > 0 {
+				defer func() {
+					for _, c := range ing {
+						go a.ingestStored(c)
+					}
+				}()
+			}
 		case "baseline":
 			a.onBaselineRows(q)
 		case "drift":
@@ -492,6 +509,86 @@ func (a *App) osqDistWrite(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------- carver
+
+// linkCarves maps osquery's carve identifiers (carve_guid / request_id, as
+// returned by the carves table) to the placeholder created by the server.
+// Carve sessions may start before or after this result arrives. Caller holds
+// s.mu. Returns completed content carves that still need ingestion.
+func (a *App) linkCarves(q *DistQuery) []*Carve {
+	s := a.Store
+	var ph *Carve
+	for _, c := range s.Carves {
+		if c.RequestID == q.ID {
+			ph = c
+		}
+	}
+	if ph == nil {
+		return nil
+	}
+	var ingest []*Carve
+	used := false
+	for _, raw := range q.Rows {
+		var r map[string]any
+		if json.Unmarshal(raw, &r) != nil {
+			continue
+		}
+		guid, rid, path := str(r["carve_guid"]), str(r["request_id"]), str(r["path"])
+		if guid == "" {
+			continue
+		}
+		var started *Carve
+		for _, c := range s.Carves {
+			if c.CarveID == guid && c.HostID == q.HostID && c != ph {
+				started = c
+			}
+		}
+		if started != nil {
+			started.Purpose, started.RefID, started.CreatedBy = ph.Purpose, ph.RefID, ph.CreatedBy
+			if started.Path == "" {
+				started.Path = nz(ph.Path, path)
+			}
+			s.Put("carves", started.ID, started)
+			if started.Status == "complete" && started.Purpose == "content" {
+				ingest = append(ingest, started)
+			}
+			continue
+		}
+		if !used {
+			ph.CarveID, ph.RequestID = guid, nz(rid, ph.RequestID)
+			if ph.Path == "" {
+				ph.Path = path
+			}
+			s.Put("carves", ph.ID, ph)
+			used = true
+		} else {
+			cl := *ph
+			cl.ID, cl.CarveID, cl.RequestID, cl.Path = newID("crv"), guid, nz(rid, ph.RequestID), path
+			s.Carves[cl.ID] = &cl
+			s.Put("carves", cl.ID, &cl)
+		}
+	}
+	if !used {
+		if len(q.Rows) > 0 {
+			delete(s.Carves, ph.ID) // fully matched to already-started sessions
+			s.Del("carves", ph.ID)
+		}
+	}
+	return ingest
+}
+
+// ingestStored ingests a content carve already assembled on disk.
+func (a *App) ingestStored(c *Carve) {
+	p := filepath.Join(a.Cfg.DataDir, "carves", c.ID+".tar")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	if err := a.ingestContent(c, b); err != nil {
+		log.Printf("capture de contenu %s : %v", c.ID, err)
+	}
+	os.Remove(p)
+	a.hub.Publish("carve", c)
+}
 
 func (a *App) carveDir(id string) string { return filepath.Join(a.Cfg.DataDir, "carves", id) }
 
@@ -517,14 +614,31 @@ func (a *App) osqCarveStart(w http.ResponseWriter, r *http.Request) {
 	}
 	s := a.Store
 	s.mu.Lock()
-	var c *Carve
+	var c, tmpl *Carve
 	for _, x := range s.Carves {
-		if x.RequestID == req.RequestID && x.HostID == h.ID && x.Status == "pending" {
+		if x.HostID != h.ID {
+			continue
+		}
+		if req.CarveID != "" && x.CarveID == req.CarveID && x.Status == "pending" {
 			c = x
+			break
+		}
+		if x.RequestID == req.RequestID {
+			tmpl = x
+			if x.Status == "pending" {
+				c = x
+			}
 		}
 	}
 	if c == nil {
+		// One request can yield several carve sessions (one per constraint value).
 		c = &Carve{ID: newID("crv"), RequestID: req.RequestID, HostID: h.ID, Hostname: h.Hostname, CreatedAt: time.Now().UTC(), CreatedBy: "agent"}
+		if tmpl != nil {
+			c.Purpose, c.RefID, c.CreatedBy = tmpl.Purpose, tmpl.RefID, tmpl.CreatedBy
+			if tmpl.Purpose != "content" {
+				c.Path = tmpl.Path
+			}
+		}
 	}
 	c.SessionID, c.CarveID = randToken(18), req.CarveID
 	c.BlockCount, c.BlockSize, c.CarveSize, c.Status = int(atoi64(req.BlockCount)), int(atoi64(req.BlockSize)), size, "receiving"
@@ -614,6 +728,18 @@ func (a *App) assembleCarve(id string) {
 	}
 	s.Put("carves", c.ID, c)
 	s.mu.Unlock()
+	if c.Purpose == "content" {
+		// Content captures are converted into redacted versions; the raw
+		// archive is destroyed immediately.
+		if status == "complete" {
+			if err := a.ingestContent(c, all); err != nil {
+				log.Printf("capture de contenu %s : %v", c.ID, err)
+			}
+		}
+		os.Remove(out)
+		a.hub.Publish("carve", c)
+		return
+	}
 	a.Audit("system", "", "carve."+status, c.Hostname, c.Path)
 	a.hub.Publish("carve", c)
 }

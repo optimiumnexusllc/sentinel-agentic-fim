@@ -29,6 +29,7 @@ func (a *App) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/brand", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Brand) })
 	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
+	mux.HandleFunc("POST /api/auth/mfa", a.apiLoginMFA)
 	mux.HandleFunc("GET /api/v1/agent/ca.pem", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-pem-file")
 		w.Write(a.caPEM)
@@ -59,6 +60,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", a.auth(R, a.apiLogout))
 	mux.HandleFunc("GET /api/auth/me", a.auth(R, a.apiMe))
 	mux.HandleFunc("POST /api/auth/password", a.auth(R, a.apiPassword))
+	mux.HandleFunc("POST /api/auth/mfa/setup", a.auth(R, a.apiMFASetup))
+	mux.HandleFunc("POST /api/auth/mfa/enable", a.auth(R, a.apiMFAEnable))
 	mux.HandleFunc("GET /api/stream", a.auth(R, a.apiStream))
 	mux.HandleFunc("GET /api/dashboard", a.auth(R, a.apiDashboard))
 
@@ -103,6 +106,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/baselines/{id}/check", a.auth(A, a.apiBaselineCheck))
 	mux.HandleFunc("GET /api/baselines/{id}/verify", a.auth(R, a.apiBaselineVerify))
 	mux.HandleFunc("GET /api/baselines/{id}/export", a.auth(R, a.apiBaselineExport))
+	mux.HandleFunc("POST /api/baselines/{id}/promote", a.auth(A, a.apiBaselinePromote))
+	mux.HandleFunc("POST /api/alerts/{id}/promote", a.auth(A, a.apiAlertPromote))
 	mux.HandleFunc("GET /api/signing-key", a.auth(R, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-pem-file")
 		w.Header().Set("Content-Disposition", `attachment; filename="cle-publique-signature.pem"`)
@@ -113,6 +118,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/queries", a.auth(D, a.apiQueryCreate))
 	mux.HandleFunc("GET /api/queries/{id}", a.auth(R, a.apiQuery))
 	mux.HandleFunc("GET /api/carves", a.auth(R, a.apiCarves))
+	mux.HandleFunc("GET /api/versions", a.auth(A, a.apiVersions))
+	mux.HandleFunc("GET /api/versions/{id}", a.auth(A, a.apiVersion))
 	mux.HandleFunc("GET /api/carves/{id}/download", a.auth(A, a.apiCarveDownload))
 
 	mux.HandleFunc("GET /api/reports/compliance", a.auth(R, a.apiReport))
@@ -132,6 +139,29 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/secrets/{id}", a.auth(D, a.apiSecretRevoke))
 	mux.HandleFunc("GET /api/deploy", a.auth(A, a.apiDeploy))
 	mux.HandleFunc("GET /api/groups", a.auth(R, a.apiGroups))
+	mux.HandleFunc("GET /api/approvals", a.auth(R, a.apiApprovals))
+	mux.HandleFunc("GET /api/hashes", a.auth(R, a.apiHashes))
+	mux.HandleFunc("POST /api/hashes/import", a.auth(A, a.apiHashImport))
+	mux.HandleFunc("DELETE /api/hashes/{sha}", a.auth(A, a.apiHashDelete))
+	mux.HandleFunc("GET /api/seals", a.auth(R, a.apiSeals))
+	mux.HandleFunc("GET /api/incidents", a.auth(R, a.apiIncidents))
+	mux.HandleFunc("POST /api/alerts/{id}/incident", a.auth(A, a.apiAlertIncident))
+	mux.HandleFunc("GET /api/pages", a.auth(R, a.apiPages))
+	mux.HandleFunc("POST /api/pages", a.auth(D, a.apiPageSave))
+	mux.HandleFunc("PUT /api/pages/{id}", a.auth(D, a.apiPageSave))
+	mux.HandleFunc("DELETE /api/pages/{id}", a.auth(D, a.apiPageDelete))
+	mux.HandleFunc("POST /api/pages/{id}/scan", a.auth(A, a.apiPageScan))
+	mux.HandleFunc("POST /api/pages/{id}/script", a.auth(A, a.apiPageScript))
+	// Browser CSP violation reports (public, token-scoped, rate-limited): the
+	// only path that must be exposed to the Internet through the reverse proxy.
+	mux.HandleFunc("POST /csp/{token}", a.cspReport)
+	mux.HandleFunc("OPTIONS /csp/{token}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /api/approvals/{id}/decide", a.auth(D, a.apiApprovalDecide))
 
 	// --- console SPA
 	sub, _ := fs.Sub(webFS, "web")
@@ -151,6 +181,7 @@ func (a *App) Handler() http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	})
+	a.mux = mux
 	return a.securityHeaders(mux)
 }
 
@@ -239,7 +270,7 @@ func (a *App) apiDashboard(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	day := now.Add(-24 * time.Hour)
 	week := now.Add(-7 * 24 * time.Hour)
-	evs := s.Events(func(e *Event) bool { return e.TS.After(week) }, 0)
+	evs := s.EventsCopy(func(e *Event) bool { return e.TS.After(week) }, 0)
 
 	type bucket struct {
 		T                        time.Time `json:"t"`
@@ -352,8 +383,37 @@ func (a *App) apiDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	changesActive := 0
 	for _, c := range s.Changes {
-		if c.State == "approved" && now.After(c.Start) && now.Before(c.End) {
+		if c.State == "approved" && a.changeActiveAt(c, now) {
 			changesActive++
+		}
+	}
+	pendingApprovals, healthOpen, pendingScripts, versions := 0, 0, 0, len(s.Versions)
+	for _, ap := range s.Approvals {
+		if ap.Status == "pending" {
+			pendingApprovals++
+		}
+	}
+	var deadlines []map[string]any
+	for _, al := range s.Alerts {
+		if al.Kind == "health" && (al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") {
+			healthOpen++
+		}
+		if inc := al.Incident; inc != nil && inc.Major && inc.FinalSentAt.IsZero() {
+			stage, due := "Notification initiale", inc.InitialDue
+			if !inc.InitialSentAt.IsZero() {
+				stage, due = "Rapport intermédiaire", inc.IntermediateDue
+			}
+			if !inc.IntermediateSentAt.IsZero() {
+				stage, due = "Rapport final", inc.FinalDue
+			}
+			deadlines = append(deadlines, map[string]any{"alert_id": al.ID, "seq": al.Seq, "title": al.Title, "stage": stage, "due": due})
+		}
+	}
+	for _, pg := range s.Pages {
+		for _, sc := range pg.Scripts {
+			if sc.Status == "pending" && sc.Present {
+				pendingScripts++
+			}
 		}
 	}
 	s.mu.RUnlock()
@@ -391,8 +451,10 @@ func (a *App) apiDashboard(w http.ResponseWriter, r *http.Request) {
 			"alerts_open": openTotal, "alerts_by_severity": open, "baselines_signed": signed, "drift": drift,
 			"mtta_min": avg(ackSum, ackN), "mttr_min": avg(resSum, resN), "sla_pct": sla, "coverage_pct": coverage,
 			"baseline_coverage_pct": baselineCov, "audit_ok": auditOK, "posture": clamp(posture, 0, 100), "changes_active": changesActive,
+			"pending_approvals": pendingApprovals, "health_open": healthOpen, "pending_scripts": pendingScripts, "versions": versions,
 		},
-		"timeline": buckets, "top_paths": topN(topPaths, 8), "categories": topN(cats, 10), "mitre": topN(mitre, 10),
+		"deadlines": deadlines,
+		"timeline":  buckets, "top_paths": topN(topPaths, 8), "categories": topN(cats, 10), "mitre": topN(mitre, 10),
 		"actions": actions, "sources": sources, "top_hosts": topN(hostRisk, 6), "recent_alerts": recent, "heatmap": heat,
 	})
 }
@@ -425,7 +487,7 @@ func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
 		since = time.Now().Add(-time.Duration(h) * time.Hour)
 	}
 	limit := clamp(qInt(r, "limit", 300), 1, 5000)
-	out := a.Store.Events(func(e *Event) bool {
+	out := a.Store.EventsCopy(func(e *Event) bool {
 		if host != "" && e.HostID != host {
 			return false
 		}
@@ -472,7 +534,7 @@ func csvc(s string) string {
 }
 
 func (a *App) apiEvent(w http.ResponseWriter, r *http.Request) {
-	if e := a.Store.EventByID(r.PathValue("id")); e != nil {
+	if e := a.Store.EventCopy(r.PathValue("id")); e != nil {
 		writeJSON(w, 200, e)
 		return
 	}
@@ -534,22 +596,25 @@ func (a *App) apiAlert(w http.ResponseWriter, r *http.Request) {
 			carves = append(carves, c)
 		}
 	}
-	a.Store.mu.RUnlock()
 	if al == nil {
+		a.Store.mu.RUnlock()
 		notFound(w)
 		return
 	}
-	var evs []*Event
+	var evs []Event
 	for i := len(al.EventIDs) - 1; i >= 0 && len(evs) < 200; i-- {
 		if e := a.Store.EventByID(al.EventIDs[i]); e != nil {
-			evs = append(evs, e)
+			evs = append(evs, *e)
 		}
 	}
 	var hvw any
 	if h != nil {
 		hvw = viewHost(h)
 	}
-	writeJSON(w, 200, map[string]any{"alert": al, "events": evs, "host": hvw, "investigations": inv, "carves": carves})
+	body, _ := json.Marshal(map[string]any{"alert": al, "events": evs, "host": hvw, "investigations": inv, "carves": carves})
+	a.Store.mu.RUnlock()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Write(body)
 }
 
 var validStatus = map[string]bool{"new": true, "acknowledged": true, "investigating": true, "resolved": true, "false_positive": true, "authorized": true}
@@ -675,7 +740,9 @@ func (a *App) apiAlertReanalyze(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	al.Analysis = a.analyze(al, a.Store.Hosts[al.HostID])
+	if al.Kind != "health" {
+		al.Analysis = a.analyze(al, a.Store.Hosts[al.HostID])
+	}
 	a.Store.Put("alerts", al.ID, al)
 	a.Store.mu.Unlock()
 	if a.Settings().LLMEndpoint != "" {
@@ -818,6 +885,11 @@ func (a *App) apiHostDelete(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	if a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "host.delete", "Révocation de l'agent de « "+h.Hostname+" » (fin de surveillance)", nil)
+		return
+	}
 	delete(a.Store.nodeKeys, h.NodeKeyHash)
 	delete(a.Store.Hosts, h.ID)
 	a.Store.Del("hosts", h.ID)
@@ -902,6 +974,13 @@ func (a *App) apiProfileSave(w http.ResponseWriter, r *http.Request) {
 			notFound(w)
 			return
 		}
+		weaken := (old.Enabled && !p.Enabled) || len(p.Paths) < len(old.Paths) || len(p.Excludes) > len(old.Excludes) ||
+			(old.Realtime && !p.Realtime) || (old.Enforce && !p.Enforce)
+		if weaken && a.needsFourEyes(r) {
+			a.Store.mu.Unlock()
+			a.fileApproval(w, r, "profile.weaken", "Réduction de la surveillance du profil « "+old.Name+" »", p)
+			return
+		}
 		p.Builtin = old.Builtin
 	} else {
 		id = newID("prf")
@@ -920,6 +999,11 @@ func (a *App) apiProfileDelete(w http.ResponseWriter, r *http.Request) {
 	if p == nil {
 		a.Store.mu.Unlock()
 		notFound(w)
+		return
+	}
+	if a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "profile.delete", "Suppression du profil « "+p.Name+" »", nil)
 		return
 	}
 	delete(a.Store.Profiles, p.ID)
@@ -959,8 +1043,9 @@ func (a *App) apiRuleSave(w http.ResponseWriter, r *http.Request) {
 	x.RiskBoost = clamp(x.RiskBoost, -100, 100)
 	id := r.PathValue("id")
 	a.Store.mu.Lock()
+	var old *Rule
 	if id != "" {
-		old := a.Store.Rules[id]
+		old = a.Store.Rules[id]
 		if old == nil {
 			a.Store.mu.Unlock()
 			notFound(w)
@@ -969,6 +1054,13 @@ func (a *App) apiRuleSave(w http.ResponseWriter, r *http.Request) {
 		x.Builtin, x.Hits = old.Builtin, old.Hits
 	} else {
 		id = newID("rul")
+	}
+	weaken := (x.Effect == "suppress" && x.Enabled && (old == nil || old.Effect != "suppress" || !old.Enabled || old.Match != x.Match)) ||
+		(old != nil && old.Enabled && !x.Enabled) || (old != nil && old.Effect == "escalate" && x.Effect != "escalate")
+	if weaken && a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "rule.weaken", "Règle « "+x.Name+" » : suppression d'événements ou désactivation", x)
+		return
 	}
 	x.ID, x.UpdatedAt = id, time.Now().UTC()
 	a.Store.Rules[id] = &x
@@ -984,6 +1076,11 @@ func (a *App) apiRuleDelete(w http.ResponseWriter, r *http.Request) {
 	if x == nil {
 		a.Store.mu.Unlock()
 		notFound(w)
+		return
+	}
+	if a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "rule.delete", "Suppression de la règle « "+x.Name+" »", nil)
 		return
 	}
 	delete(a.Store.Rules, x.ID)
@@ -1005,7 +1102,7 @@ func (a *App) apiRuleTest(w http.ResponseWriter, r *http.Request) {
 	rule := &Rule{Match: req.Match}
 	hits := 0
 	samples := []string{}
-	for _, e := range a.Store.Events(nil, 20000) {
+	for _, e := range a.Store.EventsCopy(nil, 20000) {
 		if ruleMatches(rule, e) {
 			hits++
 			if len(samples) < 10 {
@@ -1071,6 +1168,16 @@ func (a *App) apiChangeSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Source == "" {
 		c.Source = "manual"
+	}
+	if c.Source == "manual" && c.State == "approved" && a.needsFourEyes(r) {
+		a.Store.mu.RLock()
+		old := a.Store.Changes[r.PathValue("id")]
+		wasApproved := old != nil && old.State == "approved" && old.Hosts == c.Hosts && old.Paths == c.Paths && old.Start.Equal(c.Start) && old.End.Equal(c.End) && old.Recurrence == c.Recurrence
+		a.Store.mu.RUnlock()
+		if !wasApproved {
+			a.fileApproval(w, r, "change.approve", "Approbation manuelle du changement "+c.Ref+" ("+nz(c.Hosts, "*")+" · "+nz(c.Paths, "tous chemins")+")", c)
+			return
+		}
 	}
 	out, err := a.saveChange(&c, r.PathValue("id"))
 	if err != nil {
@@ -1244,7 +1351,18 @@ func (a *App) apiBaseline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ok, msg := a.VerifyBaseline(b)
-	writeJSON(w, 200, map[string]any{"baseline": b.summary(), "items": b.Items, "drift": b.Drift, "signature": b.Signature, "verified": ok, "verify_message": msg})
+	a.Store.mu.RLock()
+	var chain []map[string]any
+	for cur := b; cur != nil && len(chain) < 50; cur = a.Store.Baselines[cur.ParentID] {
+		chain = append(chain, map[string]any{"id": cur.ID, "version": cur.Version, "created_at": cur.CreatedAt, "created_by": cur.CreatedBy,
+			"manifest_sha256": cur.ManifestSHA256, "parent_sha256": cur.ParentSHA256, "promotions": cur.Promotions})
+		if cur.ParentID == "" {
+			break
+		}
+	}
+	a.Store.mu.RUnlock()
+	writeJSON(w, 200, map[string]any{"baseline": b.summary(), "items": b.Items, "drift": b.Drift, "signature": b.Signature, "verified": ok,
+		"verify_message": msg, "chain": chain, "pending_promote": b.PendingPromote})
 }
 
 func (a *App) apiBaselineCheck(w http.ResponseWriter, r *http.Request) {
@@ -1254,6 +1372,114 @@ func (a *App) apiBaselineCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Audit(actor(r), clientIP(r), "baseline.check", r.PathValue("id"), "")
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiBaselinePromote(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paths         []string `json:"paths"`
+		Justification string   `json:"justification"`
+		Ticket        string   `json:"ticket"`
+	}
+	if readJSON(r, &req) != nil || len(req.Paths) == 0 || strings.TrimSpace(req.Justification) == "" {
+		bad(w, "chemins et justification obligatoires")
+		return
+	}
+	a.Store.mu.Lock()
+	b := a.Store.Baselines[r.PathValue("id")]
+	if b == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	if a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "baseline.promote", fmt.Sprintf("Intégration de %d écart(s) dans la référence de %s : %s", len(req.Paths), b.Hostname, req.Justification), req)
+		return
+	}
+	want := map[string]bool{}
+	for _, p := range req.Paths {
+		want[p] = true
+	}
+	var proms []Promotion
+	for _, d := range b.Drift {
+		if !want[d.Path] {
+			continue
+		}
+		p := Promotion{Path: d.Path, Item: d.Current, Justification: req.Justification, Ticket: req.Ticket, By: actor(r), At: time.Now().UTC()}
+		if d.Kind == "removed" {
+			p.Item = nil
+		} else if p.Item == nil {
+			if d.After == "" || d.Kind == "metadata" {
+				continue
+			}
+			p.Item = &BaselineItem{Path: d.Path, SHA256: d.After} // drift recorded by an older version
+		}
+		proms = append(proms, p)
+	}
+	nb, err := a.promote(b, proms, actor(r))
+	a.Store.mu.Unlock()
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "baseline.promote", nb.Hostname, fmt.Sprintf("v%d — %d changement(s) — %s", nb.Version, len(proms), req.Justification))
+	writeJSON(w, 200, nb.summary())
+}
+
+// apiAlertPromote accepts the alert's change into the signed baseline and closes it.
+func (a *App) apiAlertPromote(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Justification, Ticket string }
+	if readJSON(r, &req) != nil || strings.TrimSpace(req.Justification) == "" {
+		bad(w, "justification obligatoire")
+		return
+	}
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	b := a.currentBaseline(al.HostID, al.Path)
+	if b == nil {
+		a.Store.mu.Unlock()
+		bad(w, "aucune référence signée ne couvre ce fichier : capturez d'abord une référence")
+		return
+	}
+	var last *Event
+	for i := len(al.EventIDs) - 1; i >= 0 && last == nil; i-- {
+		last = a.Store.EventByID(al.EventIDs[i])
+	}
+	if last == nil || (last.SHA256 == "" && last.Action != "deleted") {
+		a.Store.mu.Unlock()
+		bad(w, "empreinte actuelle inconnue : lancez un contrôle de dérive de la référence")
+		return
+	}
+	if a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "baseline.promote", fmt.Sprintf("Acceptation de %s dans la référence de %s (alerte #%d) : %s", al.Path, al.Hostname, al.Seq, req.Justification), req)
+		return
+	}
+	p := Promotion{Path: al.Path, Justification: req.Justification, Ticket: req.Ticket, By: actor(r), At: time.Now().UTC()}
+	if last.Action != "deleted" {
+		p.Item = &BaselineItem{Path: al.Path, SHA256: strings.ToLower(last.SHA256), Size: last.Size, Mode: last.Mode, UID: last.UID, Mtime: last.TS.Unix()}
+	}
+	nb, err := a.promote(b, []Promotion{p}, actor(r))
+	if err == nil {
+		a.setAlertStatus(al, "authorized", "Accepté dans la référence v"+fmt.Sprint(nb.Version)+" : "+req.Justification, actor(r))
+		if req.Ticket != "" {
+			al.TicketRef = req.Ticket
+		}
+		a.Store.Put("alerts", al.ID, al)
+	}
+	a.Store.mu.Unlock()
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.hub.Publish("alert", al)
+	a.Audit(actor(r), clientIP(r), "baseline.promote", nb.Hostname, fmt.Sprintf("alerte #%d → référence v%d : %s", al.Seq, nb.Version, req.Justification))
+	writeJSON(w, 200, map[string]any{"baseline": nb.summary(), "alert": al})
 }
 
 func (a *App) apiBaselineVerify(w http.ResponseWriter, r *http.Request) {
@@ -1359,6 +1585,48 @@ func (a *App) apiQuery(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, q)
 }
 
+func (a *App) apiVersions(w http.ResponseWriter, r *http.Request) {
+	host, path := r.URL.Query().Get("host"), r.URL.Query().Get("path")
+	a.Store.mu.RLock()
+	var out []*FileVersion
+	if path != "" {
+		out = a.versionHistory(host, path)
+	} else {
+		for _, v := range a.Store.Versions {
+			if host == "" || v.HostID == host {
+				out = append(out, v)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].CapturedAt.After(out[j].CapturedAt) })
+		if len(out) > 500 {
+			out = out[:500]
+		}
+	}
+	a.Store.mu.RUnlock()
+	if out == nil {
+		out = []*FileVersion{}
+	}
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiVersion(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	v := a.Store.Versions[r.PathValue("id")]
+	var hist []*FileVersion
+	if v != nil {
+		hist = a.versionHistory(v.HostID, v.Path)
+	}
+	a.Store.mu.RUnlock()
+	if v == nil {
+		notFound(w)
+		return
+	}
+	p := a.versionPayload(v)
+	p["history"] = hist
+	a.Audit(actor(r), clientIP(r), "content.view", v.Hostname, v.Path)
+	writeJSON(w, 200, p)
+}
+
 func (a *App) apiCarves(w http.ResponseWriter, r *http.Request) {
 	a.Store.mu.RLock()
 	out := []*Carve{}
@@ -1412,7 +1680,8 @@ func (a *App) apiSettings(w http.ResponseWriter, r *http.Request) {
 	if st.LLMKey != "" {
 		st.LLMKey = "••••••••"
 	}
-	writeJSON(w, 200, map[string]any{"settings": st, "signing_key_fingerprint": a.signFP, "ca_sha256": a.caFP, "version": Version})
+	fe := a.fourEyesEffective()
+	writeJSON(w, 200, map[string]any{"settings": st, "signing_key_fingerprint": a.signFP, "ca_sha256": a.caFP, "version": Version, "four_eyes_effective": fe})
 }
 
 func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -1438,14 +1707,46 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if st.RetentionDays != 0 {
 		st.RetentionDays = clamp(st.RetentionDays, 30, 3650)
 	}
+	if st.SyslogProto != "" && st.SyslogProto != "udp" && st.SyslogProto != "tcp" && st.SyslogProto != "tls" {
+		bad(w, "protocole syslog invalide")
+		return
+	}
 	if _, err := time.LoadLocation(st.Timezone); err != nil {
 		bad(w, "fuseau horaire inconnu")
 		return
 	}
+	st.SchemaVersion = cur.SchemaVersion
+	if st.HealthMinutes == 0 {
+		st.HealthMinutes = 15
+	}
+	st.HealthMinutes = clamp(st.HealthMinutes, 5, 1440)
+	if st.ContentMaxKB == 0 {
+		st.ContentMaxKB = 256
+	}
+	st.ContentMaxKB = clamp(st.ContentMaxKB, 4, 4096)
+	var weak []string
+	if cur.FourEyes && !st.FourEyes {
+		weak = append(weak, "désactivation du principe des quatre yeux")
+	}
+	if cur.RequireMFA && !st.RequireMFA {
+		weak = append(weak, "MFA non obligatoire")
+	}
+	if st.RiskThreshold > cur.RiskThreshold {
+		weak = append(weak, fmt.Sprintf("seuil d'alerte relevé à %d", st.RiskThreshold))
+	}
+	if st.RetentionDays < cur.RetentionDays {
+		weak = append(weak, fmt.Sprintf("rétention réduite à %d jours", st.RetentionDays))
+	}
+	if !cur.LiveQuery && st.LiveQuery {
+		weak = append(weak, "activation des requêtes en direct")
+	}
+	if len(weak) > 0 && a.needsFourEyes(r) {
+		a.fileApproval(w, r, "settings.weaken", "Paramètres : "+strings.Join(weak, ", "), st)
+		return
+	}
 	st.UpdatedAt = time.Now().UTC()
 	a.Store.mu.Lock()
-	a.Store.SettingsKV["global"] = &st
-	a.Store.Put("settings", "global", &st)
+	a.publishSettings(&st)
 	a.Store.mu.Unlock()
 	a.loc = a.location()
 	a.Audit(actor(r), clientIP(r), "settings.update", "", fmt.Sprintf("seuil=%d rétention=%dj webhooks=%d syslog=%s llm=%v", st.RiskThreshold, st.RetentionDays, len(st.Webhooks), st.SyslogAddr, st.LLMEndpoint != ""))
@@ -1475,6 +1776,8 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username, Name, Email, Role, Password string
 		Disabled                              bool
+		MFAReset                              bool `json:"mfa_reset"`
+		Unlock                                bool `json:"unlock"`
 	}
 	if readJSON(r, &req) != nil {
 		bad(w, "requête invalide")
@@ -1486,49 +1789,71 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	a.Store.mu.Lock()
-	defer a.Store.mu.Unlock()
 	var u *User
 	if id != "" {
 		if u = a.Store.Users[id]; u == nil {
+			a.Store.mu.Unlock()
 			notFound(w)
 			return
 		}
 	} else {
 		req.Username = strings.TrimSpace(strings.ToLower(req.Username))
 		if req.Username == "" {
+			a.Store.mu.Unlock()
 			bad(w, "identifiant requis")
 			return
 		}
 		for _, x := range a.Store.Users {
 			if x.Username == req.Username {
+				a.Store.mu.Unlock()
 				bad(w, "identifiant déjà utilisé")
 				return
 			}
 		}
 		if req.Password == "" {
+			a.Store.mu.Unlock()
 			bad(w, "mot de passe initial requis")
 			return
 		}
-		u = &User{ID: newID("usr"), Username: req.Username, CreatedAt: time.Now().UTC(), MustChange: true}
-	}
-	if req.Password != "" {
-		if msg := passwordPolicy(req.Password); msg != "" {
-			bad(w, "mot de passe trop faible : "+msg)
-			return
-		}
-		u.PassHash, u.MustChange = hashPassword(req.Password), true
+		u = &User{ID: newID("usr"), Username: req.Username, CreatedAt: time.Now().UTC()}
 	}
 	if me := userFrom(r); me.ID == u.ID && (req.Disabled || req.Role != "admin") {
+		a.Store.mu.Unlock()
 		bad(w, "vous ne pouvez pas retirer vos propres droits d'administration")
 		return
+	}
+	// Elevation to administrator is a sensitive operation (four-eyes).
+	if req.Role == "admin" && u.Role != "admin" && a.needsFourEyes(r) {
+		a.Store.mu.Unlock()
+		a.fileApproval(w, r, "user.elevate", "Attribution du rôle administrateur à « "+nz(req.Username, u.Username)+" »", req)
+		return
+	}
+	if req.Password != "" {
+		if err := a.setPassword(u, req.Password, true); err != nil {
+			a.Store.mu.Unlock()
+			bad(w, err.Error())
+			return
+		}
+	}
+	if req.MFAReset {
+		u.MFAEnabled, u.MFASecret, u.MFAPending, u.MFALastStep = false, "", "", 0
+	}
+	if req.Unlock {
+		u.LockedTill, u.FailCount = time.Time{}, 0
+	}
+	if !req.Disabled && u.Disabled {
+		u.DisabledReason = ""
+		u.LastLogin = time.Now().UTC() // reactivation restarts the 90-day inactivity window
 	}
 	u.Name, u.Email, u.Role, u.Disabled = req.Name, req.Email, req.Role, req.Disabled
 	a.Store.Users[u.ID] = u
 	a.Store.Put("users", u.ID, u)
-	if u.Disabled {
+	a.recountAdmins()
+	a.Store.mu.Unlock()
+	if u.Disabled || req.MFAReset {
 		a.sessions.DeleteUser(u.ID)
 	}
-	go a.Audit(actor(r), clientIP(r), "user.save", u.Username, u.Role+ifs(u.Disabled, " (désactivé)"))
+	a.Audit(actor(r), clientIP(r), "user.save", u.Username, u.Role+ifs(u.Disabled, " (désactivé)")+ifs(req.MFAReset, " (MFA réinitialisé)")+ifs(req.Unlock, " (déverrouillé)"))
 	writeJSON(w, 200, publicUser(u))
 }
 
@@ -1542,6 +1867,7 @@ func (a *App) apiUserDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	delete(a.Store.Users, u.ID)
 	a.Store.Del("users", u.ID)
+	a.recountAdmins()
 	a.Store.mu.Unlock()
 	a.sessions.DeleteUser(u.ID)
 	a.Audit(actor(r), clientIP(r), "user.delete", u.Username, "")

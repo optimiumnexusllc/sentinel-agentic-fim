@@ -13,7 +13,9 @@ import (
 
 const sessionCookie = "saf_session"
 const sessionTTL = 8 * time.Hour
-const sessionIdle = 30 * time.Minute
+const sessionIdle = 15 * time.Minute  // PCI DSS 8.2.8
+const maxFailures = 6                 // PCI DSS 8.3.4 (≤ 10)
+const lockDuration = 30 * time.Minute // PCI DSS 8.3.4 (≥ 30 min)
 
 type session struct {
 	UserID   string
@@ -70,17 +72,51 @@ func (s *Sessions) DeleteUser(uid string) {
 }
 
 type ctxKey struct{}
+type approvedKey struct{}
 
 func userFrom(r *http.Request) *User {
 	u, _ := r.Context().Value(ctxKey{}).(*User)
 	return u
 }
 
+// approvalFrom returns the approval being executed (four-eyes replay), if any.
+func approvalFrom(r *http.Request) *Approval {
+	ap, _ := r.Context().Value(approvedKey{}).(*Approval)
+	return ap
+}
+
 var roleRank = map[string]int{"auditor": 1, "analyst": 2, "admin": 3}
 
-// auth enforces session, role and CSRF protection on console API calls.
+func authExempt(p string) bool {
+	for _, s := range []string{"/auth/password", "/auth/me", "/auth/logout", "/auth/mfa/setup", "/auth/mfa/enable"} {
+		if strings.HasSuffix(p, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// auth enforces session, MFA enrolment, role and CSRF protection on console API calls.
 func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if ap := approvalFrom(r); ap != nil {
+			// Internal replay of an approved four-eyes request: identity was
+			// verified when the request was filed and when it was approved.
+			a.Store.mu.RLock()
+			var u *User
+			for _, x := range a.Store.Users {
+				if x.Username == ap.RequestedBy {
+					u = x
+				}
+			}
+			a.Store.mu.RUnlock()
+			if u == nil || u.Disabled || roleRank[u.Role] < roleRank[minRole] {
+				writeJSON(w, 403, map[string]any{"error": "demandeur sans droits"})
+				return
+			}
+			h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+			return
+		}
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
 			writeJSON(w, 401, map[string]any{"error": "authentification requise"})
@@ -88,7 +124,7 @@ func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 		}
 		se := a.sessions.Get(c.Value)
 		if se == nil {
-			writeJSON(w, 401, map[string]any{"error": "session expirée"})
+			writeJSON(w, 401, map[string]any{"error": "session expirée (inactivité de 15 minutes)"})
 			return
 		}
 		a.Store.mu.RLock()
@@ -102,9 +138,15 @@ func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, 403, map[string]any{"error": "en-tête anti-CSRF manquant"})
 			return
 		}
-		if u.MustChange && !strings.HasSuffix(r.URL.Path, "/auth/password") && !strings.HasSuffix(r.URL.Path, "/auth/me") && !strings.HasSuffix(r.URL.Path, "/auth/logout") {
-			writeJSON(w, 403, map[string]any{"error": "changement de mot de passe requis", "must_change": true})
-			return
+		if !authExempt(r.URL.Path) {
+			if u.MustChange {
+				writeJSON(w, 403, map[string]any{"error": "changement de mot de passe requis", "must_change": true})
+				return
+			}
+			if a.Settings().RequireMFA && !u.MFAEnabled {
+				writeJSON(w, 403, map[string]any{"error": "activation de l'authentification à deux facteurs requise", "mfa_setup": true})
+				return
+			}
 		}
 		if roleRank[u.Role] < roleRank[minRole] {
 			writeJSON(w, 403, map[string]any{"error": "droits insuffisants"})
@@ -143,6 +185,34 @@ func passwordPolicy(pw string) string {
 	return ""
 }
 
+func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User, how string) {
+	a.Store.mu.Lock()
+	u.FailCount, u.LastLogin = 0, time.Now().UTC()
+	if passwordExpired(u) {
+		u.MustChange = true
+	}
+	a.Store.Put("users", u.ID, u)
+	a.Store.mu.Unlock()
+	tok := a.sessions.Create(u.ID, clientIP(r))
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: !a.Cfg.DevInsecure, SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
+	a.Audit(u.Username, clientIP(r), "auth.login", "", how)
+	writeJSON(w, 200, a.publicMe(u))
+}
+
+func (a *App) loginFailure(u *User, name, ip, why string) {
+	if u != nil {
+		a.Store.mu.Lock()
+		u.FailCount++
+		if u.FailCount >= maxFailures {
+			u.LockedTill, u.FailCount = time.Now().Add(lockDuration), 0
+		}
+		a.Store.Put("users", u.ID, u)
+		a.Store.mu.Unlock()
+	}
+	time.Sleep(400 * time.Millisecond)
+	a.Audit(nz(name, "?"), ip, "auth.login.failed", "", why)
+}
+
 func (a *App) apiLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Username, Password string }
 	if readJSON(r, &req) != nil {
@@ -150,40 +220,99 @@ func (a *App) apiLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
-	s := a.Store
-	s.mu.Lock()
+	a.Store.mu.RLock()
 	var u *User
-	for _, x := range s.Users {
+	for _, x := range a.Store.Users {
 		if strings.EqualFold(x.Username, strings.TrimSpace(req.Username)) {
 			u = x
 		}
 	}
+	a.Store.mu.RUnlock()
 	if u != nil && time.Now().Before(u.LockedTill) {
-		s.mu.Unlock()
-		writeJSON(w, 429, map[string]any{"error": "compte temporairement verrouillé après plusieurs échecs"})
+		a.Audit(u.Username, ip, "auth.login.locked", "", "")
+		writeJSON(w, 429, map[string]any{"error": "compte verrouillé 30 minutes après plusieurs échecs"})
 		return
 	}
 	if u == nil || u.Disabled || !checkPassword(u.PassHash, req.Password) {
-		if u != nil {
-			u.FailCount++
-			if u.FailCount >= 5 {
-				u.LockedTill, u.FailCount = time.Now().Add(15*time.Minute), 0
-			}
-			s.Put("users", u.ID, u)
-		}
-		s.mu.Unlock()
-		time.Sleep(400 * time.Millisecond)
-		a.Audit(nz(req.Username, "?"), ip, "auth.login.failed", "", "")
+		a.loginFailure(u, req.Username, ip, "mot de passe")
 		writeJSON(w, 401, map[string]any{"error": "identifiants invalides"})
 		return
 	}
-	u.FailCount, u.LastLogin = 0, time.Now().UTC()
-	s.Put("users", u.ID, u)
-	s.mu.Unlock()
-	tok := a.sessions.Create(u.ID, ip)
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: !a.Cfg.DevInsecure, SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
-	a.Audit(u.Username, ip, "auth.login", "", "")
-	writeJSON(w, 200, publicUser(u))
+	if u.MFAEnabled {
+		writeJSON(w, 200, map[string]any{"mfa_required": true, "mfa_token": pendingMFA.create(u.ID, ip)})
+		return
+	}
+	a.startSession(w, r, u, "mot de passe")
+}
+
+func (a *App) apiLoginMFA(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"mfa_token"`
+		Code  string `json:"code"`
+	}
+	if readJSON(r, &req) != nil {
+		writeJSON(w, 400, map[string]any{"error": "requête invalide"})
+		return
+	}
+	t, ok := pendingMFA.take(req.Token)
+	if !ok {
+		writeJSON(w, 401, map[string]any{"error": "étape expirée, reconnectez-vous"})
+		return
+	}
+	a.Store.mu.RLock()
+	u := a.Store.Users[t.uid]
+	a.Store.mu.RUnlock()
+	if u == nil || u.Disabled || time.Now().Before(u.LockedTill) {
+		writeJSON(w, 401, map[string]any{"error": "compte indisponible"})
+		return
+	}
+	secret, err := a.unseal(u.MFASecret)
+	step, valid := int64(0), false
+	if err == nil {
+		step, valid = verifyTOTP(secret, req.Code, u.MFALastStep, time.Now())
+	}
+	if !valid {
+		a.loginFailure(u, u.Username, clientIP(r), "code TOTP")
+		writeJSON(w, 401, map[string]any{"error": "code à usage unique invalide"})
+		return
+	}
+	pendingMFA.drop(req.Token)
+	a.Store.mu.Lock()
+	u.MFALastStep = step
+	a.Store.mu.Unlock()
+	a.startSession(w, r, u, "mot de passe + TOTP")
+}
+
+func (a *App) apiMFASetup(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	secret := newTOTPSecret()
+	a.Store.mu.Lock()
+	u.MFAPending = a.seal(secret)
+	a.Store.Put("users", u.ID, u)
+	a.Store.mu.Unlock()
+	writeJSON(w, 200, map[string]any{"secret": secret, "uri": a.otpauthURI(u.Username, secret)})
+}
+
+func (a *App) apiMFAEnable(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var req struct{ Code string }
+	readJSON(r, &req)
+	secret, err := a.unseal(u.MFAPending)
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": "aucune activation en cours"})
+		return
+	}
+	step, ok := verifyTOTP(secret, req.Code, 0, time.Now())
+	if !ok {
+		writeJSON(w, 400, map[string]any{"error": "code invalide : vérifiez l'heure du téléphone"})
+		return
+	}
+	a.Store.mu.Lock()
+	u.MFASecret, u.MFAPending, u.MFAEnabled, u.MFALastStep = u.MFAPending, "", true, step
+	a.Store.Put("users", u.ID, u)
+	a.Store.mu.Unlock()
+	a.Audit(u.Username, clientIP(r), "auth.mfa.enabled", u.Username, "TOTP")
+	writeJSON(w, 200, a.publicMe(u))
 }
 
 func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +327,7 @@ func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, publicUser(userFrom(r)))
+	writeJSON(w, 200, a.publicMe(userFrom(r)))
 }
 
 func (a *App) apiPassword(w http.ResponseWriter, r *http.Request) {
@@ -212,14 +341,16 @@ func (a *App) apiPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "mot de passe actuel incorrect"})
 		return
 	}
-	if msg := passwordPolicy(req.New); msg != "" {
-		writeJSON(w, 400, map[string]any{"error": "mot de passe trop faible : " + msg})
+	a.Store.mu.Lock()
+	err := a.setPassword(u, req.New, false)
+	if err == nil {
+		a.Store.Put("users", u.ID, u)
+	}
+	a.Store.mu.Unlock()
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"error": err.Error()})
 		return
 	}
-	a.Store.mu.Lock()
-	u.PassHash, u.MustChange = hashPassword(req.New), false
-	a.Store.Put("users", u.ID, u)
-	a.Store.mu.Unlock()
 	a.Audit(u.Username, clientIP(r), "auth.password.changed", u.Username, "")
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -229,5 +360,15 @@ func publicUser(u *User) map[string]any {
 		return nil
 	}
 	return map[string]any{"id": u.ID, "username": u.Username, "name": u.Name, "email": u.Email, "role": u.Role,
-		"created_at": u.CreatedAt, "last_login": u.LastLogin, "disabled": u.Disabled, "must_change": u.MustChange}
+		"created_at": u.CreatedAt, "last_login": u.LastLogin, "disabled": u.Disabled, "must_change": u.MustChange,
+		"mfa_enabled": u.MFAEnabled, "password_changed_at": u.PasswordChangedAt, "disabled_reason": u.DisabledReason,
+		"locked": time.Now().Before(u.LockedTill)}
+}
+
+func (a *App) publicMe(u *User) map[string]any {
+	m := publicUser(u)
+	if m != nil {
+		m["mfa_setup_required"] = a.Settings().RequireMFA && !u.MFAEnabled
+	}
+	return m
 }

