@@ -1,0 +1,288 @@
+/* SENTINEL-AGENTIC-FIM — dashboard, alerts, events. © Optimium Nexus LLC. */
+"use strict";
+(function () {
+  const { esc, $, $$, icon } = SAF;
+
+  /* ================= DASHBOARD ================= */
+  SAF.pages.dashboard = async function (c) {
+    const d = await SAF.get("/api/dashboard");
+    const k = d.kpi;
+    const tl = d.timeline;
+    const sparkU = tl.map((b) => b.unauthorized), sparkA = tl.map((b) => b.authorized);
+    c.innerHTML = `<div class="page">
+      <div class="grid g-kpi">
+        ${kpi("Posture de sécurité", `<span data-n="${k.posture}">0</span><small>/100</small>`, `Couverture ${k.coverage_pct}% · Références ${k.baseline_coverage_pct}%`, "shield", k.posture >= 70 ? "ok" : "")}
+        ${kpi("Alertes ouvertes", `<span data-n="${k.alerts_open}">0</span>`, `${k.alerts_by_severity.critical} critique(s) · ${k.alerts_by_severity.high} élevée(s)`, "alert", k.alerts_by_severity.critical ? "crit" : "")}
+        ${kpi("Non autorisées 24 h", `<span data-n="${k.unauthorized_24h}">0</span>`, `${k.authorized_24h} couvertes par un changement`, "bolt", "", SAF.spark(sparkU, "var(--crit)"))}
+        ${kpi("Événements 24 h", `<span data-n="${k.events_24h}">0</span>`, `${k.blocked_24h} écriture(s) bloquée(s) par le noyau`, "events", "vio", SAF.spark(tl.map((b) => b.authorized + b.unauthorized), "var(--sec)"))}
+        ${kpi("Actifs surveillés", `<span data-n="${k.online}">0</span><small>/ ${k.hosts}</small>`, `${k.realtime} capteur(s) eBPF temps réel`, "hosts", "ok")}
+        ${kpi("Prise en charge", esc(SAF.fmtMin(k.mtta_min)), `SLA respecté : ${k.sla_pct}% · Résolution ${SAF.fmtMin(k.mttr_min)}`, "radar")}
+      </div>
+      <div class="grid g-dash mt">
+        <div class="panel"><div class="hd"><h3>Activité d'intégrité · 24 h</h3><div class="sp legend"><span><i style="background:var(--crit)"></i>Non autorisée</span><span><i style="background:var(--pri)"></i>Autorisée</span></div></div><div class="bd"><div id="area"></div></div></div>
+        <div class="panel"><div class="hd"><h3>Posture</h3><div class="sp"><span class="chip">${k.audit_ok ? `<span class="dot on"></span> Journal d'audit intègre` : `<span class="dot" style="background:var(--crit)"></span> Journal d'audit rompu`}</span></div></div>
+          <div class="bd gauge-wrap">${SAF.gauge(k.posture, "POSTURE")}
+            <div class="gauge-legend" style="flex:1">
+              <div class="l"><span class="dim">Agents en ligne</span><b>${k.coverage_pct}%</b></div>
+              <div class="l"><span class="dim">Actifs avec référence signée</span><b>${k.baseline_coverage_pct}%</b></div>
+              <div class="l"><span class="dim">Alertes traitées dans le SLA</span><b>${k.sla_pct}%</b></div>
+              <div class="l"><span class="dim">Changements actifs</span><b>${k.changes_active}</b></div>
+              <div class="l"><span class="dim">Écarts de référence</span><b style="color:${k.drift ? "var(--hi)" : "inherit"}">${k.drift}</b></div>
+            </div></div>
+          <div class="bd" style="padding-top:0">${SAF.sevStack(k.alerts_by_severity)}</div></div>
+      </div>
+      <div class="grid g-dash mt">
+        <div class="panel"><div class="hd"><h3>Flux temps réel</h3><div class="sp"><a class="btn sm ghost" href="#/evenements">Tout voir</a></div></div><div class="bd"><div class="feed" id="feed"><div class="empty">En attente d'événements…</div></div></div></div>
+        <div class="panel"><div class="hd"><h3>Dernières alertes</h3><div class="sp"><a class="btn sm ghost" href="#/alertes">Tout voir</a></div></div><div class="bd" id="recent"></div></div>
+      </div>
+      <div class="grid g3 mt">
+        <div class="panel"><div class="hd"><h3>Techniques MITRE ATT&amp;CK · 7 j</h3></div><div class="bd">${SAF.bars(d.mitre, (x) => `<span class="chip mitre">${esc(x)}</span>`)}</div></div>
+        <div class="panel"><div class="hd"><h3>Fichiers les plus modifiés sans autorisation</h3></div><div class="bd">${SAF.bars(d.top_paths, (x) => `<span class="path">${esc(x)}</span>`)}</div></div>
+        <div class="panel"><div class="hd"><h3>Actifs les plus exposés</h3></div><div class="bd">${SAF.bars(d.top_hosts, (x) => esc(x))}</div></div>
+      </div>
+      <div class="grid g2 mt">
+        <div class="panel"><div class="hd"><h3>Carte de chaleur · catégorie × criticité</h3></div><div class="bd">${SAF.heatmap(d.heatmap)}</div></div>
+        <div class="panel"><div class="hd"><h3>Sources de détection · 24 h</h3></div><div class="bd">${SAF.bars(Object.entries(d.sources).map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count), (x) => esc(SAF.SRC_FR[x] || x))}</div></div>
+      </div></div>`;
+    $$("[data-n]", c).forEach((el) => SAF.countUp(el, +el.dataset.n));
+    SAF.area($("#area", c), tl, [{ key: "unauthorized", label: "Non autorisées", color: "#f43f5e" }, { key: "authorized", label: "Autorisées", color: "#22d3ee" }]);
+    const recent = $("#recent", c);
+    const drawRecent = (list) => {
+      recent.innerHTML = list.length ? list.map((a) => `<a class="feed it" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px dashed rgba(120,160,255,.09);color:inherit" href="#/alertes/${esc(a.id)}">${SAF.sev(a.severity)}<div style="min-width:0"><div class="trunc"><b>#${a.seq}</b> ${esc(a.title)}</div><div class="m muted trunc">${esc(a.hostname)} · <span class="mono">${esc(a.path)}</span></div></div>${SAF.st(a.status)}</a>`).join("") : `<div class="empty">Aucune alerte — tout est calme.</div>`;
+    };
+    drawRecent(d.recent_alerts || []);
+    const feed = $("#feed", c);
+    try {
+      const evs = await SAF.get("/api/events?limit=25");
+      if (evs.length) feed.innerHTML = evs.map(feedItem).join("");
+    } catch (e) {}
+    SAF.on((m) => {
+      if (m.type === "event") {
+        if (feed.querySelector(".empty")) feed.innerHTML = "";
+        const prev = feed.querySelector(`[data-ev="${CSS.escape(m.data.id)}"]`);
+        if (prev) { prev.outerHTML = feedItem(m.data); return; }
+        feed.insertAdjacentHTML("afterbegin", feedItem(m.data));
+        while (feed.children.length > 60) feed.lastChild.remove();
+      }
+      if (m.type === "alert") {
+        clearTimeout(SAF._rt);
+        SAF._rt = setTimeout(async () => { try { const x = await SAF.get("/api/dashboard"); drawRecent(x.recent_alerts || []); } catch (e) {} }, 1200);
+      }
+    });
+  };
+  function kpi(label, val, sub, ic, cls = "", spark = "") {
+    return `<div class="panel kpi ${cls}"><div class="ic">${icon[ic]}</div><div class="lb">${esc(label)}</div><div class="v">${val}</div><div class="sub">${esc(sub)}</div>${spark}</div>`;
+  }
+  function feedItem(e) {
+    const t = new Date(e.ts);
+    return `<div class="it" data-ev="${esc(e.id)}">${SAF.sev(e.severity)}<div style="min-width:0"><div class="p" title="${esc(e.path)}">${esc(e.path)}</div><div class="m">${esc(e.hostname)} · ${SAF.ACT_FR[e.action] || esc(e.action)}${e.process ? " · " + esc(e.process.split("/").pop()) : ""}${e.authorized ? ` · <span style="color:var(--pri)">${esc(e.change_ref)}</span>` : ""}${e.blocked ? ' · <b style="color:var(--ok)">BLOQUÉ</b>' : ""}</div></div><span class="t">${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}:${String(t.getSeconds()).padStart(2, "0")}</span></div>`;
+  }
+  document.addEventListener("click", (e) => {
+    const it = e.target.closest("[data-ev]");
+    if (it) SAF.showEvent(it.dataset.ev);
+  });
+
+  /* ================= ALERTS ================= */
+  SAF.pages.alertes = async function (c, rest) {
+    if (rest[0]) return alertDetail(c, rest[0]);
+    const f = SAF.state.alertFilter || (SAF.state.alertFilter = { status: "open", severity: "", q: "" });
+    c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>File de triage</h3>
+      <div class="sp"><div class="seg" id="fst">${[["open", "Ouvertes"], ["new", "Nouvelles"], ["investigating", "En cours"], ["closed", "Closes"], ["", "Toutes"]].map(([v, l]) => `<button data-v="${v}" class="${f.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      <select class="input" id="fsev"><option value="">Toutes sévérités</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
+      <input class="input" id="fq" placeholder="Rechercher…" value="${esc(f.q)}" style="width:220px"></div></div>
+      <div class="bd"><div class="row mb" id="bulk" hidden><span class="dim" id="bulkn"></span>
+        ${SAF.can("analyst") ? `<button class="btn sm" data-b="acknowledged">Prendre en charge</button><button class="btn sm ok" data-b="resolved">Résoudre</button><button class="btn sm" data-b="false_positive">Faux positif</button>` : ""}</div>
+        <div id="list"></div></div></div></div>`;
+    const load = async () => {
+      const rows = await SAF.get(`/api/alerts?status=${encodeURIComponent(f.status)}&severity=${encodeURIComponent(f.severity)}&q=${encodeURIComponent(f.q)}`);
+      const list = $("#list", c);
+      list.innerHTML = SAF.table(
+        [
+          { h: `<input type="checkbox" id="all">`, w: "34px", f: (a) => `<input type="checkbox" class="sel" value="${esc(a.id)}">` },
+          { h: "Sévérité", w: "110px", f: (a) => SAF.sev(a.severity) },
+          { h: "Alerte", f: (a) => `<div><b class="mono muted">#${a.seq}</b> <b>${esc(a.title)}</b></div><div class="path trunc" style="max-width:520px">${esc(a.path)}</div>` },
+          { h: "Actif", f: (a) => `${esc(a.hostname)}<div class="muted" style="font-size:12px">${esc(a.group)}</div>` },
+          { h: "Risque", w: "120px", f: (a) => SAF.risk(a.risk) },
+          { h: "Agent IA", f: (a) => (a.analysis ? `<span class="verdict ${esc(a.analysis.verdict)}">${esc(SAF.VERDICT_FR[a.analysis.verdict])}</span>` : "") },
+          { h: "MITRE", f: (a) => SAF.mitre(a.mitre) },
+          { h: "Év.", w: "50px", f: (a) => `<span class="mono">${a.count}</span>` },
+          { h: "Statut", f: (a) => SAF.st(a.status) + (a.assignee ? `<div class="muted" style="font-size:11.5px">→ ${esc(a.assignee)}</div>` : "") },
+          { h: "Mise à jour", f: (a) => `<span class="muted" title="${SAF.fmtDate(a.updated_at)}">${SAF.ago(a.updated_at)}</span>` },
+        ],
+        rows,
+        { click: true, empty: "Aucune alerte pour ces critères." }
+      );
+      SAF.bindRows(list, rows, (a) => SAF.go(`#/alertes/${a.id}`));
+      const sync = () => {
+        const n = $$(".sel:checked", list).length;
+        $("#bulk", c).hidden = n === 0;
+        $("#bulkn", c).textContent = `${n} sélectionnée(s)`;
+      };
+      $$(".sel", list).forEach((x) => x.addEventListener("change", sync));
+      $("#all", list)?.addEventListener("change", (e) => { $$(".sel", list).forEach((x) => (x.checked = e.target.checked)); sync(); });
+    };
+    $$("#fst button", c).forEach((b) => b.addEventListener("click", () => { f.status = b.dataset.v; $$("#fst button", c).forEach((x) => x.classList.toggle("on", x === b)); load(); }));
+    $("#fsev", c).addEventListener("change", (e) => { f.severity = e.target.value; load(); });
+    $("#fq", c).addEventListener("input", SAF.debounce((e) => { f.q = e.target.value; load(); }));
+    $$("[data-b]", c).forEach((b) => b.addEventListener("click", async () => {
+      const ids = $$(".sel:checked", c).map((x) => x.value);
+      try { await SAF.post("/api/alerts/bulk", { ids, status: b.dataset.b, resolution: "Traitement groupé" }); SAF.toast(`${ids.length} alerte(s) mise(s) à jour`, "", "ok"); load(); SAF.refreshBadge(); } catch (e) { SAF.err(e); }
+    }));
+    await load();
+    SAF.on((m) => { if (m.type === "alert") { clearTimeout(SAF._al); SAF._al = setTimeout(load, 1000); } });
+  };
+
+  async function alertDetail(c, id) {
+    const d = await SAF.get(`/api/alerts/${encodeURIComponent(id)}`);
+    const a = d.alert, an = a.analysis || {}, h = d.host || {};
+    const canA = SAF.can("analyst");
+    const closed = ["resolved", "false_positive", "authorized"].includes(a.status);
+    c.innerHTML = `<div class="page">
+      <div class="row mb"><a class="btn ghost sm" href="#/alertes">← File de triage</a></div>
+      <div class="panel"><div class="bd ahead">
+        <div>${SAF.gauge(a.risk, "RISQUE", 128)}</div>
+        <div style="min-width:0"><div class="row">${SAF.sev(a.severity)} ${SAF.st(a.status)} <span class="mono muted">#${a.seq}</span> ${SAF.mitre(a.mitre)}</div>
+          <h2 style="margin:8px 0 4px;font-size:20px">${esc(a.title)}</h2>
+          <div class="path" style="font-size:13.5px">${esc(a.path)}</div>
+          <div class="muted mt" style="margin-top:6px">${esc(a.hostname)} · ${esc(a.group)} · ${esc(a.category)} · ouverte ${SAF.ago(a.created_at)} · ${a.count} événement(s)${a.assignee ? " · assignée à " + esc(a.assignee) : ""}${a.ticket_ref ? " · ticket " + esc(a.ticket_ref) : ""}</div></div>
+        <div class="row" style="flex-direction:column;align-items:stretch;gap:8px">${canA && !closed ? `
+          ${a.status === "new" ? `<button class="btn pri" data-st="acknowledged">${icon.check} Prendre en charge</button>` : ""}
+          ${a.status !== "investigating" ? `<button class="btn" data-st="investigating">${icon.eye} Investiguer</button>` : ""}
+          <button class="btn ok" data-res="resolved">Résoudre</button>
+          <button class="btn" data-res="false_positive">Faux positif</button>
+          <button class="btn" data-res="authorized">Changement légitime</button>` : canA ? `<button class="btn" data-st="new">Rouvrir</button>` : ""}</div>
+      </div></div>
+      <div class="grid g-dash mt">
+        <div>
+          <div class="agent"><div class="tt">${icon.brain} Analyse de l'agent <span class="verdict ${esc(an.verdict)}" style="margin-left:auto">${esc(SAF.VERDICT_FR[an.verdict] || "—")} · ${an.confidence || 0}%</span></div>
+            <p>${esc(an.summary || "Analyse en cours…")}</p>
+            <div class="hint" style="margin-top:10px">Produit par ${esc(an.generated_by || "agent")} · ${SAF.fmtDate(an.generated_at)}</div></div>
+          <div class="grid g2 mt">
+            <div class="panel"><div class="hd"><h3>Hypothèses</h3></div><div class="bd"><ul class="clean v">${(an.hypotheses || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
+            <div class="panel"><div class="hd"><h3>Actions recommandées</h3></div><div class="bd"><ul class="clean g">${(an.actions || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
+          </div>
+          <div class="panel mt"><div class="hd"><h3>Contexte collecté automatiquement</h3><div class="sp">${canA ? `<button class="btn sm" id="inv">${icon.radar} Relancer la collecte</button><button class="btn sm" id="collect">${icon.download} Collecter le fichier</button><button class="btn sm" id="rean">${icon.brain} Réanalyser</button>` : ""}</div></div>
+            <div class="bd">${(an.context || []).length ? `<ul class="clean">${an.context.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="hint">La collecte démarre automatiquement pour les alertes élevées et critiques dès que l'agent de l'hôte répond.</div>`}
+            ${(d.investigations || []).length ? `<div class="mt">${d.investigations.map((q) => `<button class="btn sm ghost" data-q="${esc(q.id)}">${esc(q.label)} · ${esc(q.status)}</button>`).join(" ")}</div>` : ""}
+            ${(d.carves || []).length ? `<div class="mt">${d.carves.map((cv) => cv.status === "complete" ? `<a class="btn sm ok" href="/api/carves/${esc(cv.id)}/download">${icon.download} Fichier collecté (${esc(cv.sha256.slice(0, 12))}…)</a>` : `<span class="chip">Collecte ${esc(cv.status)}</span>`).join(" ")}</div>` : ""}</div></div>
+          <div class="panel mt"><div class="hd"><h3>Chronologie des événements</h3></div><div class="bd"><div class="tl">${d.events.map((e) => `<div class="e" data-ev="${esc(e.id)}" style="cursor:pointer"><div class="row" style="gap:8px">${SAF.act(e.action)} <span class="mono muted">${SAF.fmtDate(e.ts, true)}</span> ${SAF.src(e.source)} ${e.blocked ? '<span class="chip" style="color:var(--ok)">bloqué</span>' : ""}</div>
+            <div class="dim" style="margin-top:4px">${e.process ? `Processus <span class="mono">${esc(e.process)}</span>${e.pid ? ` (pid ${e.pid})` : ""} · ` : ""}${e.user ? `compte ${esc(e.user)} · ` : ""}${e.sha256 ? `SHA-256 <span class="mono">${esc(e.sha256.slice(0, 16))}…</span>` : ""}</div></div>`).join("")}</div></div></div>
+        </div>
+        <div>
+          <div class="panel"><div class="hd"><h3>Actif</h3><div class="sp"><a class="btn sm ghost" href="#/parc/${esc(h.id || "")}">Fiche</a></div></div><div class="bd"><dl class="kv">
+            <dt>Hôte</dt><dd>${esc(h.hostname)}</dd><dt>Plateforme</dt><dd>${SAF.plat(h.platform)} ${esc(h.os_name || "")} ${esc(h.os_version || "")}</dd>
+            <dt>Groupe</dt><dd>${esc(h.group)}</dd><dt>Criticité métier</dt><dd>${"●".repeat(h.criticality || 0)}${"○".repeat(4 - (h.criticality || 0))}</dd>
+            <dt>Propriétaire</dt><dd>${esc(h.owner || "—")}</dd><dt>Adresse IP</dt><dd class="mono">${esc(h.ip || "—")}</dd>
+            <dt>Capteur temps réel</dt><dd>${h.realtime_sensor ? `<span class="dot on"></span> eBPF ${esc(h.realtime_version || "")}` : "—"}</dd></dl></div></div>
+          ${canA ? `<div class="panel mt"><div class="hd"><h3>Assignation</h3></div><div class="bd row"><input class="input" id="asg" placeholder="Analyste" value="${esc(a.assignee || "")}" style="flex:1"><button class="btn" id="asgb">Assigner</button><button class="btn ghost" id="asgme">Moi</button></div></div>` : ""}
+          <div class="panel mt"><div class="hd"><h3>Notes & historique</h3></div><div class="bd">
+            ${canA ? `<div class="row mb"><input class="input" id="note" placeholder="Ajouter une note d'investigation…" style="flex:1"><button class="btn" id="noteb">Ajouter</button></div>` : ""}
+            <div class="tl">${(a.notes || []).slice().reverse().map((n) => `<div class="e n"><div class="muted" style="font-size:11.5px">${SAF.fmtDate(n.ts)} · <b>${esc(n.author)}</b></div><div>${esc(n.text)}</div></div>`).join("") || `<div class="hint">Aucune note.</div>`}</div></div></div>
+        </div>
+      </div></div>`;
+    const reload = () => alertDetail(c, id);
+    const setStatus = async (status, resolution = "", ticket = "") => {
+      try { await SAF.post(`/api/alerts/${id}/status`, { status, resolution, ticket }); SAF.toast("Alerte mise à jour", "", "ok"); SAF.refreshBadge(); reload(); } catch (e) { SAF.err(e); }
+    };
+    $$("[data-st]", c).forEach((b) => b.addEventListener("click", () => setStatus(b.dataset.st)));
+    $$("[data-res]", c).forEach((b) => b.addEventListener("click", () => {
+      const st = b.dataset.res;
+      SAF.modal({
+        title: { resolved: "Résoudre l'alerte", false_positive: "Classer en faux positif", authorized: "Déclarer un changement légitime" }[st],
+        body: `<div class="form"><label class="f">Justification (tracée dans le journal d'audit)<textarea class="input" id="why" style="font-family:var(--sans)" required></textarea></label>${st === "authorized" ? `<label class="f">Référence du ticket de changement<input class="input" id="tk" placeholder="CHG0012345"></label>` : ""}</div>`,
+        actions: [{ label: "Annuler" }, { label: "Valider", cls: "pri", run: async (m) => { const why = $("#why", m).value.trim(); if (!why) throw new Error("Justification obligatoire"); await setStatus(st, why, $("#tk", m)?.value || ""); } }],
+      });
+    }));
+    $("#asgb", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/assign`, { assignee: $("#asg", c).value }); reload(); } catch (e) { SAF.err(e); } });
+    $("#asgme", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/assign`, { assignee: SAF.state.me.username }); reload(); } catch (e) { SAF.err(e); } });
+    $("#noteb", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/note`, { text: $("#note", c).value }); reload(); } catch (e) { SAF.err(e); } });
+    $("#inv", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/investigate`); SAF.toast("Collecte lancée", "Les résultats apparaîtront dès la réponse de l'agent.", "ok"); } catch (e) { SAF.err(e); } });
+    $("#rean", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/reanalyze`); reload(); } catch (e) { SAF.err(e); } });
+    $("#collect", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/collect`); SAF.toast("Collecte du fichier demandée", "Le fichier sera téléchargeable ici une fois transféré par l'agent.", "ok"); } catch (e) { SAF.err(e); } });
+    $$("[data-q]", c).forEach((b) => b.addEventListener("click", () => SAF.showQuery(b.dataset.q)));
+    SAF.on((m) => { if ((m.type === "alert" && m.data.id === id) || (m.type === "carve")) { clearTimeout(SAF._ad); SAF._ad = setTimeout(reload, 800); } });
+  }
+
+  SAF.showQuery = async function (qid) {
+    const q = await SAF.get(`/api/queries/${encodeURIComponent(qid)}`);
+    const rows = q.rows || [];
+    const cols = rows.length ? Object.keys(rows[0]) : [];
+    SAF.drawer(esc(q.label || "Requête"), `<pre class="code mb">${esc(q.sql)}</pre><div class="row mb">${SAF.st(q.status === "done" ? "resolved" : "acknowledged")} <span class="muted">${esc(q.status)} · ${rows.length} ligne(s) ${q.error ? "· " + esc(q.error) : ""}</span></div>
+      ${SAF.table(cols.map((k) => ({ h: esc(k), f: (r) => `<span class="mono">${esc(r[k])}</span>` })), rows, { empty: "Aucun résultat (encore)." })}`);
+  };
+
+  /* ================= EVENTS ================= */
+  SAF.pages.evenements = async function (c) {
+    const f = SAF.state.evFilter || (SAF.state.evFilter = { q: "", severity: "", action: "", authorized: "", hours: 24, source: "" });
+    c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Journal des événements d'intégrité</h3>
+      <div class="sp"><input class="input" id="q" placeholder="Chemin, hôte, processus, MITRE…" value="${esc(f.q)}" style="width:250px">
+      <select class="input" id="sev"><option value="">Sévérité</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
+      <select class="input" id="act"><option value="">Action</option>${Object.entries(SAF.ACT_FR).map(([k, v]) => `<option value="${k}" ${f.action === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <select class="input" id="aut"><option value="">Autorisation</option><option value="false" ${f.authorized === "false" ? "selected" : ""}>Non autorisées</option><option value="true" ${f.authorized === "true" ? "selected" : ""}>Autorisées</option></select>
+      <select class="input" id="hrs">${[[1, "1 h"], [24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Tout"]].map(([v, l]) => `<option value="${v}" ${+f.hours === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <button class="btn" id="csv">${icon.download} CSV</button></div></div><div class="bd" id="list"></div></div></div>`;
+    const qs = () => `q=${encodeURIComponent(f.q)}&severity=${f.severity}&action=${f.action}&authorized=${f.authorized}&hours=${f.hours}`;
+    let rows = [];
+    const load = async () => {
+      rows = await SAF.get(`/api/events?${qs()}&limit=500`);
+      draw();
+    };
+    const draw = (freshId) => {
+      const list = $("#list", c);
+      list.innerHTML = SAF.table(
+        [
+          { h: "Horodatage", w: "150px", f: (e) => `<span class="mono">${SAF.fmtDate(e.ts, true)}</span>` },
+          { h: "Sév.", f: (e) => SAF.sev(e.severity) },
+          { h: "Action", f: (e) => SAF.act(e.action) + (e.blocked ? ` <span class="chip" style="color:var(--ok)">bloqué</span>` : "") },
+          { h: "Chemin", f: (e) => `<div class="path trunc" style="max-width:440px" title="${esc(e.path)}">${esc(e.path)}</div><div class="muted" style="font-size:11.5px">${esc(e.category)}</div>` },
+          { h: "Actif", f: (e) => esc(e.hostname) },
+          { h: "Auteur", f: (e) => (e.process ? `<span class="mono">${esc(e.process.split(/[\\/]/).pop())}</span>${e.user ? `<div class="muted" style="font-size:11.5px">${esc(e.user)}</div>` : ""}` : `<span class="muted">—</span>`) },
+          { h: "Changement", f: (e) => (e.authorized ? `<span class="chip" style="color:var(--pri)">${esc(e.change_ref)}</span>` : `<span class="muted">non autorisé</span>`) },
+          { h: "Risque", f: (e) => SAF.risk(e.risk) },
+          { h: "Sources", f: (e) => SAF.src(e.source) },
+        ],
+        rows,
+        { click: true, empty: "Aucun événement pour ces critères." }
+      );
+      SAF.bindRows(list, rows, (e) => SAF.showEvent(e.id, e));
+      if (freshId) $("tr[data-i='0']", list)?.classList.add("new");
+    };
+    $("#q", c).addEventListener("input", SAF.debounce((e) => { f.q = e.target.value; load(); }));
+    [["#sev", "severity"], ["#act", "action"], ["#aut", "authorized"], ["#hrs", "hours"]].forEach(([s, k]) => $(s, c).addEventListener("change", (e) => { f[k] = e.target.value; load(); }));
+    $("#csv", c).addEventListener("click", () => (location.href = `/api/events?${qs()}&limit=5000&format=csv`));
+    await load();
+    SAF.on((m) => {
+      if (m.type !== "event") return;
+      const e = m.data;
+      const i = rows.findIndex((x) => x.id === e.id);
+      if (i >= 0) { rows[i] = e; draw(); return; }
+      if (f.q || f.severity || f.action || f.authorized) return;
+      rows.unshift(e);
+      rows = rows.slice(0, 500);
+      draw(e.id);
+    });
+  };
+
+  SAF.showEvent = async function (id, ev) {
+    const e = ev || (await SAF.get(`/api/events/${encodeURIComponent(id)}`));
+    SAF.drawer(`Événement · ${SAF.ACT_FR[e.action] || esc(e.action)}`, `
+      <div class="row mb">${SAF.sev(e.severity)} ${SAF.risk(e.risk)} ${SAF.src(e.source)} ${SAF.mitre(e.mitre)}</div>
+      <div class="path mb" style="font-size:14px">${esc(e.path)}</div>
+      <div class="agent mb"><div class="tt">${icon.brain} Explication du score de risque</div><ul class="clean" style="margin-top:8px">${(e.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>
+      <dl class="kv">
+        <dt>Horodatage</dt><dd class="mono">${SAF.fmtDate(e.ts, true)}</dd><dt>Reçu</dt><dd class="mono">${SAF.fmtDate(e.received, true)}</dd>
+        <dt>Actif</dt><dd>${esc(e.hostname)} (${esc(e.group)})</dd><dt>Catégorie</dt><dd>${esc(e.category)} — criticité ${e.criticality}/4</dd>
+        <dt>Action brute</dt><dd class="mono">${esc(e.raw_action || "—")}</dd>${e.old_path ? `<dt>Ancien chemin</dt><dd class="path">${esc(e.old_path)}</dd>` : ""}
+        <dt>Processus</dt><dd class="mono">${esc(e.process || "—")}${e.pid ? " (pid " + e.pid + ")" : ""}</dd>
+        ${e.cmdline ? `<dt>Ligne de commande</dt><dd class="mono">${esc(e.cmdline)}</dd>` : ""}${e.parent_process ? `<dt>Processus parent</dt><dd class="mono">${esc(e.parent_process)}</dd>` : ""}
+        <dt>Compte</dt><dd>${esc(e.user || "—")} ${e.uid ? `<span class="muted mono">uid ${esc(e.uid)}</span>` : ""}</dd>
+        ${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
+        <dt>SHA-256</dt><dd class="mono">${esc(e.sha256 || "—")}</dd>${e.prev_sha256 ? `<dt>SHA-256 de référence</dt><dd class="mono">${esc(e.prev_sha256)}</dd>` : ""}
+        <dt>Taille / mode</dt><dd class="mono">${e.size || "—"} o · ${esc(e.mode || "—")}</dd>
+        <dt>Autorisation</dt><dd>${e.authorized ? `Couvert par <b>${esc(e.change_ref)}</b>` : "Aucun changement approuvé"}</dd>
+        <dt>Hors heures</dt><dd>${e.off_hours ? "Oui" : "Non"}</dd>
+        ${e.alert_id ? `<dt>Alerte</dt><dd><a href="#/alertes/${esc(e.alert_id)}">Ouvrir l'alerte</a></dd>` : ""}
+      </dl>`);
+    $$(".drawer a[href^='#/']").forEach((a) => a.addEventListener("click", () => SAF.closeOverlay()));
+  };
+})();

@@ -1,0 +1,1642 @@
+// Copyright (c) Optimium Nexus LLC. All rights reserved.
+// SENTINEL-AGENTIC-FIM — proprietary server component.
+
+package saf
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed web
+var webFS embed.FS
+
+func (a *App) Handler() http.Handler {
+	mux := http.NewServeMux()
+
+	// --- public
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"status": "ok", "version": Version})
+	})
+	mux.HandleFunc("GET /api/brand", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Brand) })
+	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
+	mux.HandleFunc("GET /api/v1/agent/ca.pem", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		w.Write(a.caPEM)
+	})
+	mux.HandleFunc("GET /install/linux.sh", a.installScript("linux.sh"))
+	mux.HandleFunc("GET /install/windows.ps1", a.installScript("windows.ps1"))
+	mux.HandleFunc("GET /download/{file}", a.download)
+
+	// --- osquery TLS API
+	mux.HandleFunc("POST /api/v1/osquery/enroll", a.osqEnroll)
+	mux.HandleFunc("POST /api/v1/osquery/config", a.osqConfig)
+	mux.HandleFunc("POST /api/v1/osquery/log", a.osqLog)
+	mux.HandleFunc("POST /api/v1/osquery/distributed/read", a.osqDistRead)
+	mux.HandleFunc("POST /api/v1/osquery/distributed/write", a.osqDistWrite)
+	mux.HandleFunc("POST /api/v1/osquery/carve/start", a.osqCarveStart)
+	mux.HandleFunc("POST /api/v1/osquery/carve/block", a.osqCarveBlock)
+
+	// --- realtime relay (Tetragon)
+	mux.HandleFunc("POST /api/v1/relay/enroll", a.relayEnroll)
+	mux.HandleFunc("GET /api/v1/relay/policy", a.relayPolicy)
+	mux.HandleFunc("POST /api/v1/relay/events", a.relayEvents)
+
+	// --- ITSM inbound webhooks (token)
+	mux.HandleFunc("POST /api/itsm/{system}", a.itsmWebhook)
+
+	// --- console
+	R, A, D := "auditor", "analyst", "admin"
+	mux.HandleFunc("POST /api/auth/logout", a.auth(R, a.apiLogout))
+	mux.HandleFunc("GET /api/auth/me", a.auth(R, a.apiMe))
+	mux.HandleFunc("POST /api/auth/password", a.auth(R, a.apiPassword))
+	mux.HandleFunc("GET /api/stream", a.auth(R, a.apiStream))
+	mux.HandleFunc("GET /api/dashboard", a.auth(R, a.apiDashboard))
+
+	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
+	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+
+	mux.HandleFunc("GET /api/alerts", a.auth(R, a.apiAlerts))
+	mux.HandleFunc("GET /api/alerts/{id}", a.auth(R, a.apiAlert))
+	mux.HandleFunc("POST /api/alerts/{id}/status", a.auth(A, a.apiAlertStatus))
+	mux.HandleFunc("POST /api/alerts/{id}/assign", a.auth(A, a.apiAlertAssign))
+	mux.HandleFunc("POST /api/alerts/{id}/note", a.auth(A, a.apiAlertNote))
+	mux.HandleFunc("POST /api/alerts/{id}/reanalyze", a.auth(A, a.apiAlertReanalyze))
+	mux.HandleFunc("POST /api/alerts/{id}/investigate", a.auth(A, a.apiAlertInvestigate))
+	mux.HandleFunc("POST /api/alerts/{id}/collect", a.auth(A, a.apiAlertCollect))
+	mux.HandleFunc("POST /api/alerts/bulk", a.auth(A, a.apiAlertsBulk))
+
+	mux.HandleFunc("GET /api/hosts", a.auth(R, a.apiHosts))
+	mux.HandleFunc("GET /api/hosts/{id}", a.auth(R, a.apiHost))
+	mux.HandleFunc("PUT /api/hosts/{id}", a.auth(D, a.apiHostUpdate))
+	mux.HandleFunc("DELETE /api/hosts/{id}", a.auth(D, a.apiHostDelete))
+	mux.HandleFunc("GET /api/hosts/{id}/policy", a.auth(R, a.apiHostPolicy))
+
+	mux.HandleFunc("GET /api/profiles", a.auth(R, a.apiProfiles))
+	mux.HandleFunc("POST /api/profiles", a.auth(D, a.apiProfileSave))
+	mux.HandleFunc("PUT /api/profiles/{id}", a.auth(D, a.apiProfileSave))
+	mux.HandleFunc("DELETE /api/profiles/{id}", a.auth(D, a.apiProfileDelete))
+
+	mux.HandleFunc("GET /api/rules", a.auth(R, a.apiRules))
+	mux.HandleFunc("POST /api/rules", a.auth(D, a.apiRuleSave))
+	mux.HandleFunc("PUT /api/rules/{id}", a.auth(D, a.apiRuleSave))
+	mux.HandleFunc("DELETE /api/rules/{id}", a.auth(D, a.apiRuleDelete))
+	mux.HandleFunc("POST /api/rules/test", a.auth(R, a.apiRuleTest))
+
+	mux.HandleFunc("GET /api/changes", a.auth(R, a.apiChanges))
+	mux.HandleFunc("POST /api/changes", a.auth(A, a.apiChangeSave))
+	mux.HandleFunc("PUT /api/changes/{id}", a.auth(A, a.apiChangeSave))
+	mux.HandleFunc("DELETE /api/changes/{id}", a.auth(D, a.apiChangeDelete))
+
+	mux.HandleFunc("GET /api/baselines", a.auth(R, a.apiBaselines))
+	mux.HandleFunc("POST /api/baselines", a.auth(A, a.apiBaselineCreate))
+	mux.HandleFunc("GET /api/baselines/{id}", a.auth(R, a.apiBaseline))
+	mux.HandleFunc("POST /api/baselines/{id}/check", a.auth(A, a.apiBaselineCheck))
+	mux.HandleFunc("GET /api/baselines/{id}/verify", a.auth(R, a.apiBaselineVerify))
+	mux.HandleFunc("GET /api/baselines/{id}/export", a.auth(R, a.apiBaselineExport))
+	mux.HandleFunc("GET /api/signing-key", a.auth(R, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		w.Header().Set("Content-Disposition", `attachment; filename="cle-publique-signature.pem"`)
+		w.Write(a.PublicKeyPEM())
+	}))
+
+	mux.HandleFunc("GET /api/queries", a.auth(R, a.apiQueries))
+	mux.HandleFunc("POST /api/queries", a.auth(D, a.apiQueryCreate))
+	mux.HandleFunc("GET /api/queries/{id}", a.auth(R, a.apiQuery))
+	mux.HandleFunc("GET /api/carves", a.auth(R, a.apiCarves))
+	mux.HandleFunc("GET /api/carves/{id}/download", a.auth(A, a.apiCarveDownload))
+
+	mux.HandleFunc("GET /api/reports/compliance", a.auth(R, a.apiReport))
+	mux.HandleFunc("GET /api/audit", a.auth(R, a.apiAudit))
+	mux.HandleFunc("GET /api/audit/verify", a.auth(R, a.apiAuditVerify))
+	mux.HandleFunc("GET /api/audit/export", a.auth(R, a.apiAuditExport))
+
+	mux.HandleFunc("GET /api/settings", a.auth(D, a.apiSettings))
+	mux.HandleFunc("PUT /api/settings", a.auth(D, a.apiSettingsSave))
+	mux.HandleFunc("POST /api/settings/test-webhook", a.auth(D, a.apiTestWebhook))
+	mux.HandleFunc("GET /api/users", a.auth(D, a.apiUsers))
+	mux.HandleFunc("POST /api/users", a.auth(D, a.apiUserSave))
+	mux.HandleFunc("PUT /api/users/{id}", a.auth(D, a.apiUserSave))
+	mux.HandleFunc("DELETE /api/users/{id}", a.auth(D, a.apiUserDelete))
+	mux.HandleFunc("GET /api/secrets", a.auth(D, a.apiSecrets))
+	mux.HandleFunc("POST /api/secrets", a.auth(D, a.apiSecretCreate))
+	mux.HandleFunc("DELETE /api/secrets/{id}", a.auth(D, a.apiSecretRevoke))
+	mux.HandleFunc("GET /api/deploy", a.auth(A, a.apiDeploy))
+	mux.HandleFunc("GET /api/groups", a.auth(R, a.apiGroups))
+
+	// --- console SPA
+	sub, _ := fs.Sub(webFS, "web")
+	files := http.FileServer(http.FS(sub))
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeJSON(w, 404, map[string]any{"error": "introuvable"})
+			return
+		}
+		if r.URL.Path != "/" {
+			if _, err := fs.Stat(sub, strings.TrimPrefix(r.URL.Path, "/")); err != nil {
+				r.URL.Path = "/"
+			}
+		}
+		if r.URL.Path == "/" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		files.ServeHTTP(w, r)
+	})
+	return a.securityHeaders(mux)
+}
+
+func (a *App) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if !a.Cfg.DevInsecure {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func actor(r *http.Request) string {
+	if u := userFrom(r); u != nil {
+		return u.Username
+	}
+	return "?"
+}
+
+func qInt(r *http.Request, k string, d int) int {
+	if v, err := strconv.Atoi(r.URL.Query().Get(k)); err == nil {
+		return v
+	}
+	return d
+}
+
+func bad(w http.ResponseWriter, msg string) { writeJSON(w, 400, map[string]any{"error": msg}) }
+func notFound(w http.ResponseWriter)        { writeJSON(w, 404, map[string]any{"error": "introuvable"}) }
+
+// ---------------------------------------------------------------- stream
+
+func (a *App) apiStream(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no")
+	c := a.hub.Subscribe()
+	defer a.hub.Unsubscribe(c)
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	fmt.Fprint(w, ": ok\n\n")
+	fl.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case b := <-c:
+			fmt.Fprintf(w, "data: %s\n\n", b)
+			fl.Flush()
+		case <-tick.C:
+			fmt.Fprint(w, ": ping\n\n")
+			fl.Flush()
+		}
+	}
+}
+
+// ---------------------------------------------------------------- dashboard
+
+// HostView is the console representation of a host: credential hashes are
+// never exposed outside the server.
+type HostView struct {
+	Host
+	NodeKeyHash    string `json:"node_key_hash,omitempty"`
+	RelayTokenHash string `json:"relay_token_hash,omitempty"`
+	Inventory      bool   `json:"inventory"`
+}
+
+func viewHost(h *Host) HostView {
+	return HostView{Host: *h, Inventory: h.NodeKeyHash != ""}
+}
+
+func hostOnline(h *Host) bool { return time.Since(h.LastSeen) < 3*time.Minute }
+
+func (a *App) apiDashboard(w http.ResponseWriter, r *http.Request) {
+	s := a.Store
+	now := time.Now().UTC()
+	day := now.Add(-24 * time.Hour)
+	week := now.Add(-7 * 24 * time.Hour)
+	evs := s.Events(func(e *Event) bool { return e.TS.After(week) }, 0)
+
+	type bucket struct {
+		T                        time.Time `json:"t"`
+		Authorized, Unauthorized int
+		Alerts                   int
+	}
+	buckets := make([]map[string]any, 24)
+	start := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	for i := range buckets {
+		buckets[i] = map[string]any{"t": start.Add(time.Duration(i) * time.Hour), "authorized": 0, "unauthorized": 0, "blocked": 0}
+	}
+	var ev24, unauth24, auth24, blocked24 int
+	topPaths, cats, mitre, actions, sources := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	heat := map[string]map[int]int{} // category -> criticality -> count
+	for _, e := range evs {
+		if !e.Authorized && e.Action != "read" {
+			topPaths[e.Path]++
+		}
+		for _, m := range e.Mitre {
+			mitre[m]++
+		}
+		if e.TS.After(day) {
+			ev24++
+			cats[e.Category]++
+			actions[e.Action]++
+			for _, src := range strings.Split(e.Source, "+") {
+				sources[src]++
+			}
+			if heat[e.Category] == nil {
+				heat[e.Category] = map[int]int{}
+			}
+			heat[e.Category][e.Criticality]++
+			idx := int(e.TS.Sub(start) / time.Hour)
+			if idx >= 0 && idx < 24 {
+				k := "unauthorized"
+				if e.Authorized {
+					k = "authorized"
+				}
+				buckets[idx][k] = buckets[idx][k].(int) + 1
+				if e.Blocked {
+					buckets[idx]["blocked"] = buckets[idx]["blocked"].(int) + 1
+				}
+			}
+			if e.Authorized {
+				auth24++
+			} else {
+				unauth24++
+			}
+			if e.Blocked {
+				blocked24++
+			}
+		}
+	}
+
+	s.mu.RLock()
+	var hostsTotal, online, realtime, critHosts int
+	hostRisk := map[string]int{}
+	for _, h := range s.Hosts {
+		hostsTotal++
+		if hostOnline(h) || time.Since(h.RealtimeLastSeen) < 3*time.Minute {
+			online++
+		}
+		if h.RealtimeSensor {
+			realtime++
+		}
+		if h.Criticality >= 3 {
+			critHosts++
+		}
+	}
+	open := map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0}
+	var openTotal int
+	var ackSum, resSum time.Duration
+	var ackN, resN, slaOK, slaN int
+	var recent []*Alert
+	for _, al := range s.Alerts {
+		if al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating" {
+			open[al.Severity]++
+			openTotal++
+			hostRisk[al.Hostname] += al.Risk
+		}
+		if al.CreatedAt.After(now.AddDate(0, 0, -30)) {
+			if !al.AckAt.IsZero() {
+				ackSum += al.AckAt.Sub(al.CreatedAt)
+				ackN++
+				slaN++
+				sla := map[string]time.Duration{"critical": 15 * time.Minute, "high": time.Hour, "medium": 4 * time.Hour, "low": 24 * time.Hour}[al.Severity]
+				if al.AckAt.Sub(al.CreatedAt) <= sla {
+					slaOK++
+				}
+			}
+			if !al.ResolvedAt.IsZero() {
+				resSum += al.ResolvedAt.Sub(al.CreatedAt)
+				resN++
+			}
+		}
+		recent = append(recent, al)
+	}
+	sort.Slice(recent, func(i, j int) bool { return recent[i].UpdatedAt.After(recent[j].UpdatedAt) })
+	if len(recent) > 8 {
+		recent = recent[:8]
+	}
+	signedHosts := map[string]bool{}
+	var signed, drift int
+	for _, b := range s.Baselines {
+		if b.Status == "signed" {
+			signed++
+			signedHosts[b.HostID] = true
+			drift += len(b.Drift)
+		}
+	}
+	changesActive := 0
+	for _, c := range s.Changes {
+		if c.State == "approved" && now.After(c.Start) && now.Before(c.End) {
+			changesActive++
+		}
+	}
+	s.mu.RUnlock()
+
+	pct := func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a * 100 / b
+	}
+	coverage := pct(online, hostsTotal)
+	baselineCov := pct(len(signedHosts), hostsTotal)
+	sla := 100
+	if slaN > 0 {
+		sla = pct(slaOK, slaN)
+	}
+	auditOK := a.VerifyAudit().OK
+	posture := (coverage*30 + baselineCov*25 + sla*25) / 100
+	if auditOK {
+		posture += 10
+	}
+	if open["critical"] == 0 {
+		posture += 10
+	}
+	avg := func(d time.Duration, n int) float64 {
+		if n == 0 {
+			return 0
+		}
+		return (d / time.Duration(n)).Minutes()
+	}
+	writeJSON(w, 200, map[string]any{
+		"kpi": map[string]any{
+			"hosts": hostsTotal, "online": online, "realtime": realtime, "critical_hosts": critHosts,
+			"events_24h": ev24, "unauthorized_24h": unauth24, "authorized_24h": auth24, "blocked_24h": blocked24,
+			"alerts_open": openTotal, "alerts_by_severity": open, "baselines_signed": signed, "drift": drift,
+			"mtta_min": avg(ackSum, ackN), "mttr_min": avg(resSum, resN), "sla_pct": sla, "coverage_pct": coverage,
+			"baseline_coverage_pct": baselineCov, "audit_ok": auditOK, "posture": clamp(posture, 0, 100), "changes_active": changesActive,
+		},
+		"timeline": buckets, "top_paths": topN(topPaths, 8), "categories": topN(cats, 10), "mitre": topN(mitre, 10),
+		"actions": actions, "sources": sources, "top_hosts": topN(hostRisk, 6), "recent_alerts": recent, "heatmap": heat,
+	})
+}
+
+func topN(m map[string]int, n int) []map[string]any {
+	type kv struct {
+		K string
+		V int
+	}
+	var l []kv
+	for k, v := range m {
+		l = append(l, kv{k, v})
+	}
+	sort.Slice(l, func(i, j int) bool { return l[i].V > l[j].V || (l[i].V == l[j].V && l[i].K < l[j].K) })
+	out := []map[string]any{}
+	for i := 0; i < len(l) && i < n; i++ {
+		out = append(out, map[string]any{"key": l[i].K, "count": l[i].V})
+	}
+	return out
+}
+
+// ---------------------------------------------------------------- events
+
+func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	text := strings.ToLower(q.Get("q"))
+	host, sev, act, src, auth := q.Get("host"), q.Get("severity"), q.Get("action"), q.Get("source"), q.Get("authorized")
+	var since time.Time
+	if h := qInt(r, "hours", 0); h > 0 {
+		since = time.Now().Add(-time.Duration(h) * time.Hour)
+	}
+	limit := clamp(qInt(r, "limit", 300), 1, 5000)
+	out := a.Store.Events(func(e *Event) bool {
+		if host != "" && e.HostID != host {
+			return false
+		}
+		if sev != "" && e.Severity != sev {
+			return false
+		}
+		if act != "" && e.Action != act {
+			return false
+		}
+		if src != "" && !strings.Contains(e.Source, src) {
+			return false
+		}
+		if auth == "true" && !e.Authorized || auth == "false" && e.Authorized {
+			return false
+		}
+		if !since.IsZero() && e.TS.Before(since) {
+			return false
+		}
+		if text != "" && !strings.Contains(strings.ToLower(e.Path+" "+e.Hostname+" "+e.Process+" "+e.User+" "+e.Category+" "+e.ChangeRef+" "+strings.Join(e.Mitre, " ")), text) {
+			return false
+		}
+		return true
+	}, limit)
+	if q.Get("format") == "csv" {
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="evenements-fim.csv"`)
+		w.Write([]byte("\xef\xbb\xbfhorodatage;hote;groupe;chemin;action;categorie;criticite;processus;utilisateur;sha256;autorise;changement;risque;severite;mitre;source\n"))
+		for _, e := range out {
+			fmt.Fprintf(w, "%s;%s;%s;%s;%s;%s;%d;%s;%s;%s;%v;%s;%d;%s;%s;%s\n", e.TS.Format(time.RFC3339), csvc(e.Hostname), csvc(e.Group), csvc(e.Path), e.Action,
+				csvc(e.Category), e.Criticality, csvc(e.Process), csvc(e.User), e.SHA256, e.Authorized, csvc(e.ChangeRef), e.Risk, e.Severity, strings.Join(e.Mitre, ","), e.Source)
+		}
+		a.Audit(actor(r), clientIP(r), "events.export", "csv", fmt.Sprintf("%d lignes", len(out)))
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+func csvc(s string) string {
+	s = strings.ReplaceAll(s, ";", ",")
+	if strings.ContainsAny(s[:min(1, len(s))], "=+-@") {
+		s = "'" + s // neutralise formula injection in spreadsheets
+	}
+	return s
+}
+
+func (a *App) apiEvent(w http.ResponseWriter, r *http.Request) {
+	if e := a.Store.EventByID(r.PathValue("id")); e != nil {
+		writeJSON(w, 200, e)
+		return
+	}
+	notFound(w)
+}
+
+// ---------------------------------------------------------------- alerts
+
+func (a *App) apiAlerts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	st, sev, text, host := q.Get("status"), q.Get("severity"), strings.ToLower(q.Get("q")), q.Get("host")
+	a.Store.mu.RLock()
+	out := []*Alert{}
+	for _, al := range a.Store.Alerts {
+		if st == "open" && !(al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") {
+			continue
+		}
+		if st == "closed" && (al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") {
+			continue
+		}
+		if st != "" && st != "open" && st != "closed" && al.Status != st {
+			continue
+		}
+		if sev != "" && al.Severity != sev {
+			continue
+		}
+		if host != "" && al.HostID != host {
+			continue
+		}
+		if text != "" && !strings.Contains(strings.ToLower(al.Title+" "+al.Path+" "+al.Hostname+" "+strings.Join(al.Mitre, " ")+" "+fmt.Sprint(al.Seq)), text) {
+			continue
+		}
+		out = append(out, al)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	if len(out) > 1000 {
+		out = out[:1000]
+	}
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiAlert(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	var h *Host
+	var inv []*DistQuery
+	if al != nil {
+		h = a.Store.Hosts[al.HostID]
+		for _, id := range al.Investigate {
+			if q := a.Store.Queries[id]; q != nil {
+				inv = append(inv, q)
+			}
+		}
+	}
+	var carves []*Carve
+	for _, c := range a.Store.Carves {
+		if al != nil && c.Path == al.Path && c.HostID == al.HostID {
+			carves = append(carves, c)
+		}
+	}
+	a.Store.mu.RUnlock()
+	if al == nil {
+		notFound(w)
+		return
+	}
+	var evs []*Event
+	for i := len(al.EventIDs) - 1; i >= 0 && len(evs) < 200; i-- {
+		if e := a.Store.EventByID(al.EventIDs[i]); e != nil {
+			evs = append(evs, e)
+		}
+	}
+	var hvw any
+	if h != nil {
+		hvw = viewHost(h)
+	}
+	writeJSON(w, 200, map[string]any{"alert": al, "events": evs, "host": hvw, "investigations": inv, "carves": carves})
+}
+
+var validStatus = map[string]bool{"new": true, "acknowledged": true, "investigating": true, "resolved": true, "false_positive": true, "authorized": true}
+
+func (a *App) setAlertStatus(al *Alert, status, resolution, who string) {
+	now := time.Now().UTC()
+	if al.AckAt.IsZero() && status != "new" {
+		al.AckAt = now
+	}
+	if status == "resolved" || status == "false_positive" || status == "authorized" {
+		al.ResolvedAt = now
+		al.Resolution = resolution
+	} else {
+		al.ResolvedAt = time.Time{}
+	}
+	al.Notes = append(al.Notes, Note{TS: now, Author: who, Text: "Statut → " + status + ifs(resolution != "", " : "+resolution)})
+	al.Status, al.UpdatedAt = status, now
+}
+
+func ifs(c bool, s string) string {
+	if c {
+		return s
+	}
+	return ""
+}
+
+func (a *App) apiAlertStatus(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Status, Resolution, Ticket string }
+	if readJSON(r, &req) != nil || !validStatus[req.Status] {
+		bad(w, "statut invalide")
+		return
+	}
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	a.setAlertStatus(al, req.Status, req.Resolution, actor(r))
+	if req.Ticket != "" {
+		al.TicketRef = req.Ticket
+	}
+	a.Store.Put("alerts", al.ID, al)
+	a.Store.mu.Unlock()
+	a.hub.Publish("alert", al)
+	a.Audit(actor(r), clientIP(r), "alert.status", fmt.Sprintf("#%d", al.Seq), req.Status+" "+req.Resolution)
+	writeJSON(w, 200, al)
+}
+
+func (a *App) apiAlertsBulk(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs        []string `json:"ids"`
+		Status     string   `json:"status"`
+		Resolution string   `json:"resolution"`
+	}
+	if readJSON(r, &req) != nil || !validStatus[req.Status] {
+		bad(w, "requête invalide")
+		return
+	}
+	a.Store.mu.Lock()
+	n := 0
+	for _, id := range req.IDs {
+		if al := a.Store.Alerts[id]; al != nil {
+			a.setAlertStatus(al, req.Status, req.Resolution, actor(r))
+			a.Store.Put("alerts", al.ID, al)
+			a.hub.Publish("alert", al)
+			n++
+		}
+	}
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "alert.bulk", fmt.Sprintf("%d alertes", n), req.Status)
+	writeJSON(w, 200, map[string]any{"updated": n})
+}
+
+func (a *App) apiAlertAssign(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Assignee string }
+	readJSON(r, &req)
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	al.Assignee, al.UpdatedAt = req.Assignee, time.Now().UTC()
+	if al.Status == "new" {
+		a.setAlertStatus(al, "acknowledged", "", actor(r))
+	}
+	a.Store.Put("alerts", al.ID, al)
+	a.Store.mu.Unlock()
+	a.hub.Publish("alert", al)
+	a.Audit(actor(r), clientIP(r), "alert.assign", fmt.Sprintf("#%d", al.Seq), req.Assignee)
+	writeJSON(w, 200, al)
+}
+
+func (a *App) apiAlertNote(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Text string }
+	if readJSON(r, &req) != nil || strings.TrimSpace(req.Text) == "" {
+		bad(w, "note vide")
+		return
+	}
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	al.Notes = append(al.Notes, Note{TS: time.Now().UTC(), Author: actor(r), Text: strings.TrimSpace(req.Text)})
+	al.UpdatedAt = time.Now().UTC()
+	a.Store.Put("alerts", al.ID, al)
+	a.Store.mu.Unlock()
+	a.hub.Publish("alert", al)
+	writeJSON(w, 200, al)
+}
+
+func (a *App) apiAlertReanalyze(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	al.Analysis = a.analyze(al, a.Store.Hosts[al.HostID])
+	a.Store.Put("alerts", al.ID, al)
+	a.Store.mu.Unlock()
+	if a.Settings().LLMEndpoint != "" {
+		go a.enrichWithLLM(al.ID)
+	}
+	writeJSON(w, 200, al)
+}
+
+func (a *App) apiAlertInvestigate(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al != nil {
+		al.Investigate = nil
+	}
+	a.Store.mu.Unlock()
+	if al == nil {
+		notFound(w)
+		return
+	}
+	a.autoInvestigate(al)
+	a.Audit(actor(r), clientIP(r), "alert.investigate", fmt.Sprintf("#%d", al.Seq), al.Hostname)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiAlertCollect(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	al := a.Store.Alerts[r.PathValue("id")]
+	if al == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	h := a.Store.Hosts[al.HostID]
+	if h == nil || h.NodeKeyHash == "" || strings.HasPrefix(al.Path, "HKEY_") {
+		a.Store.mu.Unlock()
+		bad(w, "collecte impossible pour cette alerte")
+		return
+	}
+	q := &DistQuery{ID: newID("dq"), HostID: h.ID, SQL: "SELECT * FROM carves WHERE carve = 1 AND path = " + sqlQuote(al.Path) + ";",
+		Purpose: "carve", RefID: al.ID, Label: "Collecte " + al.Path, CreatedAt: time.Now().UTC(), CreatedBy: actor(r), Status: "pending"}
+	c := &Carve{ID: newID("crv"), RequestID: q.ID, HostID: h.ID, Hostname: h.Hostname, Path: al.Path, Status: "pending", CreatedAt: time.Now().UTC(), CreatedBy: actor(r)}
+	a.Store.Queries[q.ID], a.Store.Carves[c.ID] = q, c
+	a.Store.Put("queries", q.ID, q)
+	a.Store.Put("carves", c.ID, c)
+	al.Notes = append(al.Notes, Note{TS: time.Now().UTC(), Author: actor(r), Text: "Collecte du fichier demandée (" + c.ID + ")."})
+	a.Store.Put("alerts", al.ID, al)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "carve.request", h.Hostname, al.Path)
+	writeJSON(w, 200, c)
+}
+
+// ---------------------------------------------------------------- hosts
+
+func (a *App) apiHosts(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	type hv struct {
+		HostView
+		Online     bool `json:"online"`
+		OpenAlerts int  `json:"open_alerts"`
+		Baselines  int  `json:"baselines"`
+	}
+	open, bsl := map[string]int{}, map[string]int{}
+	for _, al := range a.Store.Alerts {
+		if al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating" {
+			open[al.HostID]++
+		}
+	}
+	for _, b := range a.Store.Baselines {
+		if b.Status == "signed" {
+			bsl[b.HostID]++
+		}
+	}
+	out := []hv{}
+	for _, h := range a.Store.Hosts {
+		out = append(out, hv{viewHost(h), hostOnline(h) || time.Since(h.RealtimeLastSeen) < 3*time.Minute, open[h.ID], bsl[h.ID]})
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Hostname) < strings.ToLower(out[j].Hostname) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiHost(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	h := a.Store.Hosts[r.PathValue("id")]
+	var profiles []*Profile
+	var cfg map[string]any
+	if h != nil {
+		profiles = a.profilesFor(h)
+		cfg = a.osqueryConfig(h)
+	}
+	a.Store.mu.RUnlock()
+	if h == nil {
+		notFound(w)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"host": viewHost(h), "online": hostOnline(h), "profiles": profiles, "agent_config": cfg})
+}
+
+func (a *App) apiHostUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Group       *string   `json:"group"`
+		Tags        *[]string `json:"tags"`
+		Criticality *int      `json:"criticality"`
+		Owner       *string   `json:"owner"`
+	}
+	if readJSON(r, &req) != nil {
+		bad(w, "requête invalide")
+		return
+	}
+	a.Store.mu.Lock()
+	h := a.Store.Hosts[r.PathValue("id")]
+	if h == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	if req.Group != nil {
+		h.Group = strings.TrimSpace(*req.Group)
+	}
+	if req.Tags != nil {
+		h.Tags = *req.Tags
+	}
+	if req.Criticality != nil {
+		h.Criticality = clamp(*req.Criticality, 1, 4)
+	}
+	if req.Owner != nil {
+		h.Owner = *req.Owner
+	}
+	a.Store.Put("hosts", h.ID, h)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "host.update", h.Hostname, fmt.Sprintf("groupe=%s criticité=%d", h.Group, h.Criticality))
+	writeJSON(w, 200, viewHost(h))
+}
+
+func (a *App) apiHostDelete(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	h := a.Store.Hosts[r.PathValue("id")]
+	if h == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	delete(a.Store.nodeKeys, h.NodeKeyHash)
+	delete(a.Store.Hosts, h.ID)
+	a.Store.Del("hosts", h.ID)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "host.delete", h.Hostname, "agent révoqué")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiHostPolicy(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	h := a.Store.Hosts[r.PathValue("id")]
+	pol := ""
+	if h != nil {
+		pol = a.TetragonPolicy(h)
+	}
+	a.Store.mu.RUnlock()
+	if h == nil {
+		notFound(w)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte(pol))
+}
+
+func (a *App) apiGroups(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	g := map[string]int{}
+	for _, s := range a.Store.Secrets {
+		if !s.Revoked {
+			g[s.Group] += 0
+		}
+	}
+	for _, h := range a.Store.Hosts {
+		g[h.Group]++
+	}
+	a.Store.mu.RUnlock()
+	writeJSON(w, 200, g)
+}
+
+// ---------------------------------------------------------------- profiles
+
+func (a *App) apiProfiles(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []*Profile{}
+	for _, p := range a.Store.Profiles {
+		out = append(out, p)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiProfileSave(w http.ResponseWriter, r *http.Request) {
+	var p Profile
+	if readJSON(r, &p) != nil || strings.TrimSpace(p.Name) == "" {
+		bad(w, "nom requis")
+		return
+	}
+	if p.Platform != "linux" && p.Platform != "windows" && p.Platform != "darwin" {
+		bad(w, "plateforme invalide")
+		return
+	}
+	for i, ps := range p.Paths {
+		if strings.TrimSpace(ps.Path) == "" {
+			bad(w, "chemin vide")
+			return
+		}
+		p.Paths[i].Criticality = clamp(ps.Criticality, 1, 4)
+		if ps.Category == "" {
+			p.Paths[i].Category = "Personnalisé"
+		}
+	}
+	if len(p.Groups) == 0 {
+		p.Groups = []string{"*"}
+	}
+	id := r.PathValue("id")
+	a.Store.mu.Lock()
+	if id != "" {
+		old := a.Store.Profiles[id]
+		if old == nil {
+			a.Store.mu.Unlock()
+			notFound(w)
+			return
+		}
+		p.Builtin = old.Builtin
+	} else {
+		id = newID("prf")
+	}
+	p.ID, p.UpdatedAt = id, time.Now().UTC()
+	a.Store.Profiles[id] = &p
+	a.Store.Put("profiles", id, &p)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "profile.save", p.Name, fmt.Sprintf("%d chemins, temps réel=%v, blocage=%v", len(p.Paths), p.Realtime, p.Enforce))
+	writeJSON(w, 200, p)
+}
+
+func (a *App) apiProfileDelete(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	p := a.Store.Profiles[r.PathValue("id")]
+	if p == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	delete(a.Store.Profiles, p.ID)
+	a.Store.Del("profiles", p.ID)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "profile.delete", p.Name, "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// ---------------------------------------------------------------- rules
+
+func (a *App) apiRules(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []*Rule{}
+	for _, x := range a.Store.Rules {
+		out = append(out, x)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiRuleSave(w http.ResponseWriter, r *http.Request) {
+	var x Rule
+	if readJSON(r, &x) != nil || strings.TrimSpace(x.Name) == "" {
+		bad(w, "nom requis")
+		return
+	}
+	if x.Effect != "adjust" && x.Effect != "escalate" && x.Effect != "suppress" {
+		bad(w, "effet invalide")
+		return
+	}
+	if x.Match.Path == "" && x.Match.Process == "" && x.Match.User == "" && x.Match.Source == "" {
+		bad(w, "au moins un critère (chemin, processus, utilisateur, source) est requis")
+		return
+	}
+	x.RiskBoost = clamp(x.RiskBoost, -100, 100)
+	id := r.PathValue("id")
+	a.Store.mu.Lock()
+	if id != "" {
+		old := a.Store.Rules[id]
+		if old == nil {
+			a.Store.mu.Unlock()
+			notFound(w)
+			return
+		}
+		x.Builtin, x.Hits = old.Builtin, old.Hits
+	} else {
+		id = newID("rul")
+	}
+	x.ID, x.UpdatedAt = id, time.Now().UTC()
+	a.Store.Rules[id] = &x
+	a.Store.Put("rules", id, &x)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "rule.save", x.Name, x.Effect)
+	writeJSON(w, 200, x)
+}
+
+func (a *App) apiRuleDelete(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	x := a.Store.Rules[r.PathValue("id")]
+	if x == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	delete(a.Store.Rules, x.ID)
+	a.Store.Del("rules", x.ID)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "rule.delete", x.Name, "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiRuleTest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Match RuleMatch `json:"match"`
+		Event Event     `json:"event"`
+	}
+	if readJSON(r, &req) != nil {
+		bad(w, "requête invalide")
+		return
+	}
+	rule := &Rule{Match: req.Match}
+	hits := 0
+	samples := []string{}
+	for _, e := range a.Store.Events(nil, 20000) {
+		if ruleMatches(rule, e) {
+			hits++
+			if len(samples) < 10 {
+				samples = append(samples, e.Hostname+" "+e.Path)
+			}
+		}
+	}
+	writeJSON(w, 200, map[string]any{"match_event": req.Event.Path != "" && ruleMatches(rule, &req.Event), "history_hits": hits, "samples": samples})
+}
+
+// ---------------------------------------------------------------- changes
+
+func (a *App) apiChanges(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []*Change{}
+	for _, c := range a.Store.Changes {
+		out = append(out, c)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].Start.After(out[j].Start) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) saveChange(c *Change, id string) (*Change, error) {
+	if strings.TrimSpace(c.Ref) == "" || c.End.Before(c.Start) || c.Start.IsZero() {
+		return nil, fmt.Errorf("référence et fenêtre (début < fin) obligatoires")
+	}
+	if c.State == "" {
+		c.State = "pending"
+	}
+	a.Store.mu.Lock()
+	if id == "" {
+		for _, x := range a.Store.Changes {
+			if x.Ref == c.Ref && x.Source == c.Source {
+				id = x.ID
+			}
+		}
+	}
+	if id != "" {
+		if old := a.Store.Changes[id]; old != nil {
+			c.CreatedAt, c.Matched = old.CreatedAt, old.Matched
+		}
+	} else {
+		id = newID("chg")
+		c.CreatedAt = time.Now().UTC()
+	}
+	c.ID, c.UpdatedAt = id, time.Now().UTC()
+	a.Store.Changes[id] = c
+	a.Store.Put("changes", id, c)
+	a.Store.mu.Unlock()
+	ev, al := a.reconcileChange(c)
+	if ev > 0 {
+		a.Audit("system", "", "change.reconcile", c.Ref, fmt.Sprintf("%d événement(s) régularisé(s), %d alerte(s) close(s)", ev, al))
+	}
+	return c, nil
+}
+
+func (a *App) apiChangeSave(w http.ResponseWriter, r *http.Request) {
+	var c Change
+	if err := readJSON(r, &c); err != nil {
+		bad(w, "requête invalide : "+err.Error())
+		return
+	}
+	if c.Source == "" {
+		c.Source = "manual"
+	}
+	out, err := a.saveChange(&c, r.PathValue("id"))
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "change.save", out.Ref, out.State+" "+out.Hosts+" "+out.Paths)
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiChangeDelete(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	c := a.Store.Changes[r.PathValue("id")]
+	if c == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	delete(a.Store.Changes, c.ID)
+	a.Store.Del("changes", c.ID)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "change.delete", c.Ref, "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+var dateLayouts = []string{time.RFC3339, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "02/01/2006 15:04", "2006-01-02"}
+
+func parseDate(s string) time.Time {
+	s = strings.TrimSpace(s)
+	for _, l := range dateLayouts {
+		if t, err := time.Parse(l, s); err == nil {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
+}
+
+func mapState(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch {
+	case strings.Contains(s, "reject") || strings.Contains(s, "refus") || strings.Contains(s, "cancel") || strings.Contains(s, "annul"):
+		return "rejected"
+	case strings.Contains(s, "closed") || strings.Contains(s, "clos") || strings.Contains(s, "done") || strings.Contains(s, "termin"):
+		return "closed"
+	case strings.Contains(s, "approv") || strings.Contains(s, "scheduled") || strings.Contains(s, "implement") || strings.Contains(s, "planifi") || strings.Contains(s, "in progress") || strings.Contains(s, "en cours"):
+		return "approved"
+	}
+	return "pending"
+}
+
+func descField(desc, key string) string {
+	for _, l := range strings.Split(desc, "\n") {
+		l = strings.TrimSpace(l)
+		if i := strings.Index(l, ":"); i > 0 && strings.EqualFold(strings.TrimSpace(l[:i]), key) {
+			return strings.TrimSpace(l[i+1:])
+		}
+	}
+	return ""
+}
+
+// itsmWebhook ingests change requests from ServiceNow or Jira.
+func (a *App) itsmWebhook(w http.ResponseWriter, r *http.Request) {
+	tok := r.Header.Get("X-SAF-Token")
+	if tok == "" {
+		tok = strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	if tok == "" || !constEq(tok, a.Settings().ITSMToken) {
+		writeJSON(w, 401, map[string]any{"error": "jeton ITSM invalide"})
+		return
+	}
+	sys := r.PathValue("system")
+	var raw map[string]any
+	if readJSON(r, &raw) != nil {
+		bad(w, "json invalide")
+		return
+	}
+	c := &Change{Source: sys}
+	switch sys {
+	case "servicenow":
+		// Business Rule / Flow Designer "REST step" sending change_request fields.
+		c.Ref = str(raw["number"])
+		c.Title = str(raw["short_description"])
+		c.Description = str(raw["description"])
+		c.Requester, c.Approver = str(raw["requested_by"]), str(raw["approved_by"])
+		st := str(raw["approval"])
+		if st == "" || st == "not requested" {
+			st = str(raw["state"])
+		}
+		c.State = mapState(st)
+		c.Start, c.End = parseDate(str(raw["start_date"])), parseDate(str(raw["end_date"]))
+		c.Hosts = nz(str(raw["u_fim_hosts"]), str(raw["cmdb_ci"]))
+		c.Paths = str(raw["u_fim_paths"])
+		c.Link = str(raw["link"])
+	case "jira":
+		issue := m(raw["issue"])
+		if len(issue) == 0 {
+			issue = raw
+		}
+		f := m(issue["fields"])
+		c.Ref = nz(str(issue["key"]), str(raw["key"]))
+		c.Title = nz(str(f["summary"]), str(raw["summary"]))
+		desc := nz(str(f["description"]), str(raw["description"]))
+		c.Description = desc
+		c.State = mapState(nz(str(m(f["status"])["name"]), str(raw["status"])))
+		c.Requester = nz(str(m(f["reporter"])["displayName"]), str(raw["reporter"]))
+		c.Approver = str(raw["approver"])
+		c.Start = parseDate(nz(str(raw["start"]), descField(desc, "start")))
+		c.End = parseDate(nz(str(raw["end"]), nz(descField(desc, "end"), str(f["duedate"]))))
+		c.Hosts = nz(str(raw["hosts"]), descField(desc, "hosts"))
+		c.Paths = nz(str(raw["paths"]), descField(desc, "paths"))
+		c.Link = str(issue["self"])
+	default:
+		notFound(w)
+		return
+	}
+	if c.End.IsZero() && !c.Start.IsZero() {
+		c.End = c.Start.Add(4 * time.Hour)
+	}
+	out, err := a.saveChange(c, "")
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.Audit("itsm:"+sys, clientIP(r), "change.sync", out.Ref, out.State)
+	writeJSON(w, 200, map[string]any{"id": out.ID, "state": out.State})
+}
+
+// ---------------------------------------------------------------- baselines
+
+func (a *App) apiBaselines(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []map[string]any{}
+	for _, b := range a.Store.Baselines {
+		out = append(out, b.summary())
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i]["created_at"].(time.Time).After(out[j]["created_at"].(time.Time)) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiBaselineCreate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		HostIDs   []string `json:"host_ids"`
+		ProfileID string   `json:"profile_id"`
+		Name      string   `json:"name"`
+	}
+	if readJSON(r, &req) != nil || len(req.HostIDs) == 0 {
+		bad(w, "hôte(s) et profil requis")
+		return
+	}
+	var created []string
+	var errs []string
+	for _, hid := range req.HostIDs {
+		b, err := a.CreateBaseline(hid, req.ProfileID, req.Name, actor(r))
+		if err != nil {
+			errs = append(errs, err.Error())
+			continue
+		}
+		created = append(created, b.ID)
+		a.Audit(actor(r), clientIP(r), "baseline.create", b.Hostname, b.Name)
+	}
+	writeJSON(w, 200, map[string]any{"created": created, "errors": uniq(errs)})
+}
+
+func (a *App) apiBaseline(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	b := a.Store.Baselines[r.PathValue("id")]
+	a.Store.mu.RUnlock()
+	if b == nil {
+		notFound(w)
+		return
+	}
+	ok, msg := a.VerifyBaseline(b)
+	writeJSON(w, 200, map[string]any{"baseline": b.summary(), "items": b.Items, "drift": b.Drift, "signature": b.Signature, "verified": ok, "verify_message": msg})
+}
+
+func (a *App) apiBaselineCheck(w http.ResponseWriter, r *http.Request) {
+	if err := a.CheckDrift(r.PathValue("id"), actor(r)); err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "baseline.check", r.PathValue("id"), "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiBaselineVerify(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	b := a.Store.Baselines[r.PathValue("id")]
+	a.Store.mu.RUnlock()
+	if b == nil {
+		notFound(w)
+		return
+	}
+	ok, msg := a.VerifyBaseline(b)
+	writeJSON(w, 200, map[string]any{"verified": ok, "message": msg})
+}
+
+func (a *App) apiBaselineExport(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	b := a.Store.Baselines[r.PathValue("id")]
+	a.Store.mu.RUnlock()
+	if b == nil || b.Status != "signed" {
+		notFound(w)
+		return
+	}
+	z, err := a.ExportBaseline(b)
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "baseline.export", b.Hostname, b.ID)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="reference-%s-%s.zip"`, b.Hostname, b.ID))
+	w.Write(z)
+}
+
+// ---------------------------------------------------------------- live queries & carves
+
+func (a *App) apiQueries(w http.ResponseWriter, r *http.Request) {
+	purpose := r.URL.Query().Get("purpose")
+	a.Store.mu.RLock()
+	out := []map[string]any{}
+	for _, q := range a.Store.Queries {
+		if purpose != "" && q.Purpose != purpose {
+			continue
+		}
+		hn := ""
+		if h := a.Store.Hosts[q.HostID]; h != nil {
+			hn = h.Hostname
+		}
+		out = append(out, map[string]any{"id": q.ID, "host_id": q.HostID, "hostname": hn, "sql": q.SQL, "purpose": q.Purpose, "label": q.Label,
+			"status": q.Status, "created_at": q.CreatedAt, "created_by": q.CreatedBy, "done_at": q.DoneAt, "rows": len(q.Rows), "error": q.Error})
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i]["created_at"].(time.Time).After(out[j]["created_at"].(time.Time)) })
+	if len(out) > 500 {
+		out = out[:500]
+	}
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiQueryCreate(w http.ResponseWriter, r *http.Request) {
+	if !a.Settings().LiveQuery {
+		writeJSON(w, 403, map[string]any{"error": "requêtes en direct désactivées dans les paramètres"})
+		return
+	}
+	var req struct {
+		HostIDs []string `json:"host_ids"`
+		SQL     string   `json:"sql"`
+		Label   string   `json:"label"`
+	}
+	if readJSON(r, &req) != nil || strings.TrimSpace(req.SQL) == "" || len(req.HostIDs) == 0 {
+		bad(w, "hôtes et requête SQL requis")
+		return
+	}
+	low := strings.ToLower(strings.TrimSpace(req.SQL))
+	if !strings.HasPrefix(low, "select") && !strings.HasPrefix(low, "with") {
+		bad(w, "seules les requêtes SELECT sont autorisées")
+		return
+	}
+	a.Store.mu.Lock()
+	var ids []string
+	for _, hid := range req.HostIDs {
+		if a.Store.Hosts[hid] == nil {
+			continue
+		}
+		q := &DistQuery{ID: newID("dq"), HostID: hid, SQL: req.SQL, Purpose: "live", Label: nz(req.Label, "Requête en direct"),
+			CreatedAt: time.Now().UTC(), CreatedBy: actor(r), Status: "pending"}
+		a.Store.Queries[q.ID] = q
+		a.Store.Put("queries", q.ID, q)
+		ids = append(ids, q.ID)
+	}
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "query.live", fmt.Sprintf("%d hôte(s)", len(ids)), req.SQL)
+	writeJSON(w, 200, map[string]any{"ids": ids})
+}
+
+func (a *App) apiQuery(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	q := a.Store.Queries[r.PathValue("id")]
+	a.Store.mu.RUnlock()
+	if q == nil {
+		notFound(w)
+		return
+	}
+	writeJSON(w, 200, q)
+}
+
+func (a *App) apiCarves(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []*Carve{}
+	for _, c := range a.Store.Carves {
+		out = append(out, c)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiCarveDownload(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	c := a.Store.Carves[r.PathValue("id")]
+	a.Store.mu.RUnlock()
+	if c == nil || c.Status != "complete" {
+		notFound(w)
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "carve.download", c.Hostname, c.Path)
+	w.Header().Set("Content-Type", "application/x-tar")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="collecte-%s-%s.tar"`, c.Hostname, c.ID))
+	http.ServeFile(w, r, filepath.Join(a.Cfg.DataDir, "carves", c.ID+".tar"))
+}
+
+// ---------------------------------------------------------------- audit
+
+func (a *App) apiAudit(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, a.AuditEntries(clamp(qInt(r, "limit", 500), 1, 10000), r.URL.Query().Get("q")))
+}
+
+func (a *App) apiAuditVerify(w http.ResponseWriter, r *http.Request) {
+	v := a.VerifyAudit()
+	a.Audit(actor(r), clientIP(r), "audit.verify", "", fmt.Sprintf("ok=%v entrées=%d", v.OK, v.Entries))
+	writeJSON(w, 200, v)
+}
+
+func (a *App) apiAuditExport(w http.ResponseWriter, r *http.Request) {
+	a.Audit(actor(r), clientIP(r), "audit.export", "", "")
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Content-Disposition", `attachment; filename="journal-audit.jsonl"`)
+	a.auditMu.Lock()
+	defer a.auditMu.Unlock()
+	http.ServeFile(w, r, filepath.Join(a.Cfg.DataDir, "audit.jsonl"))
+}
+
+// ---------------------------------------------------------------- settings, users, secrets
+
+func (a *App) apiSettings(w http.ResponseWriter, r *http.Request) {
+	st := *a.Settings()
+	if st.LLMKey != "" {
+		st.LLMKey = "••••••••"
+	}
+	writeJSON(w, 200, map[string]any{"settings": st, "signing_key_fingerprint": a.signFP, "ca_sha256": a.caFP, "version": Version})
+}
+
+func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
+	var st Settings
+	if readJSON(r, &st) != nil {
+		bad(w, "requête invalide")
+		return
+	}
+	cur := a.Settings()
+	if st.LLMKey == "••••••••" {
+		st.LLMKey = cur.LLMKey
+	}
+	if st.ITSMToken == "" {
+		st.ITSMToken = cur.ITSMToken
+	}
+	if len(st.ITSMToken) < 16 {
+		bad(w, "jeton ITSM : 16 caractères minimum")
+		return
+	}
+	st.RiskThreshold = clamp(st.RiskThreshold, 1, 100)
+	st.BusinessStart, st.BusinessEnd = clamp(st.BusinessStart, 0, 23), clamp(st.BusinessEnd, 1, 24)
+	st.AggregateMins = clamp(st.AggregateMins, 1, 1440)
+	if st.RetentionDays != 0 {
+		st.RetentionDays = clamp(st.RetentionDays, 30, 3650)
+	}
+	if _, err := time.LoadLocation(st.Timezone); err != nil {
+		bad(w, "fuseau horaire inconnu")
+		return
+	}
+	st.UpdatedAt = time.Now().UTC()
+	a.Store.mu.Lock()
+	a.Store.SettingsKV["global"] = &st
+	a.Store.Put("settings", "global", &st)
+	a.Store.mu.Unlock()
+	a.loc = a.location()
+	a.Audit(actor(r), clientIP(r), "settings.update", "", fmt.Sprintf("seuil=%d rétention=%dj webhooks=%d syslog=%s llm=%v", st.RiskThreshold, st.RetentionDays, len(st.Webhooks), st.SyslogAddr, st.LLMEndpoint != ""))
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiTestWebhook(w http.ResponseWriter, r *http.Request) {
+	al := &Alert{ID: "alr_test", Seq: 0, CreatedAt: time.Now().UTC(), Hostname: "hote-test", Path: "/etc/test", Title: "Alerte de test",
+		Severity: "critical", Risk: 99, Status: "new", Analysis: &Analysis{Summary: "Message de test envoyé depuis la console."}}
+	go a.notify(al)
+	a.Audit(actor(r), clientIP(r), "settings.test_webhook", "", "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiUsers(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []map[string]any{}
+	for _, u := range a.Store.Users {
+		out = append(out, publicUser(u))
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i]["username"].(string) < out[j]["username"].(string) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username, Name, Email, Role, Password string
+		Disabled                              bool
+	}
+	if readJSON(r, &req) != nil {
+		bad(w, "requête invalide")
+		return
+	}
+	if roleRank[req.Role] == 0 {
+		bad(w, "rôle invalide")
+		return
+	}
+	id := r.PathValue("id")
+	a.Store.mu.Lock()
+	defer a.Store.mu.Unlock()
+	var u *User
+	if id != "" {
+		if u = a.Store.Users[id]; u == nil {
+			notFound(w)
+			return
+		}
+	} else {
+		req.Username = strings.TrimSpace(strings.ToLower(req.Username))
+		if req.Username == "" {
+			bad(w, "identifiant requis")
+			return
+		}
+		for _, x := range a.Store.Users {
+			if x.Username == req.Username {
+				bad(w, "identifiant déjà utilisé")
+				return
+			}
+		}
+		if req.Password == "" {
+			bad(w, "mot de passe initial requis")
+			return
+		}
+		u = &User{ID: newID("usr"), Username: req.Username, CreatedAt: time.Now().UTC(), MustChange: true}
+	}
+	if req.Password != "" {
+		if msg := passwordPolicy(req.Password); msg != "" {
+			bad(w, "mot de passe trop faible : "+msg)
+			return
+		}
+		u.PassHash, u.MustChange = hashPassword(req.Password), true
+	}
+	if me := userFrom(r); me.ID == u.ID && (req.Disabled || req.Role != "admin") {
+		bad(w, "vous ne pouvez pas retirer vos propres droits d'administration")
+		return
+	}
+	u.Name, u.Email, u.Role, u.Disabled = req.Name, req.Email, req.Role, req.Disabled
+	a.Store.Users[u.ID] = u
+	a.Store.Put("users", u.ID, u)
+	if u.Disabled {
+		a.sessions.DeleteUser(u.ID)
+	}
+	go a.Audit(actor(r), clientIP(r), "user.save", u.Username, u.Role+ifs(u.Disabled, " (désactivé)"))
+	writeJSON(w, 200, publicUser(u))
+}
+
+func (a *App) apiUserDelete(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	u := a.Store.Users[r.PathValue("id")]
+	if u == nil || u.ID == userFrom(r).ID {
+		a.Store.mu.Unlock()
+		bad(w, "suppression impossible")
+		return
+	}
+	delete(a.Store.Users, u.ID)
+	a.Store.Del("users", u.ID)
+	a.Store.mu.Unlock()
+	a.sessions.DeleteUser(u.ID)
+	a.Audit(actor(r), clientIP(r), "user.delete", u.Username, "")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (a *App) apiSecrets(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.RLock()
+	out := []*EnrollSecret{}
+	for _, s := range a.Store.Secrets {
+		out = append(out, s)
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	writeJSON(w, 200, out)
+}
+
+func (a *App) apiSecretCreate(w http.ResponseWriter, r *http.Request) {
+	var req struct{ Name, Group string }
+	if readJSON(r, &req) != nil || strings.TrimSpace(req.Group) == "" {
+		bad(w, "groupe requis")
+		return
+	}
+	s := &EnrollSecret{ID: newID("enr"), Name: nz(req.Name, "Secret "+req.Group), Secret: randToken(24), Group: strings.TrimSpace(req.Group), CreatedAt: time.Now().UTC(), CreatedBy: actor(r)}
+	a.Store.mu.Lock()
+	a.Store.Secrets[s.ID] = s
+	a.Store.Put("secrets", s.ID, s)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "secret.create", s.Group, s.Name)
+	writeJSON(w, 200, s)
+}
+
+func (a *App) apiSecretRevoke(w http.ResponseWriter, r *http.Request) {
+	a.Store.mu.Lock()
+	s := a.Store.Secrets[r.PathValue("id")]
+	if s == nil {
+		a.Store.mu.Unlock()
+		notFound(w)
+		return
+	}
+	s.Revoked = true
+	a.Store.Put("secrets", s.ID, s)
+	a.Store.mu.Unlock()
+	a.Audit(actor(r), clientIP(r), "secret.revoke", s.Group, s.Name)
+	writeJSON(w, 200, s)
+}
+
+func (a *App) apiDeploy(w http.ResponseWriter, r *http.Request) {
+	base := a.consoleURL()
+	a.Store.mu.RLock()
+	var groups []map[string]string
+	for _, s := range a.Store.Secrets {
+		if s.Revoked {
+			continue
+		}
+		groups = append(groups, map[string]string{
+			"group": s.Group, "name": s.Name,
+			"linux":   fmt.Sprintf("curl -fsSk %s/install/linux.sh | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", base, s.Secret, a.caFP),
+			"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; [Net.ServicePointManager]::ServerCertificateValidationCallback={$true}; iex ((New-Object Net.WebClient).DownloadString('%s/install/windows.ps1'))", s.Secret, a.caFP, base),
+		})
+	}
+	a.Store.mu.RUnlock()
+	sort.Slice(groups, func(i, j int) bool { return groups[i]["group"] < groups[j]["group"] })
+	st := a.Settings()
+	writeJSON(w, 200, map[string]any{"server": base, "ca_sha256": a.caFP, "groups": groups,
+		"itsm": map[string]string{"servicenow": base + "/api/itsm/servicenow", "jira": base + "/api/itsm/jira", "token": st.ITSMToken}})
+}
+
+// ---------------------------------------------------------------- installers & downloads
+
+func (a *App) installScript(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, err := webFS.ReadFile("web/install/" + name)
+		if err != nil {
+			notFound(w)
+			return
+		}
+		host := strings.Split(a.Cfg.PublicHost, ",")[0]
+		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
+		rep := strings.NewReplacer("{{SERVER_HOST}}", host, "{{SERVER_PORT}}", nz(port, "443"), "{{CA_SHA256}}", a.caFP,
+			"{{BRAND}}", a.Brand.Name, "{{AGENT}}", a.Brand.AgentName, "{{VERSION}}", Version)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte(rep.Replace(string(b))))
+	}
+}
+
+// download serves agent packages placed in <data>/dist (built by packaging/).
+func (a *App) download(w http.ResponseWriter, r *http.Request) {
+	f := filepath.Base(r.PathValue("file"))
+	p := filepath.Join(a.Cfg.DataDir, "dist", f)
+	if _, err := os.Stat(p); err != nil {
+		writeJSON(w, 404, map[string]any{"error": "paquet non publié : déposez-le dans " + filepath.Join(a.Cfg.DataDir, "dist")})
+		return
+	}
+	http.ServeFile(w, r, p)
+}
+
+var _ = json.Marshal

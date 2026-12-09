@@ -1,0 +1,16 @@
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — agent d'intégrité et d'inventaire
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/sentinel-fim/bin/sentinel-fim-agentd -D --flagfile=/etc/sentinel-fim/agent.flags
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=15
+CPUQuota=20%
+
+[Install]
+WantedBy=multi-user.target

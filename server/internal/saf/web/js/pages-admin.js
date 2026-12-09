@@ -1,0 +1,258 @@
+/* SENTINEL-AGENTIC-FIM — profiles, rules, audit, deployment, settings. © Optimium Nexus LLC. */
+"use strict";
+(function () {
+  const { esc, $, $$, icon } = SAF;
+
+  /* ================= PROFILES ================= */
+  SAF.pages.profils = async function (c) {
+    const rows = await SAF.get("/api/profiles");
+    const admin = SAF.can("admin");
+    c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Profils de surveillance</h3><div class="sp">${admin ? `<button class="btn pri" id="new">${icon.plus} Nouveau profil</button>` : ""}</div></div>
+      <div class="bd"><p class="hint" style="margin-top:0">Syntaxe des chemins : <span class="mono">%</span> = un niveau, <span class="mono">%%</span> = récursif (ex. <span class="mono">/etc/ssh/%%</span>). Les profils « temps réel » sont compilés en politique noyau eBPF pour les serveurs Linux ; le mode blocage refuse les écritures des binaires non autorisés.</p>
+      <div id="list">${SAF.table(
+        [
+          { h: "Profil", f: (p) => `<b>${esc(p.name)}</b>${p.builtin ? ` <span class="chip">Modèle</span>` : ""}<div class="muted" style="font-size:12px;max-width:520px">${esc(p.description)}</div>` },
+          { h: "Plateforme", f: (p) => SAF.plat(p.platform) },
+          { h: "Chemins", f: (p) => `<b class="mono">${p.paths.length}</b>${(p.registry || []).length ? ` <span class="muted">+ ${p.registry.length} clés</span>` : ""}` },
+          { h: "Groupes", f: (p) => (p.groups || []).map((g) => `<span class="chip">${g === "*" ? "Tous" : esc(g)}</span>`).join(" ") },
+          { h: "Modes", f: (p) => `${p.realtime ? `<span class="chip" style="color:var(--sec)">Temps réel</span>` : ""} ${p.enforce ? `<span class="chip" style="color:var(--crit)">Blocage</span>` : ""}` },
+          { h: "Référentiels", f: (p) => (p.frameworks || []).map((f) => `<span class="chip">${esc(f.toUpperCase())}</span>`).join(" ") },
+          { h: "État", f: (p) => (p.enabled ? `<span class="st resolved">Actif</span>` : `<span class="st false_positive">Inactif</span>`) },
+        ],
+        rows,
+        { click: true }
+      )}</div></div></div></div>`;
+    $("#new", c)?.addEventListener("click", () => editProfile({ platform: "linux", enabled: true, groups: ["*"], paths: [{ path: "", category: "Personnalisé", criticality: 3 }], frameworks: ["pci"] }));
+    SAF.bindRows($("#list", c), rows, editProfile);
+  };
+
+  function editProfile(p) {
+    const admin = SAF.can("admin");
+    const dis = admin ? "" : "disabled";
+    const pathRow = (x = {}) => `<div class="pathrow"><input class="input mono pp" value="${esc(x.path || "")}" placeholder="/etc/app/%%" ${dis}><input class="input pc" value="${esc(x.category || "")}" placeholder="Catégorie" ${dis}>
+      <select class="input pk" ${dis}>${[1, 2, 3, 4].map((n) => `<option value="${n}" ${(x.criticality || 3) === n ? "selected" : ""}>C${n}</option>`).join("")}</select>${admin ? `<button class="icon-btn rm" title="Retirer">${icon.trash}</button>` : "<span></span>"}</div>`;
+    const d = SAF.drawer(p.id ? esc(p.name) : "Nouveau profil", `<div class="form c2">
+      <label class="f full">Nom<input class="input" id="nm" value="${esc(p.name || "")}" ${dis}></label>
+      <label class="f full">Description<input class="input" id="ds" value="${esc(p.description || "")}" ${dis}></label>
+      <label class="f">Plateforme<select class="input" id="pl" ${dis}>${[["linux", "Linux"], ["windows", "Windows"], ["darwin", "macOS"]].map(([v, l]) => `<option value="${v}" ${p.platform === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f">Groupes d'actifs (séparés par des virgules, * = tous)<input class="input" id="gr" value="${esc((p.groups || []).join(", "))}" ${dis}></label>
+      <div class="full row" style="gap:22px"><label class="sw"><input type="checkbox" id="en" ${p.enabled ? "checked" : ""} ${dis}> Actif</label>
+        <label class="sw"><input type="checkbox" id="rt" ${p.realtime ? "checked" : ""} ${dis}> Temps réel noyau (eBPF)</label>
+        <label class="sw"><input type="checkbox" id="ef" ${p.enforce ? "checked" : ""} ${dis}> Blocage des écritures</label></div>
+      <div class="full"><div class="row" style="justify-content:space-between"><b class="dim" style="font-size:12px">Chemins surveillés</b>${admin ? `<button class="btn sm" id="addp">${icon.plus} Ajouter</button>` : ""}</div>
+        <div id="paths" class="mt">${(p.paths || []).map(pathRow).join("")}</div></div>
+      <label class="f full">Exclusions (une par ligne)<textarea class="input" id="ex" ${dis}>${esc((p.excludes || []).join("\n"))}</textarea></label>
+      <label class="f full">Clés de registre Windows (une par ligne, motifs LIKE)<textarea class="input" id="rg" ${dis}>${esc((p.registry || []).join("\n"))}</textarea></label>
+      <label class="f full">Binaires autorisés à écrire en mode blocage (un par ligne)<textarea class="input" id="aw" ${dis}>${esc((p.allowed_writers || []).join("\n"))}</textarea></label>
+      <label class="f full">Référentiels (pci, dora, iso27001, swift)<input class="input" id="fw" value="${esc((p.frameworks || []).join(", "))}" ${dis}></label></div>`,
+      admin ? `${p.id ? `<button class="btn danger" id="delp" style="margin-right:auto">${icon.trash} Supprimer</button>` : ""}<button class="btn" data-close>Annuler</button><button class="btn pri" id="savep">Enregistrer</button>` : "");
+    $$("[data-close]", d).forEach((b) => b.addEventListener("click", SAF.closeOverlay));
+    const bindRm = () => $$(".rm", d).forEach((b) => (b.onclick = () => b.closest(".pathrow").remove()));
+    bindRm();
+    $("#addp", d)?.addEventListener("click", () => { $("#paths", d).insertAdjacentHTML("beforeend", pathRow()); bindRm(); });
+    const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+    $("#savep", d)?.addEventListener("click", async () => {
+      const body = {
+        name: $("#nm", d).value, description: $("#ds", d).value, platform: $("#pl", d).value,
+        groups: $("#gr", d).value.split(",").map((x) => x.trim()).filter(Boolean), enabled: $("#en", d).checked, realtime: $("#rt", d).checked, enforce: $("#ef", d).checked,
+        paths: $$(".pathrow", d).map((r) => ({ path: $(".pp", r).value.trim(), category: $(".pc", r).value.trim(), criticality: +$(".pk", r).value })).filter((x) => x.path),
+        excludes: lines($("#ex", d).value), registry: lines($("#rg", d).value), allowed_writers: lines($("#aw", d).value),
+        frameworks: $("#fw", d).value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+      };
+      if (body.enforce && !body.allowed_writers.length && !(await SAF.confirm("Blocage sans liste d'autorisation", "Aucun binaire n'est autorisé : toute écriture sur ces chemins sera refusée, y compris par les mises à jour. Continuer ?", "Activer quand même"))) return;
+      try { await (p.id ? SAF.put(`/api/profiles/${p.id}`, body) : SAF.post("/api/profiles", body)); SAF.toast("Profil enregistré", "Les agents appliqueront la configuration à leur prochain rafraîchissement (≤ 60 s).", "ok"); SAF.closeOverlay(); SAF.route(); } catch (e) { SAF.err(e); }
+    });
+    $("#delp", d)?.addEventListener("click", async () => {
+      if (!(await SAF.confirm("Supprimer le profil", `« ${p.name} » ne sera plus appliqué aux actifs.`, "Supprimer"))) return;
+      try { await SAF.del(`/api/profiles/${p.id}`); SAF.closeOverlay(); SAF.route(); } catch (e) { SAF.err(e); }
+    });
+  }
+
+  /* ================= RULES ================= */
+  SAF.pages.regles = async function (c) {
+    const rows = await SAF.get("/api/rules");
+    const admin = SAF.can("admin");
+    c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Règles de détection & d'ajustement</h3><div class="sp">${admin ? `<button class="btn pri" id="new">${icon.plus} Nouvelle règle</button>` : ""}</div></div>
+      <div class="bd"><p class="hint" style="margin-top:0"><b>Escalader</b> force une alerte avec une sévérité minimale · <b>Ajuster</b> ajoute ou retire des points de risque · <b>Supprimer</b> ignore l'événement (bruit connu). Globs : <span class="mono">*</span> un segment, <span class="mono">**</span> récursif, <span class="mono">{a,b}</span> alternatives.</p>
+      <div id="list">${SAF.table(
+        [
+          { h: "Règle", f: (r) => `<b>${esc(r.name)}</b>${r.builtin ? ` <span class="chip">Modèle</span>` : ""}<div class="muted" style="font-size:12px">${esc(r.description)}</div>` },
+          { h: "Critères", f: (r) => `<div class="mono" style="font-size:11.5px">${["path", "action", "process", "user", "source"].filter((k) => r.match[k]).map((k) => `${k}=${esc(r.match[k])}`).join("<br>")}</div>` },
+          { h: "Effet", f: (r) => `<span class="chip" style="color:${r.effect === "escalate" ? "var(--crit)" : r.effect === "suppress" ? "var(--tx3)" : "var(--pri)"}">${esc({ escalate: "Escalader", adjust: "Ajuster", suppress: "Supprimer" }[r.effect])}</span> ${r.severity ? SAF.sev(r.severity) : ""} <span class="mono">${r.risk_boost > 0 ? "+" : ""}${r.risk_boost || ""}</span>` },
+          { h: "MITRE", f: (r) => SAF.mitre(r.mitre) },
+          { h: "Déclench.", f: (r) => `<b class="mono">${r.hits}</b>` },
+          { h: "État", f: (r) => (r.enabled ? `<span class="st resolved">Active</span>` : `<span class="st false_positive">Inactive</span>`) },
+        ],
+        rows,
+        { click: true }
+      )}</div></div></div></div>`;
+    $("#new", c)?.addEventListener("click", () => editRule({ effect: "adjust", enabled: true, match: {}, risk_boost: 10 }));
+    SAF.bindRows($("#list", c), rows, editRule);
+  };
+
+  function editRule(r) {
+    const admin = SAF.can("admin"), dis = admin ? "" : "disabled";
+    const m = r.match || {};
+    const d = SAF.drawer(r.id ? esc(r.name) : "Nouvelle règle", `<div class="form c2">
+      <label class="f full">Nom<input class="input" id="nm" value="${esc(r.name || "")}" ${dis}></label>
+      <label class="f full">Description<input class="input" id="ds" value="${esc(r.description || "")}" ${dis}></label>
+      <label class="f full">Chemin (glob)<input class="input mono" id="mp" value="${esc(m.path || "")}" placeholder="/etc/app/**" ${dis}></label>
+      <label class="f">Action<select class="input" id="ma" ${dis}><option value="">Toutes</option>${Object.entries(SAF.ACT_FR).map(([k, v]) => `<option value="${k}" ${m.action === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f">Source<select class="input" id="ms" ${dis}><option value="">Toutes</option>${Object.entries(SAF.SRC_FR).map(([k, v]) => `<option value="${k}" ${m.source === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f">Processus (glob)<input class="input mono" id="mpr" value="${esc(m.process || "")}" placeholder="**/python*" ${dis}></label>
+      <label class="f">Utilisateur<input class="input" id="mu" value="${esc(m.user || "")}" ${dis}></label>
+      <label class="f">Effet<select class="input" id="ef" ${dis}>${[["adjust", "Ajuster le risque"], ["escalate", "Escalader (alerte forcée)"], ["suppress", "Supprimer (ignorer)"]].map(([v, l]) => `<option value="${v}" ${r.effect === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="f">Sévérité minimale (escalade)<select class="input" id="sv" ${dis}><option value="">—</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${r.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select></label>
+      <label class="f">Points de risque (−100 à +100)<input class="input" type="number" id="rb" value="${r.risk_boost || 0}" ${dis}></label>
+      <label class="f">Techniques MITRE (virgules)<input class="input mono" id="mt" value="${esc((r.mitre || []).join(", "))}" ${dis}></label>
+      <label class="sw full"><input type="checkbox" id="en" ${r.enabled ? "checked" : ""} ${dis}> Règle active</label>
+      <div class="full panel"><div class="bd"><div class="row"><b>Tester sur l'historique</b><button class="btn sm" id="test" style="margin-left:auto">${icon.play} Tester</button></div><div id="tres" class="hint mt"></div></div></div></div>`,
+      admin ? `${r.id ? `<button class="btn danger" id="delr" style="margin-right:auto">${icon.trash} Supprimer</button>` : ""}<button class="btn" data-close>Annuler</button><button class="btn pri" id="saver">Enregistrer</button>` : "");
+    $$("[data-close]", d).forEach((b) => b.addEventListener("click", SAF.closeOverlay));
+    const match = () => ({ path: $("#mp", d).value.trim(), action: $("#ma", d).value, process: $("#mpr", d).value.trim(), user: $("#mu", d).value.trim(), source: $("#ms", d).value });
+    $("#test", d).addEventListener("click", async () => {
+      try { const t = await SAF.post("/api/rules/test", { match: match() }); $("#tres", d).innerHTML = `<b style="color:var(--pri)">${t.history_hits}</b> événement(s) correspondant(s) dans l'historique récent.${t.samples.length ? `<div class="mono mt" style="font-size:11.5px">${t.samples.map(esc).join("<br>")}</div>` : ""}`; } catch (e) { SAF.err(e); }
+    });
+    $("#saver", d)?.addEventListener("click", async () => {
+      const body = { name: $("#nm", d).value, description: $("#ds", d).value, match: match(), effect: $("#ef", d).value, severity: $("#sv", d).value, risk_boost: +$("#rb", d).value, mitre: $("#mt", d).value.split(",").map((x) => x.trim()).filter(Boolean), enabled: $("#en", d).checked };
+      try { await (r.id ? SAF.put(`/api/rules/${r.id}`, body) : SAF.post("/api/rules", body)); SAF.toast("Règle enregistrée", "", "ok"); SAF.closeOverlay(); SAF.route(); } catch (e) { SAF.err(e); }
+    });
+    $("#delr", d)?.addEventListener("click", async () => {
+      if (!(await SAF.confirm("Supprimer la règle", `« ${r.name} »`, "Supprimer"))) return;
+      try { await SAF.del(`/api/rules/${r.id}`); SAF.closeOverlay(); SAF.route(); } catch (e) { SAF.err(e); }
+    });
+  }
+
+  /* ================= AUDIT ================= */
+  SAF.pages.audit = async function (c) {
+    c.innerHTML = `<div class="page"><div class="grid g-dash"><div class="panel"><div class="hd"><h3>Journal d'audit inaltérable</h3><div class="sp"><input class="input" id="q" placeholder="Filtrer…" style="width:220px"><a class="btn" href="/api/audit/export">${icon.download} Export JSONL</a></div></div><div class="bd" id="list"></div></div>
+      <div class="panel"><div class="hd"><h3>Intégrité de la chaîne</h3></div><div class="bd" id="ver" style="text-align:center"><p class="hint">Chaque entrée contient l'empreinte SHA-256 de la précédente : toute suppression ou altération rompt la chaîne. La tête de chaîne est signée Ed25519.</p><button class="btn pri" id="verify">${icon.shield} Vérifier la chaîne</button><div id="vres" class="mt"></div></div></div></div></div>`;
+    const load = async (q = "") => {
+      const rows = await SAF.get(`/api/audit?limit=800&q=${encodeURIComponent(q)}`);
+      $("#list", c).innerHTML = SAF.table([{ h: "N°", f: (e) => `<span class="mono muted">${e.seq}</span>` }, { h: "Date", f: (e) => `<span class="mono">${SAF.fmtDate(e.ts, true)}</span>` }, { h: "Acteur", f: (e) => `<b>${esc(e.actor)}</b><div class="muted mono" style="font-size:11px">${esc(e.ip || "")}</div>` }, { h: "Action", f: (e) => `<span class="mono" style="color:var(--pri)">${esc(e.action)}</span>` }, { h: "Cible", f: (e) => esc(e.target) }, { h: "Détail", f: (e) => `<div class="trunc dim" style="max-width:360px" title="${esc(e.detail)}">${esc(e.detail)}</div>` }, { h: "Empreinte", f: (e) => `<span class="mono muted" style="font-size:10.5px">${esc(e.hash.slice(0, 12))}…</span>` }], rows, { max: 680 });
+    };
+    $("#q", c).addEventListener("input", SAF.debounce((e) => load(e.target.value)));
+    $("#verify", c).addEventListener("click", async () => {
+      const v = await SAF.get("/api/audit/verify");
+      $("#vres", c).innerHTML = `<div style="color:${v.ok ? "var(--ok)" : "var(--crit)"};filter:drop-shadow(0 0 14px currentColor)">${(v.ok ? icon.shield : icon.alert).replace("<svg", '<svg width="58" height="58"')}</div><b>${v.ok ? "Chaîne intègre" : "Rupture détectée"}</b>
+        <div class="hint">${v.entries} entrées${v.ok ? "" : ` · entrée ${v.broken_at} : ${esc(v.reason)}`}</div><dl class="kv mt" style="text-align:left;grid-template-columns:110px 1fr"><dt>Tête</dt><dd class="mono" style="font-size:11px">${esc(v.head)}</dd><dt>Signature</dt><dd class="mono" style="font-size:10.5px;word-break:break-all">${esc(v.signature)}</dd><dt>Clé</dt><dd class="mono">${esc(v.key_fingerprint)}</dd></dl>`;
+      load($("#q", c).value);
+    });
+    load();
+  };
+
+  /* ================= DEPLOYMENT ================= */
+  SAF.pages.deploiement = async function (c) {
+    const d = await SAF.get("/api/deploy");
+    const copy = (txt) => `<div class="copy">${esc(txt)}<button class="icon-btn" data-copy title="Copier">${icon.copy}</button></div>`;
+    c.innerHTML = `<div class="page"><div class="grid g-dash"><div>
+      ${d.groups.map((g) => `<div class="panel mb"><div class="hd"><h3>Groupe « ${esc(g.group)} »</h3><div class="sp"><span class="muted">${esc(g.name)}</span></div></div><div class="bd">
+        <div class="row mb">${SAF.plat("linux")} <span class="hint">RHEL, Rocky, Alma, Debian, Ubuntu, SUSE — agent d'inventaire + capteur eBPF optionnel</span></div>${copy(g.linux)}
+        <div class="row mb mt">${SAF.plat("windows")} <span class="hint">Windows Server 2016+ / Windows 10+ — PowerShell administrateur</span></div>${copy(g.windows)}</div></div>`).join("")}
+      </div><div>
+      <div class="panel"><div class="hd"><h3>Ancrage de confiance</h3></div><div class="bd"><p class="hint" style="margin-top:0">Les scripts vérifient l'empreinte de l'autorité TLS avant tout échange : aucun secret ne transite vers un serveur usurpé.</p><dl class="kv"><dt>Serveur</dt><dd class="mono">${esc(d.server)}</dd><dt>CA (SHA-256)</dt><dd class="mono" style="font-size:11px;word-break:break-all">${esc(d.ca_sha256)}</dd></dl><a class="btn mt" href="/api/v1/agent/ca.pem">${icon.download} Certificat de l'autorité</a></div></div>
+      <div class="panel mt"><div class="hd"><h3>Intégration ITSM</h3></div><div class="bd">
+        <p class="hint" style="margin-top:0">Les demandes de changement approuvées autorisent automatiquement les modifications correspondantes. En-tête : <span class="mono">X-SAF-Token</span>.</p>
+        <b class="dim" style="font-size:12px">ServiceNow (Business Rule / Flow Designer)</b>${copy(d.itsm.servicenow)}
+        <b class="dim" style="font-size:12px;display:block;margin-top:10px">Jira (Automation « Send web request »)</b>${copy(d.itsm.jira)}
+        <b class="dim" style="font-size:12px;display:block;margin-top:10px">Jeton</b>${copy(d.itsm.token)}
+        <p class="hint">Champs lus : number/key, short_description/summary, approval/state, start_date, end_date, u_fim_hosts, u_fim_paths (ou lignes « hosts: » / « paths: » dans la description Jira).</p></div></div>
+      </div></div></div>`;
+  };
+
+  /* ================= SETTINGS ================= */
+  SAF.pages.parametres = async function (c) {
+    const [s, users, secrets] = await Promise.all([SAF.get("/api/settings"), SAF.get("/api/users"), SAF.get("/api/secrets")]);
+    const st = s.settings;
+    const days = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+    c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button></div><div id="tab"></div></div>`;
+    const T = {
+      gen: () => `<div class="panel"><div class="bd form c2">
+        <label class="f">Organisation<input class="input" id="org" value="${esc(st.org_name)}"></label>
+        <label class="f">Fuseau horaire<input class="input" id="tz" value="${esc(st.timezone)}"></label>
+        <label class="f">Seuil d'alerte (risque 1–100)<input class="input" type="number" id="thr" value="${st.risk_threshold}"></label>
+        <label class="f">Regroupement des alertes (minutes)<input class="input" type="number" id="agg" value="${st.aggregate_minutes}"></label>
+        <label class="f">Début des heures ouvrées<input class="input" type="number" id="bs" min="0" max="23" value="${st.business_start}"></label>
+        <label class="f">Fin des heures ouvrées<input class="input" type="number" id="be" min="1" max="24" value="${st.business_end}"></label>
+        <div class="f full"><span>Jours ouvrés</span><div class="row">${days.map((d, i) => `<label class="check"><input type="checkbox" class="bd" value="${i + 1}" ${(st.business_days || []).includes(i + 1) ? "checked" : ""}> ${d}</label>`).join("")}</div></div>
+        <label class="f">Rétention des événements (jours, 400 recommandé)<input class="input" type="number" id="ret" value="${st.retention_days}"></label>
+        <div class="f"><span>Investigation</span><label class="sw"><input type="checkbox" id="lq" ${st.live_query ? "checked" : ""}> Autoriser les requêtes en direct</label></div>
+        <div class="full hint">Clé de signature : <span class="mono">${esc(s.signing_key_fingerprint)}</span> · CA agents : <span class="mono">${esc(s.ca_sha256.slice(0, 32))}…</span> · version ${esc(s.version)}</div>
+        <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
+      int: () => `<div class="panel"><div class="hd"><h3>Webhooks (Teams, Slack, SOAR)</h3><div class="sp"><button class="btn sm" id="addw">${icon.plus} Ajouter</button><button class="btn sm" id="testw">Envoyer un test</button></div></div><div class="bd" id="whs"></div></div>
+        <div class="panel mt"><div class="hd"><h3>SIEM (syslog CEF)</h3></div><div class="bd form c2"><label class="f">Destination (hôte:port)<input class="input mono" id="sys" value="${esc(st.syslog_addr)}" placeholder="siem.banque.local:514"></label>
+        <label class="f">Protocole<select class="input" id="sysp"><option value="udp" ${st.syslog_proto === "udp" ? "selected" : ""}>UDP</option><option value="tcp" ${st.syslog_proto === "tcp" ? "selected" : ""}>TCP</option></select></label></div></div>
+        <div class="panel mt"><div class="hd"><h3>ITSM</h3></div><div class="bd form"><label class="f">Jeton des webhooks ServiceNow / Jira<input class="input mono" id="itsm" value="${esc(st.itsm_token)}"></label></div></div>
+        <div class="mt"><button class="btn pri" data-save>Enregistrer</button></div>`,
+      ia: () => `<div class="panel"><div class="bd form">
+        <label class="sw"><input type="checkbox" id="ai" ${st.auto_investigate ? "checked" : ""}> Collecte de contexte autonome pour les alertes élevées et critiques</label>
+        <p class="hint" style="margin:0">Le système expert embarqué fonctionne sans connexion externe. Vous pouvez y ajouter un modèle de langage hébergé dans votre périmètre (API compatible OpenAI : vLLM, Ollama, Azure OpenAI privé…). Aucune donnée n'est envoyée si ce champ est vide.</p>
+        <label class="f">Point d'accès (URL complète /v1/chat/completions)<input class="input mono" id="llm" value="${esc(st.llm_endpoint)}" placeholder="https://llm.interne.banque/v1/chat/completions"></label>
+        <label class="f">Modèle<input class="input mono" id="llmm" value="${esc(st.llm_model)}" placeholder="mistral-large"></label>
+        <label class="f">Clé d'API<input class="input mono" type="password" id="llmk" value="${esc(st.llm_key)}"></label>
+        <div><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
+      usr: () => `<div class="panel"><div class="hd"><h3>Utilisateurs</h3><div class="sp"><button class="btn pri" id="addu">${icon.plus} Nouvel utilisateur</button></div></div><div class="bd" id="ul">${SAF.table([{ h: "Identifiant", f: (u) => `<b>${esc(u.username)}</b><div class="muted" style="font-size:12px">${esc(u.name)} ${esc(u.email)}</div>` }, { h: "Rôle", f: (u) => `<span class="chip">${esc(SAF.ROLE_FR[u.role])}</span>` }, { h: "Dernière connexion", f: (u) => SAF.ago(u.last_login) }, { h: "État", f: (u) => (u.disabled ? `<span class="st new">Désactivé</span>` : u.must_change ? `<span class="st acknowledged">Mot de passe à changer</span>` : `<span class="st resolved">Actif</span>`) }], users, { click: true })}</div></div>`,
+      sec: () => `<div class="panel"><div class="hd"><h3>Secrets d'enrôlement par groupe</h3><div class="sp"><button class="btn pri" id="adds">${icon.plus} Nouveau groupe</button></div></div><div class="bd">${SAF.table([{ h: "Groupe", f: (x) => `<b>${esc(x.group)}</b>` }, { h: "Nom", f: (x) => esc(x.name) }, { h: "Secret", f: (x) => (x.revoked ? `<span class="muted">révoqué</span>` : `<span class="mono" style="font-size:11.5px">${esc(x.secret.slice(0, 6))}••••••••</span> <button class="icon-btn" style="display:inline-grid" data-copy="${esc(x.secret)}">${icon.copy}</button>`) }, { h: "Créé", f: (x) => `${SAF.fmtDate(x.created_at)} · ${esc(x.created_by)}` }, { h: "", f: (x) => (x.revoked ? "" : `<button class="btn sm danger" data-rv="${esc(x.id)}">Révoquer</button>`) }], secrets)}</div></div>`,
+    };
+    let webhooks = JSON.parse(JSON.stringify(st.webhooks || []));
+    const drawWh = () => {
+      const el = $("#whs", c);
+      if (!el) return;
+      el.innerHTML = webhooks.length ? webhooks.map((w, i) => `<div class="row mb" data-w="${i}"><input class="input wn" value="${esc(w.name)}" placeholder="Nom" style="width:140px"><select class="input wk">${["generic", "teams", "slack"].map((k) => `<option ${w.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select><input class="input mono wu" value="${esc(w.url)}" placeholder="https://…" style="flex:1;min-width:240px"><select class="input wm">${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${w.min_severity === s ? "selected" : ""}>≥ ${SAF.SEV_FR[s]}</option>`).join("")}</select><label class="sw"><input type="checkbox" class="we" ${w.enabled ? "checked" : ""}></label><button class="icon-btn wr">${icon.trash}</button></div>`).join("") : `<div class="hint">Aucun webhook.</div>`;
+      $$(".wr", el).forEach((b) => b.addEventListener("click", () => { collectWh(); webhooks.splice(+b.closest("[data-w]").dataset.w, 1); drawWh(); }));
+    };
+    const collectWh = () => { const el = $("#whs", c); if (!el) return; webhooks = $$("[data-w]", el).map((r) => ({ name: $(".wn", r).value, kind: $(".wk", r).value, url: $(".wu", r).value, min_severity: $(".wm", r).value, enabled: $(".we", r).checked })); };
+    const save = async () => {
+      collectWh();
+      const v = (id, d) => ($("#" + id, c) ? $("#" + id, c) : null);
+      const body = Object.assign({}, st, { webhooks });
+      if (v("org")) Object.assign(body, { org_name: $("#org", c).value, timezone: $("#tz", c).value, risk_threshold: +$("#thr", c).value, aggregate_minutes: +$("#agg", c).value, business_start: +$("#bs", c).value, business_end: +$("#be", c).value, business_days: $$(".bd:checked", c).map((x) => +x.value), retention_days: +$("#ret", c).value, live_query: $("#lq", c).checked });
+      if (v("sys")) Object.assign(body, { syslog_addr: $("#sys", c).value, syslog_proto: $("#sysp", c).value, itsm_token: $("#itsm", c).value });
+      if (v("llm")) Object.assign(body, { auto_investigate: $("#ai", c).checked, llm_endpoint: $("#llm", c).value, llm_model: $("#llmm", c).value, llm_key: $("#llmk", c).value });
+      try { await SAF.put("/api/settings", body); Object.assign(st, body); SAF.toast("Paramètres enregistrés", "", "ok"); } catch (e) { SAF.err(e); }
+    };
+    const show = (t) => {
+      collectWh();
+      $$("#tabs button", c).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
+      $("#tab", c).innerHTML = T[t]();
+      $$("[data-save]", c).forEach((b) => b.addEventListener("click", save));
+      if (t === "int") {
+        drawWh();
+        $("#addw", c).addEventListener("click", () => { collectWh(); webhooks.push({ name: "", kind: "teams", url: "", min_severity: "high", enabled: true }); drawWh(); });
+        $("#testw", c).addEventListener("click", async () => { try { await SAF.post("/api/settings/test-webhook"); SAF.toast("Test envoyé", "Enregistrez d'abord vos webhooks.", "ok"); } catch (e) { SAF.err(e); } });
+      }
+      if (t === "usr") {
+        $("#addu", c).addEventListener("click", () => editUser({ role: "analyst" }));
+        SAF.bindRows($("#ul", c), users, editUser);
+      }
+      if (t === "sec") {
+        $("#adds", c).addEventListener("click", () => SAF.modal({ title: "Nouveau secret d'enrôlement", body: `<div class="form"><label class="f">Groupe d'actifs<input class="input" id="g" placeholder="swift, dmz, postes-trading…"></label><label class="f">Nom<input class="input" id="n"></label></div>`, actions: [{ label: "Annuler" }, { label: "Créer", cls: "pri", run: async (m) => { await SAF.post("/api/secrets", { group: $("#g", m).value, name: $("#n", m).value }); SAF.route(); } }] }));
+        $$("[data-rv]", c).forEach((b) => b.addEventListener("click", async () => { if (await SAF.confirm("Révoquer le secret", "Les nouveaux enrôlements avec ce secret seront refusés. Les agents déjà enrôlés ne sont pas affectés.", "Révoquer")) { await SAF.del(`/api/secrets/${b.dataset.rv}`); SAF.route(); } }));
+      }
+    };
+    $$("#tabs button", c).forEach((b) => b.addEventListener("click", () => show(b.dataset.t)));
+    show("gen");
+  };
+
+  function editUser(u) {
+    SAF.modal({
+      title: u.id ? `Utilisateur ${u.username}` : "Nouvel utilisateur",
+      body: `<div class="form c2">${u.id ? "" : `<label class="f">Identifiant<input class="input" id="un"></label>`}
+        <label class="f">Nom complet<input class="input" id="nm" value="${esc(u.name || "")}"></label><label class="f">E-mail<input class="input" id="em" value="${esc(u.email || "")}"></label>
+        <label class="f">Rôle<select class="input" id="rl">${Object.entries(SAF.ROLE_FR).map(([k, v]) => `<option value="${k}" ${u.role === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label class="f full">${u.id ? "Réinitialiser le mot de passe (laisser vide pour conserver)" : "Mot de passe initial"}<input class="input" type="password" id="pw" autocomplete="new-password"></label>
+        ${u.id ? `<label class="sw full"><input type="checkbox" id="ds" ${u.disabled ? "checked" : ""}> Compte désactivé</label>` : ""}
+        <p class="hint full" style="margin:0">Administrateur : configuration complète · Analyste SOC : triage, changements, références, investigation · Auditeur : lecture seule, rapports et journal d'audit.</p></div>`,
+      actions: [
+        ...(u.id ? [{ label: "Supprimer", cls: "danger", run: async () => { await SAF.del(`/api/users/${u.id}`); SAF.route(); } }] : []),
+        { label: "Annuler" },
+        { label: "Enregistrer", cls: "pri", run: async (m) => {
+          const body = { username: $("#un", m)?.value || u.username, name: $("#nm", m).value, email: $("#em", m).value, role: $("#rl", m).value, password: $("#pw", m).value, disabled: $("#ds", m)?.checked || false };
+          await (u.id ? SAF.put(`/api/users/${u.id}`, body) : SAF.post("/api/users", body));
+          SAF.toast("Utilisateur enregistré", "", "ok");
+          SAF.route();
+        } },
+      ],
+    });
+  }
+})();

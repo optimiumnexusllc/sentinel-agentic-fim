@@ -1,0 +1,136 @@
+// Copyright (c) Optimium Nexus LLC. All rights reserved.
+// SENTINEL-AGENTIC-FIM — proprietary server component.
+
+package saf
+
+import "time"
+
+func defaultSettings() *Settings {
+	return &Settings{
+		OrgName: "Banque", RiskThreshold: 40, BusinessStart: 8, BusinessEnd: 19,
+		BusinessDays: []int{1, 2, 3, 4, 5}, Timezone: "Europe/Paris", AggregateMins: 15,
+		RetentionDays: 400, SyslogProto: "udp", AutoInvestigate: true, LiveQuery: true,
+		UpdatedAt: time.Now().UTC(),
+	}
+}
+
+func defaultProfiles() []*Profile {
+	now := time.Now().UTC()
+	return []*Profile{
+		{
+			ID: "prf_linux_core", Name: "Linux — socle critique (PCI DSS 11.5.2)", Platform: "linux", Builtin: true, Enabled: true, Realtime: true,
+			Description: "Fichiers système, identités, authentification, persistance et binaires critiques des serveurs Linux.",
+			Groups:      []string{"*"}, Frameworks: []string{"pci", "dora", "iso27001"}, UpdatedAt: now,
+			Paths: []PathSpec{
+				{"/etc/passwd", "Identités & privilèges", 4}, {"/etc/shadow", "Identités & privilèges", 4},
+				{"/etc/group", "Identités & privilèges", 4}, {"/etc/gshadow", "Identités & privilèges", 4},
+				{"/etc/sudoers", "Identités & privilèges", 4}, {"/etc/sudoers.d/%%", "Identités & privilèges", 4},
+				{"/etc/pam.d/%%", "Authentification (PAM)", 4}, {"/etc/security/%%", "Authentification (PAM)", 4},
+				{"/etc/ssh/%%", "Accès distant (SSH)", 4}, {"/root/.ssh/%%", "Accès distant (SSH)", 4},
+				{"/home/%/.ssh/%%", "Accès distant (SSH)", 4},
+				{"/etc/ld.so.preload", "Chargement de bibliothèques", 4}, {"/etc/ld.so.conf.d/%%", "Chargement de bibliothèques", 3},
+				{"/etc/crontab", "Tâches planifiées", 4}, {"/etc/cron.d/%%", "Tâches planifiées", 4},
+				{"/etc/cron.daily/%%", "Tâches planifiées", 3}, {"/etc/cron.hourly/%%", "Tâches planifiées", 3},
+				{"/var/spool/cron/%%", "Tâches planifiées", 4},
+				{"/etc/systemd/system/%%", "Services", 3}, {"/usr/lib/systemd/system/%%", "Services", 3},
+				{"/etc/init.d/%%", "Services", 3}, {"/etc/rc.local", "Services", 3},
+				{"/etc/hosts", "Réseau", 3}, {"/etc/nsswitch.conf", "Réseau", 3}, {"/etc/sysctl.conf", "Noyau", 3},
+				{"/etc/sysctl.d/%%", "Noyau", 3}, {"/etc/modprobe.d/%%", "Noyau", 3},
+				{"/etc/audit/%%", "Journalisation", 4}, {"/etc/rsyslog.conf", "Journalisation", 3}, {"/etc/rsyslog.d/%%", "Journalisation", 3},
+				{"/usr/bin/%%", "Binaires système", 3}, {"/usr/sbin/%%", "Binaires système", 3},
+				{"/bin/%%", "Binaires système", 3}, {"/sbin/%%", "Binaires système", 3},
+				{"/boot/%%", "Démarrage", 3},
+			},
+			Excludes: []string{"/etc/mtab", "/etc/adjtime", "/etc/ld.so.cache", "/etc/resolv.conf"},
+		},
+		{
+			ID: "prf_linux_bank_apps", Name: "Linux — applications bancaires & PKI", Platform: "linux", Builtin: true, Enabled: true, Realtime: true,
+			Description: "Configurations des intergiciels, bases de données, serveurs web, certificats et clés. Adaptez les chemins applicatifs (/opt/...).",
+			Groups:      []string{"*"}, Frameworks: []string{"pci", "dora", "iso27001", "swift"}, UpdatedAt: now,
+			Paths: []PathSpec{
+				{"/etc/ssl/%%", "Certificats & PKI", 4}, {"/etc/pki/%%", "Certificats & PKI", 4},
+				{"/etc/nginx/%%", "Serveurs web", 3}, {"/etc/httpd/%%", "Serveurs web", 3}, {"/etc/apache2/%%", "Serveurs web", 3},
+				{"/var/www/%%", "Contenus web", 3},
+				{"/etc/postgresql/%%", "Bases de données", 4}, {"/etc/my.cnf", "Bases de données", 4}, {"/etc/mysql/%%", "Bases de données", 4},
+				{"/u01/app/oracle/product/%%/network/admin/%%", "Bases de données", 4},
+				{"/opt/swift/%%", "SWIFT", 4}, {"/opt/bank/%%/conf/%%", "Applications bancaires", 4},
+				{"/opt/tomcat/conf/%%", "Intergiciels", 3}, {"/etc/kafka/%%", "Intergiciels", 3},
+			},
+		},
+		{
+			ID: "prf_windows_core", Name: "Windows — socle critique (PCI DSS 11.5.2)", Platform: "windows", Builtin: true, Enabled: true,
+			Description: "Fichiers système, tâches planifiées, démarrage automatique, stratégies de groupe et clés de registre de persistance.",
+			Groups:      []string{"*"}, Frameworks: []string{"pci", "dora", "iso27001"}, UpdatedAt: now,
+			Paths: []PathSpec{
+				{`C:\Windows\System32\drivers\etc\%%`, "Réseau", 3},
+				{`C:\Windows\System32\Tasks\%%`, "Tâches planifiées", 3},
+				{`C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\%%`, "Démarrage automatique", 4},
+				{`C:\Windows\System32\GroupPolicy\%%`, "Stratégies de groupe", 4},
+				{`C:\Windows\System32\%`, "Binaires système", 3},
+				{`C:\Windows\SysWOW64\%`, "Binaires système", 3},
+				{`C:\inetpub\wwwroot\%%`, "Contenus web", 3},
+			},
+			Registry: []string{
+				`HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\%`,
+				`HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce\%`,
+				`HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\%`,
+				`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\%`,
+				`HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\%\%`,
+			},
+		},
+	}
+}
+
+func defaultRules() []*Rule {
+	now := time.Now().UTC()
+	r := func(id, name, desc string, m RuleMatch, effect, sev string, boost int, mitre ...string) *Rule {
+		return &Rule{ID: id, Name: name, Description: desc, Match: m, Effect: effect, Severity: sev, RiskBoost: boost,
+			Mitre: mitre, Enabled: true, Builtin: true, UpdatedAt: now}
+	}
+	return []*Rule{
+		r("rul_ssh_keys", "Clé SSH autorisée ajoutée ou modifiée", "Implantation possible d'une porte dérobée par clé SSH.",
+			RuleMatch{Path: "**/.ssh/authorized_keys*"}, "escalate", "high", 25, "T1098.004"),
+		r("rul_sudoers", "Modification des droits sudo", "Élévation de privilèges par modification de sudoers.",
+			RuleMatch{Path: "/etc/sudoers*"}, "escalate", "high", 25, "T1548.003"),
+		r("rul_pam", "Modification de la chaîne d'authentification PAM", "Contournement d'authentification ou capture d'identifiants.",
+			RuleMatch{Path: "/etc/pam.d/**"}, "escalate", "critical", 30, "T1556.003"),
+		r("rul_preload", "Injection via ld.so.preload", "Technique typique de rootkit en espace utilisateur.",
+			RuleMatch{Path: "/etc/ld.so.preload"}, "escalate", "critical", 40, "T1574.006"),
+		r("rul_cron", "Tâche planifiée créée ou modifiée", "Persistance par cron.",
+			RuleMatch{Path: "/etc/cron*/**"}, "adjust", "", 20, "T1053.003"),
+		r("rul_cron_spool", "Crontab utilisateur modifiée", "Persistance par crontab utilisateur.",
+			RuleMatch{Path: "/var/spool/cron/**"}, "adjust", "", 20, "T1053.003"),
+		r("rul_systemd", "Service systemd créé ou modifié", "Persistance par service système.",
+			RuleMatch{Path: "/etc/systemd/system/**", Action: "created"}, "adjust", "", 20, "T1543.002"),
+		r("rul_identity", "Base des comptes modifiée", "Création de compte local ou modification de mot de passe.",
+			RuleMatch{Path: "/etc/{passwd,shadow,group,gshadow}"}, "adjust", "", 20, "T1136.001"),
+		r("rul_shadow_read", "Lecture de /etc/shadow par un processus inhabituel", "Vol possible des empreintes de mots de passe (capteur temps réel).",
+			RuleMatch{Path: "/etc/shadow", Action: "read"}, "escalate", "high", 30, "T1003.008"),
+		r("rul_webshell", "Script déposé dans une racine web", "Dépôt de web shell sur un serveur exposé.",
+			RuleMatch{Path: "**/{www,wwwroot,htdocs,webapps}/**.{php,jsp,jspx,aspx,asp,ashx,war}", Action: "created"}, "escalate", "critical", 35, "T1505.003"),
+		r("rul_logs_deleted", "Suppression de journaux", "Effacement de traces.",
+			RuleMatch{Path: "/var/log/**", Action: "deleted"}, "escalate", "high", 25, "T1070.002"),
+		r("rul_audit_cfg", "Configuration d'audit modifiée", "Neutralisation de la journalisation de sécurité.",
+			RuleMatch{Path: "/etc/audit/**"}, "adjust", "", 25, "T1562.006"),
+		r("rul_binaries", "Binaire système remplacé", "Compromission de binaire hôte (chaîne d'approvisionnement, trojan).",
+			RuleMatch{Path: "/{usr/bin,usr/sbin,bin,sbin}/**", Action: "modified"}, "adjust", "", 15, "T1554"),
+		r("rul_pki", "Magasin de certificats modifié", "Installation d'une autorité racine ou vol de clé privée.",
+			RuleMatch{Path: "/etc/{ssl,pki}/**"}, "adjust", "", 20, "T1553.004"),
+		r("rul_win_run", "Clé de registre de démarrage automatique modifiée", "Persistance par clé Run/RunOnce.",
+			RuleMatch{Path: `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run**`}, "escalate", "high", 25, "T1547.001"),
+		r("rul_win_ifeo", "Détournement IFEO", "Détournement d'exécutable par Image File Execution Options.",
+			RuleMatch{Path: `**\Image File Execution Options\**`}, "escalate", "critical", 35, "T1546.012"),
+		r("rul_win_lsa", "Configuration LSA modifiée", "Chargement de paquets d'authentification malveillants.",
+			RuleMatch{Path: `**\Control\Lsa\**`}, "escalate", "critical", 35, "T1547.002"),
+		r("rul_win_tasks", "Tâche planifiée Windows créée", "Persistance par tâche planifiée.",
+			RuleMatch{Path: `C:\Windows\System32\Tasks\**`, Action: "created"}, "adjust", "", 20, "T1053.005"),
+		r("rul_win_startup", "Programme ajouté au dossier Démarrage", "Persistance par dossier de démarrage.",
+			RuleMatch{Path: `**\Start Menu\Programs\StartUp\**`}, "escalate", "high", 25, "T1547.001"),
+		r("rul_win_ms_tasks", "Tâches planifiées internes de Windows", "Réduit le risque des tâches Microsoft mises à jour par le système d'exploitation.",
+			RuleMatch{Path: `C:\Windows\System32\Tasks\Microsoft\Windows\**`}, "adjust", "", -30),
+		r("rul_hosts", "Fichier hosts modifié", "Redirection de résolution de noms.",
+			RuleMatch{Path: "**/{etc/hosts,drivers/etc/hosts}"}, "adjust", "", 15, "T1565.001"),
+		r("rul_pkg_mgr", "Mise à jour par le gestionnaire de paquets", "Réduit le risque des écritures effectuées par dpkg, rpm, yum, dnf, apt ou msiexec.",
+			RuleMatch{Process: "**/{dpkg,rpm,yum,dnf,apt,apt-get,unattended-upgrade,packagekitd,msiexec.exe,TrustedInstaller.exe}"}, "adjust", "", -30),
+	}
+}

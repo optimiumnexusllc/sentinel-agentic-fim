@@ -1,0 +1,6 @@
+/bin/
+/dist/
+/data/
+upstream/*.tar.gz
+*.log
+.DS_Store

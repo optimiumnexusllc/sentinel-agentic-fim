@@ -1,0 +1,80 @@
+// Copyright (c) Optimium Nexus LLC. All rights reserved.
+// SENTINEL-AGENTIC-FIM — management server.
+
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/saf"
+)
+
+func env(k, d string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return d
+}
+
+func main() {
+	var cfg saf.Config
+	flag.StringVar(&cfg.DataDir, "data", env("SAF_DATA", "/var/lib/sentinel-fim"), "répertoire de données")
+	flag.StringVar(&cfg.Listen, "listen", env("SAF_LISTEN", ":8443"), "adresse d'écoute HTTPS")
+	flag.StringVar(&cfg.PublicHost, "public-host", env("SAF_PUBLIC_HOST", "localhost"), "nom(s) DNS/IP utilisés par les agents (séparés par des virgules)")
+	flag.StringVar(&cfg.TLSCert, "tls-cert", env("SAF_TLS_CERT", ""), "certificat TLS (PEM) — sinon une PKI interne est générée")
+	flag.StringVar(&cfg.TLSKey, "tls-key", env("SAF_TLS_KEY", ""), "clé privée TLS (PEM)")
+	flag.StringVar(&cfg.AdminPass, "admin-password", env("SAF_ADMIN_PASSWORD", ""), "mot de passe initial du compte admin (premier démarrage)")
+	flag.StringVar(&cfg.BrandFile, "brand", env("SAF_BRAND", ""), "fichier de charte (marque blanche)")
+	flag.IntVar(&cfg.MaxEvents, "max-events", 250000, "événements conservés en mémoire")
+	flag.BoolVar(&cfg.DevInsecure, "dev-insecure-http", false, "servir en HTTP clair (développement uniquement)")
+	version := flag.Bool("version", false, "afficher la version")
+	flag.Parse()
+	if *version {
+		println(saf.Version)
+		return
+	}
+
+	app, err := saf.New(cfg)
+	if err != nil {
+		log.Fatalf("démarrage : %v", err)
+	}
+	stop := make(chan struct{})
+	go app.Housekeeping(stop)
+
+	srv := &http.Server{
+		Addr: cfg.Listen, Handler: app.Handler(), TLSConfig: app.TLSConfig(),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 120 * time.Second, IdleTimeout: 120 * time.Second,
+		MaxHeaderBytes: 64 << 10,
+	}
+	go func() {
+		log.Printf("%s %s — console : https://%s%s", app.Brand.Name, saf.Version, cfg.PublicHost, cfg.Listen)
+		var err error
+		if cfg.DevInsecure {
+			log.Printf("ATTENTION : HTTP clair (mode développement)")
+			err = srv.ListenAndServe()
+		} else {
+			err = srv.ListenAndServeTLS("", "")
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("serveur : %v", err)
+		}
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Printf("arrêt en cours…")
+	close(stop)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	srv.Shutdown(ctx)
+	app.Store.Close()
+}

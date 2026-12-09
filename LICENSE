@@ -1,0 +1,21 @@
+SENTINEL-AGENTIC-FIM — Licence propriétaire
+
+Copyright (c) 2026 Optimium Nexus LLC. Tous droits réservés.
+
+Le présent logiciel (serveur de gestion, console web, relais temps réel,
+simulateur, politiques, règles de détection, scripts d'installation et
+documentation), à l'exclusion des composants tiers listés dans
+THIRD_PARTY_NOTICES.md, est la propriété exclusive d'Optimium Nexus LLC.
+
+Aucune licence n'est accordée en dehors d'un contrat écrit conclu avec
+Optimium Nexus LLC. Il est notamment interdit, sans autorisation écrite, de
+copier, modifier, distribuer, sous-licencier, louer ou exploiter
+commercialement le logiciel.
+
+Les composants tiers (osquery, Cilium Tetragon et leurs dépendances) restent
+régis par leurs propres licences open source, qui prévalent pour ces
+composants ; voir THIRD_PARTY_NOTICES.md et le répertoire upstream/.
+
+LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE, DANS LES
+LIMITES AUTORISÉES PAR LA LOI APPLICABLE ET SOUS RÉSERVE DES STIPULATIONS DU
+CONTRAT DE LICENCE CONCLU AVEC LE CLIENT.

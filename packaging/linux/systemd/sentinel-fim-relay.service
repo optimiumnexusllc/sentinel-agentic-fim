@@ -1,0 +1,14 @@
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — relais temps réel
+After=sentinel-fim-sensor.service network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/sentinel-fim/relay.env
+ExecStart=/opt/sentinel-fim/bin/sentinel-fim-relay --server=${SAF_SERVER}
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

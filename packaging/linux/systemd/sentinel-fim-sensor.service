@@ -1,0 +1,18 @@
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — capteur noyau temps réel (eBPF)
+DefaultDependencies=no
+After=network.target local-fs.target
+StartLimitBurst=10
+StartLimitIntervalSec=2min
+
+[Service]
+Environment="PATH=/opt/sentinel-fim/lib/sensor:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+User=root
+Group=root
+ExecStartPre=/usr/bin/install -d -m 0750 /var/run/sentinel-fim /var/log/sentinel-fim
+ExecStart=/opt/sentinel-fim/bin/sentinel-fim-sensor --config-dir=/etc/sentinel-fim/sensor.conf.d
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

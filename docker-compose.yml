@@ -1,0 +1,35 @@
+# SENTINEL-AGENTIC-FIM — déploiement serveur.
+#   SAF_PUBLIC_HOST : nom DNS (ou IP) que les agents utiliseront.
+#   SAF_ADMIN_PASSWORD : mot de passe initial du compte « admin » (premier démarrage).
+# Démarrage : docker compose up -d   →   https://<SAF_PUBLIC_HOST>:8443
+services:
+  sentinel-fim:
+    build: .
+    image: sentinel-agentic-fim:1.0.0
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      SAF_PUBLIC_HOST: ${SAF_PUBLIC_HOST:-localhost}
+      SAF_ADMIN_PASSWORD: ${SAF_ADMIN_PASSWORD:-}
+      # SAF_TLS_CERT / SAF_TLS_KEY : certificat de la PKI de la banque (sinon PKI interne générée)
+      # SAF_BRAND: /etc/sentinel-fim/brand.json   (marque blanche)
+    volumes:
+      - saf-data:/var/lib/sentinel-fim
+      # - ./brand/brand.example.json:/etc/sentinel-fim/brand.json:ro
+      # - ./dist:/var/lib/sentinel-fim/dist:ro      (paquets agents servis sous /download/)
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  # Parc simulé pour les démonstrations (profil « demo ») :
+  #   docker compose --profile demo up -d
+  simulator:
+    profiles: ["demo"]
+    image: sentinel-agentic-fim:1.0.0
+    entrypoint: ["/usr/local/bin/sentinel-fim-sim"]
+    command: ["-server", "https://sentinel-fim:8443", "-secret", "${SAF_DEMO_SECRET:-}", "-hosts", "16"]
+    depends_on: [sentinel-fim]
+
+volumes:
+  saf-data:

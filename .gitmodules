@@ -1,0 +1,6 @@
+[submodule "upstream/osquery"]
+	path = upstream/osquery
+	url = https://github.com/osquery/osquery
+[submodule "upstream/tetragon"]
+	path = upstream/tetragon
+	url = https://github.com/cilium/tetragon

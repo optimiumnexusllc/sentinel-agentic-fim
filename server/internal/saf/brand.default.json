@@ -1,0 +1,14 @@
+{
+  "name": "SENTINEL-AGENTIC-FIM",
+  "short": "SENTINEL",
+  "tagline": "Intégrité des fichiers, analysée par agent, prouvée par signature.",
+  "vendor": "Optimium Nexus LLC",
+  "support_url": "https://github.com/optimiumnexusllc",
+  "support_mail": "support@example.com",
+  "agent_name": "sentinel-fim-agent",
+  "primary": "#22d3ee",
+  "secondary": "#a78bfa",
+  "danger": "#f43f5e",
+  "logo_svg": "",
+  "default_org": "Banque"
+}
