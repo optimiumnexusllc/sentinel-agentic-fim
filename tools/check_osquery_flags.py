@@ -34,4 +34,12 @@ for f in files:
     unknown = sorted(u for u in used if u not in defined)
     print(f"{f.relative_to(root)} : {len(used)} option(s)", "OK" if not unknown else f"INCONNUES : {', '.join(unknown)}")
     bad += len(unknown)
+# The white-label binary is not named "osqueryd": without -D, osquery starts as
+# an interactive shell (as a Windows service: immediate crash, 0xc0000374).
+for f, pat in ((root / "server/internal/saf/web/install/windows.ps1", r'\$cmd = "`"\$bin`" (.*)"'),
+               (root / "packaging/linux/systemd/sentinel-fim-agent.service", r'(?m)^ExecStart=\S*agentd(.*)$')):
+    for args in re.findall(pat, f.read_text(encoding="utf-8-sig")):
+        if "-D" not in args.split() and "flagfile" in args:
+            print(f"{f.relative_to(root)} : démon osquery lancé sans -D ({args.strip()})")
+            bad += 1
 sys.exit(1 if bad else 0)

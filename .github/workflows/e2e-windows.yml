@@ -113,29 +113,10 @@ jobs:
             Start-Sleep 20
             Get-ChildItem C:\ProgramData\SENTINEL-FIM\log -File -ErrorAction SilentlyContinue | ForEach-Object { "== service : $($_.Name)"; Get-Content $_.FullName -Tail 80 }
           }
-          # 1b) experiments: which difference with an official osquery service makes it crash?
-          function Probe($name, $image) {
-            sc.exe delete $name 2>&1 | Out-Null
-            New-Service -Name $name -BinaryPathName $image -StartupType Manual | Out-Null
-            Start-Service $name -ErrorAction SilentlyContinue; Start-Sleep 25
-            $svc = Get-CimInstance Win32_Service -Filter "Name='$name'"
-            $crash = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000; StartTime = (Get-Date).AddSeconds(-30) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'osqueryd|agentd' }).Count
-            "PROBE $name : état=$($svc.State) pid=$($svc.ProcessId) plantages=$crash   ($image)"
-            Stop-Service $name -Force -ErrorAction SilentlyContinue; sc.exe delete $name 2>&1 | Out-Null
-          }
-          Stop-Service SentinelFimAgent -Force -ErrorAction SilentlyContinue; Set-Service SentinelFimAgent -StartupType Disabled
-          $agentd = 'C:\Program Files\SENTINEL-FIM\sentinel-fim-agentd.exe'
-          New-Item -ItemType Directory -Force 'C:\Program Files\osquery\osqueryd' | Out-Null
-          Copy-Item $agentd 'C:\Program Files\osquery\osqueryd\osqueryd.exe' -Force
-          Probe 'osqueryd' "`"$agentd`" --flagfile=`"$f`""
-          Probe 'SafProbeName' "`"C:\Program Files\osquery\osqueryd\osqueryd.exe`" --flagfile=`"$f`""
-          Probe 'SafProbeNoWd' "`"$agentd`" --flagfile=`"$f`" --disable_watchdog"
-          Probe 'SafProbeNoEv' "`"$agentd`" --flagfile=`"$f`" --disable_events"
-          Probe 'SafProbeBare' "`"$agentd`" --database_path=C:\saf\probe-db --disable_events"
           # 2) the same binary as SYSTEM, outside the service manager
           $exe0 = Get-ChildItem 'C:\Program Files\SENTINEL-FIM' -Filter *.exe -Recurse | Select-Object -First 1
           if ($exe0) {
-            "`"$($exe0.FullName)`" --flagfile=$f --verbose --logtostderr > C:\saf\osq-system.txt 2>&1" | Set-Content C:\saf\osq-system.cmd -Encoding ascii
+            "`"$($exe0.FullName)`" -D --flagfile=$f --verbose --logtostderr > C:\saf\osq-system.txt 2>&1" | Set-Content C:\saf\osq-system.cmd -Encoding ascii
             schtasks /Create /TN SafOsqDiag /RU SYSTEM /SC ONCE /ST 23:59 /TR "cmd /c C:\saf\osq-system.cmd" /F | Out-Null
             schtasks /Run /TN SafOsqDiag | Out-Null; Start-Sleep 20; schtasks /End /TN SafOsqDiag | Out-Null
             "== SYSTEM, premier plan :"; Get-Content C:\saf\osq-system.txt -Tail 60 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch 'FRN pathname|dispatcher.cpp' }

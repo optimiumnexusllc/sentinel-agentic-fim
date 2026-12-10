@@ -223,7 +223,10 @@ Set-Content -Path "$Data\agent.flags" -Value $flags -Encoding ascii
 
 Step 'Service'
 # osqueryd detects the service control manager by itself: no extra argument.
-$cmd = "`"$bin`" --flagfile=`"$Data\agent.flags`""
+# -D: daemon mode. osquery picks daemon or interactive shell from the binary's
+# name; the renamed (white-label) binary would otherwise start as a shell and,
+# without a console, crash as a service (0xc0000374). Same as the Linux unit.
+$cmd = "`"$bin`" -D --flagfile=`"$Data\agent.flags`""
 if (Get-Service $Service -ErrorAction SilentlyContinue) {
   # registry rather than sc.exe: PowerShell 5.1 mangles embedded quotes passed to native programs
   Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$Service" -Name ImagePath -Value $cmd
@@ -249,7 +252,7 @@ for ($i = 0; $i -lt 45; $i++) {
 }
 if (-not $ok) {
   Write-Host "Le service s'arrête aussitôt démarré. Exécution au premier plan (20 s) pour diagnostic :" -ForegroundColor Yellow
-  $p = Start-Process $bin -ArgumentList "--flagfile=`"$Data\agent.flags`"", '--verbose' -RedirectStandardError "$env:TEMP\saf-agent.err" -RedirectStandardOutput "$env:TEMP\saf-agent.out" -PassThru -WindowStyle Hidden
+  $p = Start-Process $bin -ArgumentList '-D', "--flagfile=`"$Data\agent.flags`"", '--verbose' -RedirectStandardError "$env:TEMP\saf-agent.err" -RedirectStandardOutput "$env:TEMP\saf-agent.out" -PassThru -WindowStyle Hidden
   Start-Sleep 20; if (-not $p.HasExited) { Stop-Process $p -Force }
   Get-Content "$env:TEMP\saf-agent.err" -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^[EWF]\d|unsafe|error|denied' }
   Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7031, 7034 } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
