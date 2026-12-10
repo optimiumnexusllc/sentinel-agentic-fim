@@ -78,8 +78,12 @@ jobs:
         run: |
           Get-Service SentinelFimAgent | Format-List Name, Status, StartType
           Start-Sleep 60
-          Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e $(Get-Date -Format o)"
-          python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --timeout 300
+          # USN journal -> scheduled query (20 s) -> TLS logger (10 s): write again until seen
+          for ($k = 0; $k -lt 8; $k++) {
+            Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e $(Get-Date -Format o)"
+            python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --timeout 45
+            if (-not $LASTEXITCODE) { break }
+          }
           if ($LASTEXITCODE) {
             python tools\e2e\safctl.py hosts
             (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\SentinelFimAgent).ImagePath

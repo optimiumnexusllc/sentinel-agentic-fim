@@ -53,8 +53,13 @@ jobs:
           CMD=$(python3 tools/e2e/safctl.py deploy linux)
           bash -c "$CMD"
           sleep 30
-          sudo python3 -c 'open("/etc/sudoers.d/zz-e2e-server","w").write("e2e ALL=(ALL) NOPASSWD: ALL\n")'
-          SAF_PASSWORD=$SAF_NEW_PASSWORD python3 tools/e2e/safctl.py wait-event --q zz-e2e-server --need-process --timeout 120
+          # first learning of the agent on the server itself can take a while on arm64: write until seen
+          for k in 1 2 3 4 5 6; do
+            sudo python3 -c "open('/etc/sudoers.d/zz-e2e-server-$k','w').write('e2e ALL=(ALL) NOPASSWD: ALL\n')"
+            if SAF_PASSWORD=$SAF_NEW_PASSWORD python3 tools/e2e/safctl.py wait-event --q zz-e2e-server --need-process --timeout 40; then ok=1; break; fi
+          done
+          sudo rm -f /etc/sudoers.d/zz-e2e-server-*
+          test "${ok:-0}" = 1
       - name: Sauvegarde cohérente
         run: |
           sudo sentinel-fim-server-setup backup
