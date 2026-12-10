@@ -127,6 +127,7 @@ Set-Content -Path "$Data\ca.pem" -Value $caPem -Encoding ascii
 Set-Content -Path "$Data\enroll_secret" -Value $env:SAF_SECRET -NoNewline -Encoding ascii
 # SIDs, not names: "Administrators" is "Administrateurs" on a French Windows.
 icacls $Data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null; Check-Native 'icacls (données)'
+icacls $Data /setowner '*S-1-5-32-544' /T /C /Q | Out-Null; Check-Native 'icacls (propriétaire des données)'
 
 Step 'Agent'
 $zip = Join-Path $env:TEMP 'sentinel-fim-agent-windows.zip'
@@ -146,6 +147,10 @@ if (Get-Service $Service -ErrorAction SilentlyContinue) {
 Expand-Archive -Path $zip -DestinationPath $Root -Force
 Remove-Item $zip -Force
 icacls $Root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null; Check-Native 'icacls (binaires)'
+# Owner = BUILTIN\Administrators (not the installing account): osqueryd, run as
+# SYSTEM, refuses to start a binary that is not owned by Administrators/SYSTEM
+# ("unsafe permissions"), and the owner of an extracted file is the user.
+icacls $Root /setowner '*S-1-5-32-544' /T /C /Q | Out-Null; Check-Native 'icacls (propriétaire)'
 
 if ($Edition -eq 'native') {
   $bin = Join-Path $Root 'sentinel-fim-agent.exe'
@@ -231,17 +236,22 @@ sc.exe sidtype $Service unrestricted | Out-Null
 Start-Service $Service
 
 Step 'Vérification'
-$ok = $false
-for ($i = 0; $i -lt 30; $i++) {
+# Running is not enough: a service that stops right after starting is restarted
+# by the recovery actions and would look healthy. The same process must stay up.
+$ok = $false; $pidSeen = 0; $since = $null
+for ($i = 0; $i -lt 45; $i++) {
   Start-Sleep -Seconds 2
-  $s = Get-Service $Service
-  if ($s.Status -ne 'Running') { continue }
-  $log = Get-ChildItem "$Data\log" -Filter '*.INFO*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-  if ($log -and (Select-String -Path $log.FullName -Pattern 'enroll|Enroll|node_key' -Quiet)) { $ok = $true; break }
-  if ($i -ge 10) { $ok = $true; break }
+  $svc = Get-CimInstance Win32_Service -Filter "Name='$Service'"
+  if ($svc.State -ne 'Running' -or -not $svc.ProcessId) { $pidSeen = 0; continue }
+  if ($svc.ProcessId -ne $pidSeen) { $pidSeen = $svc.ProcessId; $since = Get-Date; continue }
+  if (((Get-Date) - $since).TotalSeconds -ge 20) { $ok = $true; break }
 }
 if (-not $ok) {
-  Get-ChildItem "$Data\log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 2 | ForEach-Object { Get-Content $_.FullName -Tail 20 }
-  throw "Le service $Service ne démarre pas : voir $Data\log."
+  Write-Host "Le service s'arrête aussitôt démarré. Exécution au premier plan (20 s) pour diagnostic :" -ForegroundColor Yellow
+  $p = Start-Process $bin -ArgumentList "--flagfile=`"$Data\agent.flags`"", '--verbose' -RedirectStandardError "$env:TEMP\saf-agent.err" -RedirectStandardOutput "$env:TEMP\saf-agent.out" -PassThru -WindowStyle Hidden
+  Start-Sleep 20; if (-not $p.HasExited) { Stop-Process $p -Force }
+  Get-Content "$env:TEMP\saf-agent.err" -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^[EWF]\d|unsafe|error|denied' }
+  Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7031, 7034 } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+  throw "Le service $Service ne reste pas démarré (voir ci-dessus, et la fiche de l'hôte dans la console)."
 }
 Write-Host "==> {{AGENT}} installé et démarré. L'hôte apparaîtra dans la console sous une minute." -ForegroundColor Green

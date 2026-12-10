@@ -279,6 +279,11 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, nodeInvalid)
 		return
 	}
+	if req.LogType == "status" {
+		a.onAgentStatusLog(h, req.Data)
+		writeJSON(w, 200, map[string]any{"node_invalid": false})
+		return
+	}
 	if req.LogType != "result" {
 		writeJSON(w, 200, map[string]any{"node_invalid": false})
 		return

@@ -336,3 +336,53 @@ func (a *App) apiAgentFleet(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(out, func(i, j int) bool { return str(out[i]["hostname"]) < str(out[j]["hostname"]) })
 	writeJSON(w, 200, out)
 }
+
+// onAgentStatusLog keeps the warnings and errors an osquery agent reports
+// about itself (status log), and raises a health alert for a new error: an
+// agent that cannot work (unsafe permissions, refused configuration, failing
+// event publisher) must not stay silent until the next audit.
+func (a *App) onAgentStatusLog(h *Host, data []json.RawMessage) {
+	var created []*Alert
+	a.Store.mu.Lock()
+	for _, raw := range data {
+		var st struct {
+			Severity json.RawMessage `json:"severity"`
+			Message  string          `json:"message"`
+			Filename string          `json:"filename"`
+			Line     json.RawMessage `json:"line"`
+		}
+		if json.Unmarshal(raw, &st) != nil || st.Message == "" {
+			continue
+		}
+		sev := 0
+		fmt.Sscan(strings.Trim(string(st.Severity), `"`), &sev)
+		if sev < 1 {
+			continue
+		}
+		msg := st.Message
+		if len(msg) > 500 {
+			msg = msg[:500] + "…"
+		}
+		line := AgentLogLine{At: time.Now().UTC(), Severity: sev, Message: msg, Where: st.Filename + ":" + strings.Trim(string(st.Line), `"`)}
+		seen := false
+		for _, l := range h.AgentLog {
+			if l.Message == msg && time.Since(l.At) < 24*time.Hour {
+				seen = true
+			}
+		}
+		h.AgentLog = append(h.AgentLog, line)
+		if len(h.AgentLog) > 30 {
+			h.AgentLog = h.AgentLog[len(h.AgentLog)-30:]
+		}
+		if sev >= 2 && !seen {
+			created = append(created, a.agentAlert(h, "Erreur signalée par l'agent", "agent:erreur",
+				fmt.Sprintf("L'agent de %s signale une erreur qui peut l'empêcher de surveiller l'hôte : « %s ».", h.Hostname, msg),
+				[]string{"Corriger la cause indiquée (droits des fichiers de l'agent, configuration, capteur).", "Vérifier dans la fiche de l'hôte que l'agent reste en ligne et transmet des événements.", "Rejouer le contrôle de recette de l'agent sur l'hôte."}, 70))
+		}
+	}
+	a.Store.Put("hosts", h.ID, h)
+	a.Store.mu.Unlock()
+	if len(created) > 0 {
+		a.afterAlerts(created, a.Settings())
+	}
+}

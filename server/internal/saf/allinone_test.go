@@ -1,6 +1,7 @@
 package saf
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,4 +46,31 @@ func TestAdminPasswordFileOneTime(t *testing.T) {
 		}
 	}
 	t.Fatal("compte admin absent")
+}
+
+// osquery reports its own failures in the status log (e.g. a binary with
+// unsafe permissions on Windows): they are kept on the host and raise one
+// health alert, not one per repetition.
+func TestOsqueryStatusLogAlert(t *testing.T) {
+	a := newTestApp(t)
+	h := &Host{ID: "h1", Hostname: "srv-win-01", Platform: "windows", Group: "production"}
+	a.Store.mu.Lock()
+	a.Store.Hosts[h.ID] = h
+	a.Store.mu.Unlock()
+	msg := []byte(`{"severity":"2","filename":"watcher.cpp","line":"709","message":"osqueryd has unsafe permissions: C:\\Program Files\\SENTINEL-FIM\\sentinel-fim-agentd.exe"}`)
+	info := []byte(`{"severity":"0","message":"osquery initialized"}`)
+	a.onAgentStatusLog(h, []json.RawMessage{info, msg})
+	a.onAgentStatusLog(h, []json.RawMessage{msg})
+	if len(h.AgentLog) != 2 || h.AgentLog[0].Severity != 2 {
+		t.Fatalf("journal de l'agent : %+v", h.AgentLog)
+	}
+	n := 0
+	for _, al := range a.Store.Alerts {
+		if al.HostID == h.ID && al.Path == "agent:erreur" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d alerte(s) d'erreur d'agent, attendu 1", n)
+	}
 }

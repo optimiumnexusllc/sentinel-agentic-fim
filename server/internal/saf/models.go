@@ -35,6 +35,7 @@ type Host struct {
 	AgentStatusAt      time.Time         `json:"agent_status_at,omitempty"`
 	AgentCommands      []AgentCommand    `json:"agent_commands,omitempty"`
 	AgentTamperAlerted bool              `json:"agent_tamper_alerted,omitempty"`
+	AgentLog           []AgentLogLine    `json:"agent_log,omitempty"` // agent warnings and errors (osquery status log)
 	Preflight          *preflight.Report `json:"preflight,omitempty"` // eBPF sensor readiness (relay)
 	RealtimeLastSeen   time.Time         `json:"realtime_last_seen"`
 	RealtimeVersion    string            `json:"realtime_version,omitempty"`
@@ -550,4 +551,12 @@ type AuditEntry struct {
 	Detail   string    `json:"detail,omitempty"`
 	PrevHash string    `json:"prev_hash"`
 	Hash     string    `json:"hash"`
+}
+
+// AgentLogLine is a warning or error reported by an agent about itself.
+type AgentLogLine struct {
+	At       time.Time `json:"at"`
+	Severity int       `json:"severity"` // 1 warning, 2 error, 3 fatal
+	Message  string    `json:"message"`
+	Where    string    `json:"where,omitempty"`
 }
