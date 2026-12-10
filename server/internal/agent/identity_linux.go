@@ -196,6 +196,12 @@ func linuxIdentity(pid int64, uid string) *Identity {
 		}
 		if elevators[st.name] {
 			id.Elevation = strings.TrimSuffix(st.name, "-rs")
+			// The account that ran sudo/su/pkexec is the real author: read from
+			// the elevator's parent, which outlives even a very brief child.
+			if inv, err := readProc(st.ppid); err == nil && inv.uid != "" && inv.uid != uid && inv.uid != "0" {
+				h := lookupAccount(inv.uid)
+				id.Human, id.HumanKind = h.name, h.kind
+			}
 			break
 		}
 		p = st.ppid

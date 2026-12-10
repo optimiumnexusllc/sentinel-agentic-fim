@@ -244,12 +244,12 @@ func describeProcess(pid int64) *procInfo {
 	// loginuid: the human account behind sudo/su
 	if au := readTrim(fmt.Sprintf("/proc/%d/loginuid", pid)); au != "" && au != "4294967295" {
 		pi.auid = userName(au)
-		if pi.id != nil && pi.id.Human != "" {
-			pi.auid = pi.id.Human
-		}
-		if pi.auid != pi.user && pi.auid != "" {
-			pi.user = pi.auid + " → " + pi.user
-		}
+	}
+	if pi.id != nil && pi.id.Human != "" {
+		pi.auid = pi.id.Human
+	}
+	if pi.auid != pi.user && pi.auid != "" {
+		pi.user = pi.auid + " → " + pi.user
 	}
 	return pi
 }

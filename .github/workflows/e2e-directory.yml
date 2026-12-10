@@ -51,7 +51,7 @@ jobs:
       - name: Identité sur l'hôte — compte d'annuaire (SSSD) élevé par sudo
         run: |
           sleep 20
-          sudo -u dave -H bash -c 'cd /tmp && sudo -n tee /etc/sudoers.d/zz-e2e-identity >/dev/null <<< "# identité $(date +%s)"'
+          sudo -u dave -H bash -c 'cd /tmp && sudo -n sh -c "echo \"# identité \$(date +%s)\" > /etc/sudoers.d/zz-e2e-identity; sleep 3"'
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-identity --need-identity --timeout 120 | tee /tmp/ev.json
           python3 - <<'EOF'
           import json
