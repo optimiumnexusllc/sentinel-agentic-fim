@@ -16,6 +16,9 @@ jobs:
       - name: Vet + tests (race), navigateur Chromium inclus
         working-directory: server
         run: |
+          # Ubuntu 24.04 forbids unprivileged user namespaces: allow them so that
+          # Chromium runs with its sandbox (never --no-sandbox in the tests)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           GOOS=linux GOARCH=arm64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
@@ -49,7 +52,7 @@ jobs:
           $tokens = $null; $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors) { $errors | Format-List; throw "PowerShell 7 : $($errors.Count) erreur(s)" }
-          powershell.exe -NoProfile -Command "`$e=`$null; [System.Management.Automation.Language.Parser]::ParseFile('$((Resolve-Path $f).Path)',[ref]`$null,[ref]`$e) | Out-Null; if (`$e) { `$e; exit 1 }"
+          powershell.exe -NoProfile -Command "`$e=`$null; [System.Management.Automation.Language.Parser]::ParseFile('$((Resolve-Path $f).Path)',[ref]`$null,[ref]`$e) | Out-Null; if (`$e) { `$e | ForEach-Object { Write-Host (`$_.Extent.StartLineNumber.ToString() + ': ' + `$_.Message) }; exit 1 }"
           if ($LASTEXITCODE) { throw 'Windows PowerShell 5.1 : erreurs de syntaxe' }
       - name: PSScriptAnalyzer (erreurs)
         shell: pwsh

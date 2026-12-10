@@ -276,7 +276,7 @@ func launchBrowser(ctx context.Context, bin, proxy string) (*browserProc, error)
 		"--host-rules=MAP *.gvt1.com 0.0.0.0, MAP *.gvt2.com 0.0.0.0, MAP update.googleapis.com 0.0.0.0, MAP clients2.google.com 0.0.0.0, MAP clientservices.googleapis.com 0.0.0.0, MAP accounts.google.com 0.0.0.0, MAP optimizationguide-pa.googleapis.com 0.0.0.0, MAP safebrowsing.googleapis.com 0.0.0.0, MAP content-autofill.googleapis.com 0.0.0.0",
 		"--metrics-recording-only", "--password-store=basic", "--use-mock-keychain",
 		"--window-size=1366,900", "about:blank"}
-	if os.Geteuid() == 0 {
+	if os.Geteuid() == 0 || os.Getenv("SAF_BROWSER_NO_SANDBOX") == "1" {
 		args = append([]string{"--no-sandbox"}, args...) // Chromium refuses to start its sandbox as root
 	}
 	if proxy != "" {
@@ -295,14 +295,25 @@ func launchBrowser(ctx context.Context, bin, proxy string) (*browserProc, error)
 		os.RemoveAll(dir)
 	}
 	wsURL := make(chan string, 1)
+	exited := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stderr)
 		sent := false
+		var tail []string
 		for sc.Scan() {
-			if l := sc.Text(); !sent && strings.HasPrefix(l, "DevTools listening on ") {
+			l := sc.Text()
+			if !sent && strings.HasPrefix(l, "DevTools listening on ") {
 				wsURL <- strings.TrimPrefix(l, "DevTools listening on ")
 				sent = true
 			}
+			if !sent {
+				if tail = append(tail, l); len(tail) > 6 {
+					tail = tail[1:]
+				}
+			}
+		}
+		if !sent {
+			exited <- strings.Join(tail, " | ")
 		}
 	}()
 	select {
@@ -314,6 +325,12 @@ func launchBrowser(ctx context.Context, bin, proxy string) (*browserProc, error)
 		}
 		bp.cdp = newCDP(ws)
 		return bp, nil
+	case msg := <-exited:
+		bp.stop()
+		if strings.Contains(msg, "No usable sandbox") || strings.Contains(msg, "sandbox") {
+			return nil, fmt.Errorf("le bac à sable du navigateur ne peut pas démarrer (espaces de noms utilisateur interdits par le noyau, par exemple AppArmor sous Ubuntu 24.04) : autoriser Chromium dans AppArmor, ou exécuter le service sous un compte dédié avec SAF_BROWSER_NO_SANDBOX=1 en connaissance de cause — %s", msg)
+		}
+		return nil, fmt.Errorf("le navigateur s'est arrêté au démarrage : %s", msg)
 	case <-time.After(20 * time.Second):
 		bp.stop()
 		return nil, errors.New("le navigateur n'a pas démarré (20 s)")

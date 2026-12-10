@@ -91,7 +91,7 @@ if ($env:SAF_UNINSTALL) {
   }
   if (Get-Service $Service -ErrorAction SilentlyContinue) {
     try { Stop-Service $Service -Force -ErrorAction Stop }
-    catch { throw "Le service est protégé contre l'arrêt : levez la protection depuis la console (Parc → hôte → Agent → Lever la protection), puis relancez la désinstallation." }
+    catch { throw "Le service est protégé contre l'arrêt : levez la protection depuis la console (Parc > hôte > Agent > Lever la protection), puis relancez la désinstallation." }
     sc.exe delete $Service | Out-Null; Check-Native 'sc.exe delete'
   }
   Remove-Item -Recurse -Force $Root, $Data -ErrorAction SilentlyContinue
@@ -140,7 +140,7 @@ if ($env:SAF_PACKAGE_SHA256) {
 }
 if (Get-Service $Service -ErrorAction SilentlyContinue) {
   try { Stop-Service $Service -Force -ErrorAction Stop }
-  catch { throw "Le service $Service est protégé contre l'arrêt : mettez l'agent à jour depuis la console (commande « Mettre à jour »), ou levez la protection (Parc → hôte → Agent) avant de réinstaller." }
+  catch { throw "Le service $Service est protégé contre l'arrêt : mettez l'agent à jour depuis la console (commande « Mettre à jour »), ou levez la protection (Parc > hôte > Agent) avant de réinstaller." }
 }
 Expand-Archive -Path $zip -DestinationPath $Root -Force
 Remove-Item $zip -Force
