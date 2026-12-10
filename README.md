@@ -1,51 +1,141 @@
 # SENTINEL-AGENTIC-FIM
 
-**Surveillance de l'intégrité des fichiers (FIM) pour les environnements bancaires : détection temps réel au niveau du noyau, triage par agent d'analyse, preuves signées pour les auditeurs.**
+**La surveillance d'intégrité des fichiers pensée pour la banque : elle dit ce qui a changé, qui l'a fait, si c'était prévu, ce que cela signifie, et elle le prouve à l'auditeur.**
 
-Produit d'Optimium Nexus LLC, conçu pour être revendu en **marque blanche**.
+[![ci](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml)
+[![e2e-native](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml)
+[![e2e-linux-ebpf](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml)
+[![e2e-llm](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml)
+
+PCI DSS v4.0.1 · DORA · ISO/IEC 27001:2022 · SWIFT CSCF — Linux (x64, arm64) et Windows Server — 100 % on-premise, compatible réseau isolé — **marque blanche**.
+
+Un produit d'Optimium Nexus LLC.
 
 ---
 
-## Ce que fait la plateforme
+## En bref
 
-| Domaine | Fonctions |
-|---|---|
-| **Agents** | **Agent natif SENTINEL** (Linux amd64/arm64, Windows x64 ; 100 % Optimium Nexus, sans composant tiers) : temps réel inotify / ReadDirectoryChangesW, **attribution du programme auteur** sous Linux (fanotify : écritures, créations, suppressions, droits ; empreinte du programme, compte humain derrière sudo, conteneur) et sous Windows (audit NTFS 4663, SACL fusionnée réversible), registre Windows, état d'intégrité persistant et scellé, **détection des changements faits agent arrêté**, **politique centrale signée, commandes à distance signées (dont mise à jour), télémétrie, protection contre l'arrêt**, secrets chiffrés DPAPI ; paquets tar.gz, deb, rpm, zip et **MSI**. Édition alternative osquery + capteur **eBPF** Tetragon avec **blocage** des écritures. |
-| **Attribution « qui-quoi-quand »** | Processus, PID, ligne de commande, compte, conteneur ; fusion automatique des signaux de plusieurs capteurs en un seul événement. |
-| **Score de risque explicable** | Criticité du chemin et de l'actif, hors heures ouvrées, processus interpréteur/réseau, absence de changement approuvé, règles MITRE ATT&CK — chaque point est justifié dans la console. |
-| **Agent d'analyse (« agentic »)** | Système expert embarqué hors ligne pour chaque alerte, et **IA on-premise** (Ollama, vLLM, llama.cpp, Azure privé) qui **mène l'enquête avec des outils en lecture seule** — preuves, références, changements, réputation, vérifications exécutées sur l'hôte — puis rend un verdict sourcé ; questions libres de l'analyste ; chaque étape tracée ; plancher de sécurité, pseudonymisation, aucune action sur le parc. |
-| **Gestion des changements** | Fenêtres de changement (hôtes + chemins + période) ; synchronisation **ServiceNow** et **Jira** par webhook ; régularisation a posteriori qui ferme automatiquement les alertes couvertes. |
-| **Références signées** | Manifestes des empreintes SHA-256 signés **Ed25519**, vérifiables hors ligne avec OpenSSL (dossier auditeur .zip) ; contrôle de dérive quotidien (y compris pour les changements faits pendant qu'un agent était hors ligne) ; **référence automatique à l'enrôlement** ; **référence dorée** par profil et groupe avec score de conformité de la flotte et écarts par hôte. |
-| **Investigation** | Requêtes SQL en direct sur le parc, collecte de fichiers (carving), chronologie, notes, assignation, actions groupées. |
-| **Conformité** | Rapports imprimables **PCI DSS v4.0.1** (11.5.2, 10.x), **DORA** (art. 9-10), **ISO/IEC 27001:2022** (A.8.9, 8.15, 8.16, 8.32), **SWIFT CSCF** (6.2, 6.4). |
-| **Intégrité de l'outil** | Journal d'audit **chaîné SHA-256** et tête signée ; vérification en un clic ; export JSONL. |
-| **Contenu & différences** | Capture des fichiers texte modifiés, historique des versions, visualiseur de différences ; secrets jamais capturés (`nodiff`) et valeurs secrètes masquées avant stockage ; l'agent inspecte les lignes ajoutées (charge distante, shell inversé, sudo, PAM, SSH, web shell…). |
-| **Références vivantes** | Promotion d'un changement accepté dans une nouvelle version signée chaînée à la précédente ; intégration automatique des changements approuvés. |
-| **Réputation** | Catalogue d'empreintes malveillantes (IOC) et de confiance, recherche rétroactive dans l'historique et les références, apprentissage depuis une référence dorée. |
-| **Pages de paiement (PCI 6.4.3 / 11.6.1)** | Trois angles : le HTML servi (inventaire justifié, SHA-256, SRI, en-têtes) ; un **client synthétique** — navigateur réel piloté par le serveur qui saisit une carte de test et observe les scripts injectés à l'exécution, les destinations réseau et l'**exfiltration** du numéro (même encodé) ; les **navigateurs des clients** (CSP + sentinelle en page) relayés par un **collecteur DMZ** : le serveur FIM n'est jamais exposé à Internet. |
-| **Contrôles d'accès PCI 8** | **SSO OpenID Connect** (Entra ID, ADFS, Okta, Ping, Keycloak : PKCE, signature vérifiée, rôles par groupes, MFA attesté par le fournisseur, comptes de secours) ; MFA TOTP avec **QR code** ; inactivité 15 min, verrouillage 30 min, historique de 4 mots de passe, comptes inactifs désactivés à 90 j. |
-| **Gouvernance** | Principe des quatre yeux sur toute opération qui réduit la surveillance ; fenêtres de maintenance récurrentes (Patch Tuesday) ; qualification d'incident majeur DORA avec échéances. |
-| **Défaillances & journaux** | Alerte automatique si un agent ou un capteur se tait (PCI 10.7.2) ; **pré-contrôle du capteur eBPF** sur chaque hôte (noyau, BTF, kprobes, lockdown, capacité de blocage) remonté à la console ; détection de troncature des journaux d'audit et sceaux quotidiens signés (PCI 10.3.4) ; syslog TLS. |
-| **Intégrations** | SIEM (syslog **CEF** UDP/TCP/**TLS**), webhooks Teams / Slack / SOAR, export CSV. |
-| **Console** | Interface sombre « centre de commande », flux temps réel (SSE), palette de commandes `Ctrl K`, sans aucune ressource externe (compatible réseau isolé). RBAC : administrateur, analyste SOC, auditeur. |
+Un outil FIM classique produit des milliers d'alertes « fichier modifié ». L'équipe SOC doit ensuite retrouver qui a fait la modification, vérifier si un changement était approuvé, puis juger si c'est grave.
+
+SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la banque, sans qu'aucune donnée ne sorte** :
+
+```
+ /usr/bin/sudo modifié sur srv-paiement-02 à 02:47
+ ├─ Qui      : /usr/bin/curl (PID 48211), lancé par bash, compte root, humain derrière sudo : j.martin
+ ├─ Prévu ?  : aucun changement ServiceNow ni Jira ne couvre cet hôte à cette heure
+ ├─ Contenu  : l'empreinte ne correspond plus à la référence signée du 03/12
+ ├─ Risque   : 96/100 — binaire système, hors heures ouvrées, outil réseau, règle MITRE ATT&CK
+ └─ Enquête  : l'agent d'analyse a consulté 7 sources et vérifié l'hôte en direct
+               → verdict « malveillant », actions recommandées, chaque étape tracée
+```
+
+*(Exemple illustratif. Le scénario reprend celui que le vrai modèle a instruit pendant la recette `e2e-llm`.)*
+
+---
+
+## Les atouts de SENTINEL-AGENTIC-FIM
+
+### 1. Il sait qui a modifié le fichier, sur Linux comme sur Windows
+Chaque changement est rattaché à son auteur : programme, empreinte SHA-256 du programme, PID, processus parent, ligne de commande, compte, **compte humain derrière `sudo`** et conteneur.
+- **Linux** : fanotify attribue les écritures, et aussi les **créations, suppressions, renommages et changements de droits**. Même un processus déjà terminé est identifié par son nom et son parent.
+- **Windows** : l'agent s'appuie sur l'audit NTFS (événement 4663). Il **ajoute** sa règle d'audit sans jamais remplacer celles de la banque, et la retire à la désinstallation.
+- L'empreinte du programme auteur est comparée au catalogue de réputation : un outil malveillant connu fait monter l'alerte.
+
+### 2. Une IA qui enquête, pas un chatbot, et qui reste chez vous
+L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détails de l'alerte, profil de l'hôte, référence signée, historique du fichier, réputation, changements approuvés, alertes similaires, et vérifications exécutées en direct sur l'hôte. Il rend ensuite un verdict sourcé et des actions recommandées.
+- **Modèles ouverts sur le matériel de la banque** : Ollama, vLLM, llama.cpp ou Azure OpenAI privé. **Validé avec un vrai modèle** (Qwen 2.5 3B) : 7 outils appelés, verdict « malveillant » à 96 %, sur un simple processeur.
+- **Garde-fous** : un plancher de sécurité empêche l'IA de minimiser une alerte critique ; les noms d'hôtes et de comptes sont pseudonymisés avant d'atteindre le modèle ; l'IA ne modifie rien sur le parc ; chaque étape est tracée.
+- **Sans IA**, un système expert embarqué analyse quand même chaque alerte, hors ligne.
+
+### 3. Il fait le tri entre changement prévu et intrusion
+- Rapprochement automatique avec **ServiceNow** et **Jira**.
+- Fenêtres de changement récurrentes (Patch Tuesday, par exemple), et régularisation a posteriori qui ferme les alertes couvertes.
+- **Score de risque explicable** de 0 à 100 : chaque point est justifié dans la console (criticité, heure, type de processus, absence de changement, règles MITRE ATT&CK).
+- Analyse des **lignes ajoutées** : charge distante, shell inversé, sudo, PAM, clés SSH, web shell…
+
+### 4. Des preuves qu'un auditeur peut vérifier seul
+- **Références d'intégrité signées Ed25519**, vérifiables hors ligne avec OpenSSL (le dossier auditeur est un .zip).
+- **Référence dorée** par profil, avec un score de conformité de la flotte et les écarts hôte par hôte.
+- Journal d'audit de la plateforme **chaîné SHA-256**, avec une tête signée et des sceaux quotidiens.
+- Rapports prêts à imprimer pour **PCI DSS v4.0.1, DORA, ISO 27001 et SWIFT CSCF**, plus la qualification d'incident majeur DORA avec ses échéances.
+
+### 5. Des agents durcis, pilotés depuis la console
+- **Un binaire de 7 Mo**, écrit à 100 % par Optimium Nexus, sans composant tiers, autour de 15 à 30 Mo de mémoire.
+- **Rien ne passe inaperçu, même agent arrêté** : l'état d'intégrité est persistant, et les changements faits pendant l'arrêt sont signalés au redémarrage.
+- **Politique centrale signée Ed25519** par groupe : l'agent refuse toute politique non signée par la plateforme.
+- **Commandes à distance signées**, à usage unique et expirant après 24 h : analyse, diagnostic, redémarrage, **mise à jour** (empreinte vérifiée), levée de protection.
+- **Protection contre l'arrêt** sous Windows : un administrateur local ne peut ni arrêter, ni reconfigurer, ni supprimer le service.
+- **Protection de l'état local** :
+  - l'état d'intégrité est **scellé HMAC**, et toute altération déclenche une alerte critique ;
+  - les secrets sont chiffrés **DPAPI** sous Windows ;
+  - le secret d'enrôlement est effacé après usage ;
+  - l'agent refuse de démarrer si ses fichiers sont modifiables par un autre compte.
+- **Alertes de défaillance** : arrêt du service, agent muet (PCI 10.7.2), altération de l'état local.
+- **Paquets prêts à déployer** : deb, rpm (x64 et arm64), tar.gz, zip et **MSI** (GPO, Intune, SCCM). L'installation se fait en une commande, avec l'autorité TLS épinglée et un contrôle de recette.
+
+### 6. Les pages de paiement aussi (PCI 6.4.3 et 11.6.1)
+Les pages de paiement sont surveillées sous trois angles :
+- **le code servi** : inventaire justifié des scripts, SHA-256, SRI, en-têtes ;
+- **un vrai navigateur piloté par le serveur** : il saisit une carte de test et détecte les scripts injectés à l'exécution, les nouvelles destinations et l'**exfiltration du numéro**, même encodé ;
+- **les navigateurs des clients** : CSP et sentinelle en page, relayées par un collecteur en DMZ. Le serveur FIM n'est jamais exposé à Internet.
+
+### 7. Conçu pour l'exploitation bancaire
+- **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
+- **SSO OpenID Connect** (Entra ID, ADFS, Okta, Ping, Keycloak), MFA TOTP par QR code, politique de mots de passe PCI 8, RBAC (administrateur, analyste SOC, auditeur).
+- **Principe des quatre yeux** sur toute opération qui réduit la surveillance : exclusions, suspension, levée de protection, désactivation de l'audit.
+- Intégrations **SIEM** (syslog CEF sur TLS), Teams, Slack et SOAR par webhooks, export CSV.
+- **Marque blanche complète** : nom, couleurs, logo, nom du service et éditeur dans un seul fichier.
+
+---
+
+## Validé en conditions réelles
+
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **10/12/2026, version 1.3.1**.
+
+| Recette | Plateformes | Ce qui est vérifié | Résultat |
+|---|---|---|---|
+| `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
+| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
+| `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
+| `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
+| `e2e-windows` | Windows Server 2022, 2025 | Édition osquery sous Windows | ❌ en cours : utiliser l'agent natif sous Windows |
+
+Également vérifié pendant le développement :
+- référence de 6 646 fichiers signée, puis vérifiée avec OpenSSL ;
+- SSO OIDC face à 9 attaques (`alg: none`, nonce rejoué, audience, émetteur…), toutes refusées ;
+- QR code MFA lu par deux décodeurs indépendants ;
+- exfiltration d'une carte de test encodée en Base64 détectée par le client synthétique ;
+- mise à jour à distance d'un agent réel, empreinte vérifiée.
+
+---
 
 ## Architecture
 
 ```
- Postes & serveurs                                   Serveur SENTINEL (Go, zéro dépendance)
-┌──────────────────────────────┐   TLS 1.2+ (CA      ┌───────────────────────────────────────┐
-│ sentinel-fim-agentd (osquery)│── épinglée) ──────▶ │ API agents osquery (enroll/config/log │
-│  inotify / NTFS / audit      │                     │   /distributed/carve)                 │
-│ sentinel-fim-sensor (eBPF)   │                     │ API relais temps réel                 │
-│ sentinel-fim-relay ──────────│───────────────────▶ │ Moteur : fusion, score, règles, MITRE │
-└──────────────────────────────┘                     │ Agent d'analyse + LLM interne option. │
-         ServiceNow / Jira ── webhooks ────────────▶ │ Changements, références signées       │
-                                                     │ Rapports, audit chaîné, RBAC          │
-         SIEM / Teams / SOAR ◀── CEF / webhooks ──── │ Console web (SPA embarquée)           │
-                                                     └───────────────────────────────────────┘
+ Serveurs et postes                                Serveur SENTINEL (Go, aucune dépendance)
+┌──────────────────────────────────┐  TLS 1.2+   ┌──────────────────────────────────────────┐
+│ Agent natif SENTINEL (défaut)    │  autorité   │ Enrôlement, politique signée, commandes  │
+│  Linux : inotify + fanotify      │  épinglée   │ Moteur : attribution, score, règles,     │
+│  Windows : NTFS + audit 4663     │───────────▶ │   MITRE, rapprochement des changements   │
+│  registre, état scellé           │             │ Références signées, référence dorée      │
+├──────────────────────────────────┤             │ Agent d'analyse ◀──▶ LLM interne (option)│
+│ Édition osquery + Tetragon (eBPF,│───────────▶ │ Rapports, audit chaîné, RBAC, SSO        │
+│  blocage des écritures)          │             │ Console web embarquée                    │
+└──────────────────────────────────┘             └──────────────────────────────────────────┘
+  ServiceNow / Jira ── webhooks ──▶                  ──▶ SIEM (CEF/TLS), Teams, SOAR
+  Navigateurs clients ──▶ collecteur DMZ ◀── relève par le serveur (jamais exposé)
 ```
 
-Détails : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Agents : [docs/AGENTS.md](docs/AGENTS.md). IA : [docs/IA.md](docs/IA.md). **Préparation au déploiement : [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md).** Comparatif avec Tripwire, Qualys, CrowdStrike, Netwrix, Wazuh et matrice de conformité : [docs/CONFORMITE.md](docs/CONFORMITE.md).
+Documentation :
+- [Architecture](docs/ARCHITECTURE.md)
+- [Agents : attribution, gestion centrale, sécurité](docs/AGENTS.md)
+- [IA on-premise](docs/IA.md)
+- [Déploiement](docs/DEPLOIEMENT.md)
+- [Conformité et comparatif avec les solutions du marché](docs/CONFORMITE.md)
+- [Marque blanche](docs/MARQUE-BLANCHE.md)
+- [**Préparation à la production**](docs/MISE-EN-PRODUCTION.md)
+
+---
 
 ## Démarrage rapide
 
@@ -55,64 +145,44 @@ make build
 ./bin/sentinel-fim-server -data ./data -listen :8443 -public-host fim.banque.local -admin-password 'Choisir-Un-Mot-De-Passe!'
 # Console : https://fim.banque.local:8443
 
-# Collecteur DMZ (rapports des navigateurs clients), optionnel
-./bin/sentinel-fim-collector -listen :8445 -tls-cert dmz.pem -tls-key dmz.key -pull-token-file collector.token -pull-from 10.20.0.0/16
-
-# Agents natifs (Linux deb/rpm/tar.gz, Windows zip/MSI) servis par la console
+# Agents natifs (deb, rpm, tar.gz, zip, MSI), servis par la console
 packaging/native/build-native-agent.sh ./data/dist
+# Puis Console → Déploiement : une commande Linux ou PowerShell par groupe d'hôtes
 
-# Démonstration avec un parc simulé (le secret se trouve dans Paramètres → Secrets d'enrôlement)
+# Démonstration avec un parc simulé (secret : Paramètres → Secrets d'enrôlement)
 ./bin/sentinel-fim-sim -server https://localhost:8443 -secret <secret> -itsm-token <jeton> -hosts 16
 ```
 
-Ou avec Docker : `SAF_PUBLIC_HOST=fim.banque.local SAF_ADMIN_PASSWORD='…' docker compose up -d`.
+Avec Docker : `SAF_PUBLIC_HOST=fim.banque.local SAF_ADMIN_PASSWORD='…' docker compose up -d`.
 
-Déploiement des agents, paquets et intégrations : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+Pour l'IA, il suffit d'indiquer dans **Paramètres → IA** l'adresse du serveur d'inférence interne, par exemple un serveur Ollama avec le modèle `qwen2.5:7b`. Le bouton « Tester » vérifie la connexion et la prise en charge des outils.
 
-## Marque blanche
-
-Toute la marque (nom, couleurs, logo, nom de service de l'agent, éditeur) est centralisée dans un fichier JSON chargé au démarrage (`--brand`). Voir [docs/MARQUE-BLANCHE.md](docs/MARQUE-BLANCHE.md) pour la procédure complète et les obligations de licence.
+---
 
 ## Contenu du dépôt
 
 ```
-server/                 serveur, console web, agent natif, relais, collecteur DMZ, simulateur (Go)
-  internal/saf/web/     console (HTML/CSS/JS sans dépendance) et scripts d'installation
-packaging/native/       agents natifs : tar.gz, deb, rpm (amd64, arm64), zip et MSI Windows
-packaging/              édition osquery + Tetragon (Linux .tar.gz/.deb, Windows .zip)
-upstream/               sources amont osquery et Tetragon (sous-modules épinglés)
+server/                 serveur, console, agent natif, relais, collecteur DMZ, simulateur (Go, bibliothèque standard)
+packaging/native/       agents natifs : tar.gz, deb, rpm (amd64, arm64), zip et MSI
+packaging/              édition osquery + Tetragon
+upstream/               sources osquery et Tetragon (sous-modules épinglés)
 brand/                  exemple de charte de marque blanche
-docs/                   architecture, déploiement, marque blanche, sécurité, recette
-tools/                  contrôles hors ligne (options osquery, schéma TracingPolicy) et client de recette
-.github/workflows/      CI + recettes de bout en bout Linux (eBPF réel) et Windows (PowerShell 5.1)
-THIRD_PARTY_NOTICES.md  composants tiers et licences
+docs/                   architecture, agents, IA, déploiement, conformité, mise en production
+tools/                  contrôles hors ligne et client de recette
+.github/workflows/      CI et recettes de bout en bout (un push sur la branche « recette » les lance)
 ```
 
-## État de validation
+---
 
-Validé dans l'environnement de développement :
-- serveur, moteur, console, agents, IA, rapports, audit chaîné : 32 suites de tests automatisés exécutés sans erreur avec le détecteur de concurrence de Go, et parc simulé (16 hôtes) ;
-- **agent osquery officiel 5.25.0** réel : enrôlement, détections, référence de 6 646 fichiers signée puis **vérifiée avec OpenSSL**, dérive, capture de contenu et différences, troncature de journal d'audit ;
-- principe des quatre yeux de bout en bout ; pages de paiement : script modifié, script injecté signalé par CSP ;
-- **QR code MFA** : encodeur interne (ISO/IEC 18004, versions 1 à 40) vérifié par deux décodeurs indépendants (OpenCV et ZXing), y compris sur la capture de la console ;
-- **SSO OIDC** : parcours complet contre un fournisseur d'identité de test (RS256, PS256, ES256, PKCE), et refus vérifiés pour MFA absent, groupe non autorisé, audience, émetteur, expiration, nonce rejoué, `alg: none`, charge utile falsifiée, état CSRF, connexion par mot de passe quand le SSO est obligatoire ;
-- **client synthétique** : Chromium réel ; script injecté après chargement par un bundle compromis, nouvelle destination et numéro de carte de test **exfiltré encodé en Base64** ⇒ alerte critique 100/100 ;
-- **collecteur DMZ et sentinelle en page** : trois sessions Chromium réelles → collecteur → relève par le serveur (autorité épinglée, accusé de réception) ; détection d'un script en ligne injecté après chargement, d'une destination contactée tardivement et d'un formulaire détourné ; empreintes des scripts en ligne identiques entre la sentinelle (navigateur) et le serveur ; une extension vue chez un seul client n'alerte pas ;
-- **pré-contrôle eBPF** : exécuté sur la machine de développement, il diagnostique correctement l'absence de kprobes (`CONFIG_KPROBES` non compilé) qui y empêche Tetragon ;
-- **politiques Tetragon** générées : conformes au schéma CRD `cilium.io/v1alpha1` de la version épinglée (et rejet vérifié d'une politique altérée) ;
-- **agent natif Linux** exécuté réellement : installation par la commande de la console (TLS épinglé, contrôle de recette), référence signée automatique de 1 400 fichiers, écriture attribuée au processus (y compris un processus déjà terminé, via son parent), modification faite pendant l'arrêt détectée au redémarrage, capture de contenu, investigations et vérifications IA exécutées par l'agent, création et suppression attribuées (FID), politique signée, commandes signées dont une mise à jour à distance, alertes d'arrêt et d'altération ; paquets deb, rpm (amd64, arm64) et MSI inspectés, disposition des archives contrôlée ;
-- **agent natif Windows** : compilé et vérifié statiquement, décodage des notifications NTFS testé ; son exécution réelle est confiée au workflow `e2e-native` sur Windows Server 2022 et 2025 (pas de Windows ici) ;
-- **IA on-premise** : enquête complète par outils (dont vérifications sur un hôte réel), repli sans outils, plancher de sécurité, pseudonymisation ; **validée avec un vrai modèle ouvert** (Qwen 2.5 3B, recette `e2e-llm`) ;
-- **options osqueryd** des installeurs Linux et Windows : toutes présentes dans les sources osquery 5.25.0. Ce contrôle a révélé un défaut corrigé (`--service`, option inexistante qui empêchait le service Windows de démarrer).
+## Statut
 
-Recette automatisée fournie, à exécuter sur GitHub Actions une fois le dépôt poussé (impossible dans l'environnement de développement : noyau sans kprobes, pas de Windows) :
-- `e2e-linux-ebpf` : Ubuntu 22.04 et 24.04, paquet agent officiel (osquery + Tetragon), installation par la commande de la console, pré-contrôle, détection temps réel attribuée au processus ;
-- `e2e-native` : agents natifs sur Ubuntu 22.04, 24.04 (x64 et arm64) et Windows Server 2022, 2025 : installation console, temps réel, attribution, registre, changement hors ligne, paquets ;
-- `e2e-llm` : enquête IA avec un vrai modèle ouvert (Ollama) ;
-- `e2e-windows` : Windows Server 2022 et 2025, édition osquery, MSI osquery officiel, installation par la commande de la console sous **Windows PowerShell 5.1**, service, détection NTFS, désinstallation ;
-- `ci` : tests, analyse syntaxique PowerShell 5.1/7 et PSScriptAnalyzer, contrôles hors ligne.
+**Prêt pour un pilote bancaire.** Avant la production, il reste à faire :
+- la signature de code (Authenticode et GPG) ;
+- la recette sur les images de référence de la banque ;
+- le choix et la validation du modèle IA sur son matériel ;
+- un test d'intrusion indépendant.
 
-Statut : **prêt pour le pilote et la recette, pas encore pour la production bancaire** — signature de code, exécution des recettes automatisées, recette sur les images de la banque et test d'intrusion indépendant restent à faire. Détail et critères : [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md).
+Le détail et les critères sont dans [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md).
 
 ## Licence
 
