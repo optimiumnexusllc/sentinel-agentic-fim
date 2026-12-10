@@ -1,15 +1,32 @@
-# SENTINEL-AGENTIC-FIM
+<p align="center">
+  <img src="docs/images/banner.svg" alt="SENTINEL-AGENTIC-FIM — surveillance d'intégrité des fichiers pour la banque" width="100%">
+</p>
 
-**La surveillance d'intégrité des fichiers pensée pour la banque : elle dit ce qui a changé, qui l'a fait, si c'était prévu, ce que cela signifie, et elle le prouve à l'auditeur.**
+<p align="center">
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml/badge.svg?branch=recette" alt="e2e-native"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml/badge.svg?branch=recette" alt="e2e-linux-ebpf"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml/badge.svg?branch=recette" alt="e2e-llm"></a>
+</p>
 
-[![ci](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml)
-[![e2e-native](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml)
-[![e2e-linux-ebpf](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml)
-[![e2e-llm](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml/badge.svg?branch=recette)](https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml)
+<p align="center">
+  <b>Ce qui a changé · qui l'a fait · si c'était prévu · si c'est grave · et la preuve pour l'auditeur.</b><br>
+  Linux (x64, arm64) et Windows Server — 100 % on-premise, compatible réseau isolé — marque blanche.<br>
+  Un produit d'Optimium Nexus LLC.
+</p>
 
-PCI DSS v4.0.1 · DORA · ISO/IEC 27001:2022 · SWIFT CSCF — Linux (x64, arm64) et Windows Server — 100 % on-premise, compatible réseau isolé — **marque blanche**.
+<p align="center">
+  <a href="#les-atouts-de-sentinel-agentic-fim">Atouts</a> ·
+  <a href="#visite-de-la-console">Console</a> ·
+  <a href="#validé-en-conditions-réelles">Validation</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#démarrage-rapide">Démarrage</a> ·
+  <a href="docs/MISE-EN-PRODUCTION.md">Mise en production</a>
+</p>
 
-Un produit d'Optimium Nexus LLC.
+<p align="center">
+  <img src="docs/images/console-tableau-de-bord.png" alt="Centre de commande : posture de sécurité, alertes, activité d'intégrité sur 24 h, conformité continue" width="100%">
+</p>
 
 ---
 
@@ -31,6 +48,8 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 
 *(Exemple illustratif. Le scénario reprend celui que le vrai modèle a instruit pendant la recette `e2e-llm`.)*
 
+<p align="center"><img src="docs/images/pipeline.svg" alt="Détection, attribution, rapprochement, score explicable, enquête IA, preuve signée" width="100%"></p>
+
 ---
 
 ## Les atouts de SENTINEL-AGENTIC-FIM
@@ -41,11 +60,19 @@ Chaque changement est rattaché à son auteur : programme, empreinte SHA-256 du 
 - **Windows** : l'agent s'appuie sur l'audit NTFS (événement 4663). Il **ajoute** sa règle d'audit sans jamais remplacer celles de la banque, et la retire à la désinstallation.
 - L'empreinte du programme auteur est comparée au catalogue de réputation : un outil malveillant connu fait monter l'alerte.
 
+
+<p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte : tâche cron créée par bash puis supprimée par rm, auteur identifié, lignes ajoutées analysées, hypothèses et actions recommandées" width="100%"></p>
+<p align="center"><sub>Alerte réelle de l'agent natif Linux : création d'une tâche cron qui télécharge et exécute une charge distante. L'auteur (<code>bash</code>, compte root) est identifié, la suppression par <code>rm</code> aussi. Les lignes ajoutées sont analysées. Analyse produite ici par le système expert embarqué (sans LLM).</sub></p>
+
 ### 2. Une IA qui enquête, pas un chatbot, et qui reste chez vous
 L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détails de l'alerte, profil de l'hôte, référence signée, historique du fichier, réputation, changements approuvés, alertes similaires, et vérifications exécutées en direct sur l'hôte. Il rend ensuite un verdict sourcé et des actions recommandées.
 - **Modèles ouverts sur le matériel de la banque** : Ollama, vLLM, llama.cpp ou Azure OpenAI privé. **Validé avec un vrai modèle** (Qwen 2.5 3B) : 7 outils appelés, verdict « malveillant » à 96 %, sur un simple processeur.
 - **Garde-fous** : un plancher de sécurité empêche l'IA de minimiser une alerte critique ; les noms d'hôtes et de comptes sont pseudonymisés avant d'atteindre le modèle ; l'IA ne modifie rien sur le parc ; chaque étape est tracée.
 - **Sans IA**, un système expert embarqué analyse quand même chaque alerte, hors ligne.
+
+
+<p align="center"><img src="docs/images/console-alertes.png" alt="File de triage : sévérité, risque, verdict de l'agent d'analyse" width="100%"></p>
+<p align="center"><sub>File de triage : chaque alerte arrive avec son score de risque et le verdict de l'agent d'analyse (malveillance probable, suspect, probablement légitime).</sub></p>
 
 ### 3. Il fait le tri entre changement prévu et intrusion
 - Rapprochement automatique avec **ServiceNow** et **Jira**.
@@ -58,6 +85,18 @@ L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détai
 - **Référence dorée** par profil, avec un score de conformité de la flotte et les écarts hôte par hôte.
 - Journal d'audit de la plateforme **chaîné SHA-256**, avec une tête signée et des sceaux quotidiens.
 - Rapports prêts à imprimer pour **PCI DSS v4.0.1, DORA, ISO 27001 et SWIFT CSCF**, plus la qualification d'incident majeur DORA avec ses échéances.
+
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-references.png" alt="Références d'intégrité signées Ed25519, créées automatiquement à l'enrôlement"></td>
+<td width="50%"><img src="docs/images/console-conformite.png" alt="Rapports PCI DSS v4.0.1, DORA, ISO 27001:2022, SWIFT CSCF"></td>
+</tr>
+<tr>
+<td align="center"><sub>Références signées, créées automatiquement à l'enrôlement de chaque hôte</sub></td>
+<td align="center"><sub>Rapports réglementaires horodatés et tracés</sub></td>
+</tr>
+</table>
 
 ### 5. Des agents durcis, pilotés depuis la console
 - **Un binaire de 7 Mo**, écrit à 100 % par Optimium Nexus, sans composant tiers, autour de 15 à 30 Mo de mémoire.
@@ -73,11 +112,35 @@ L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détai
 - **Alertes de défaillance** : arrêt du service, agent muet (PCI 10.7.2), altération de l'état local.
 - **Paquets prêts à déployer** : deb, rpm (x64 et arm64), tar.gz, zip et **MSI** (GPO, Intune, SCCM). L'installation se fait en une commande, avec l'autorité TLS épinglée et un contrôle de recette.
 
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-agent.png" alt="Télémétrie de l'agent natif et commandes à distance signées avec compte rendu"></td>
+<td width="50%"><img src="docs/images/console-politique-agents.png" alt="Politique d'agents par groupe, signée Ed25519"></td>
+</tr>
+<tr>
+<td align="center"><sub>Agent réel : télémétrie, commandes signées exécutées et leur compte rendu</sub></td>
+<td align="center"><sub>Politique par groupe, signée ; toute réduction de surveillance passe par les quatre yeux</sub></td>
+</tr>
+</table>
+
 ### 6. Les pages de paiement aussi (PCI 6.4.3 et 11.6.1)
 Les pages de paiement sont surveillées sous trois angles :
 - **le code servi** : inventaire justifié des scripts, SHA-256, SRI, en-têtes ;
 - **un vrai navigateur piloté par le serveur** : il saisit une carte de test et détecte les scripts injectés à l'exécution, les nouvelles destinations et l'**exfiltration du numéro**, même encodé ;
 - **les navigateurs des clients** : CSP et sentinelle en page, relayées par un collecteur en DMZ. Le serveur FIM n'est jamais exposé à Internet.
+
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-alerte-eskimming.png" alt="Alerte critique : exfiltration de carte de test détectée par le client synthétique"></td>
+<td width="50%"><img src="docs/images/console-paiement.png" alt="Inventaire des scripts de la page de paiement, script injecté à l'exécution, destination non autorisée"></td>
+</tr>
+<tr>
+<td align="center"><sub>Skimmer injecté par un bundle compromis : la carte de test exfiltrée est détectée, risque 100/100</sub></td>
+<td align="center"><sub>Inventaire PCI 6.4.3 : le script injecté à l'exécution et sa destination apparaissent « à autoriser »</sub></td>
+</tr>
+</table>
 
 ### 7. Conçu pour l'exploitation bancaire
 - **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
@@ -85,6 +148,22 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Principe des quatre yeux** sur toute opération qui réduit la surveillance : exclusions, suspension, levée de protection, désactivation de l'audit.
 - Intégrations **SIEM** (syslog CEF sur TLS), Teams, Slack et SOAR par webhooks, export CSV.
 - **Marque blanche complète** : nom, couleurs, logo, nom du service et éditeur dans un seul fichier.
+
+---
+
+## Visite de la console
+
+| | |
+|---|---|
+| **Centre de commande** | Posture de sécurité, alertes ouvertes, activité d'intégrité sur 24 h, conformité continue, échéances DORA, flux temps réel. |
+| **Alertes** | File de triage, score explicable, analyse de l'agent, hypothèses, actions recommandées, différences de contenu, enquête IA tracée étape par étape, assignation et notes. |
+| **Parc surveillé** | Fiche de chaque hôte : événements, alertes, télémétrie et commandes de l'agent, pré-contrôle du capteur noyau. |
+| **Investigation live** | Requêtes SQL en direct sur le parc, collecte de fichiers, chronologie. |
+| **Pages de paiement** | Inventaire des scripts, destinations réseau, en-têtes, client synthétique, navigateurs des clients. |
+| **Gouvernance** | Approbations (quatre yeux), changements ITSM, références signées, réputation des empreintes, conformité, journal d'audit chaîné. |
+| **Configuration** | Profils FIM, règles de détection, déploiement en une commande, politiques des agents, IA, SSO, utilisateurs. |
+
+<sub>Captures réelles de la console 1.3.1. Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 15 hôtes), plus un agent natif réel (<code>vm</code>) et une page de paiement de démonstration servie en local.</sub>
 
 ---
 
@@ -111,20 +190,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 
 ## Architecture
 
-```
- Serveurs et postes                                Serveur SENTINEL (Go, aucune dépendance)
-┌──────────────────────────────────┐  TLS 1.2+   ┌──────────────────────────────────────────┐
-│ Agent natif SENTINEL (défaut)    │  autorité   │ Enrôlement, politique signée, commandes  │
-│  Linux : inotify + fanotify      │  épinglée   │ Moteur : attribution, score, règles,     │
-│  Windows : NTFS + audit 4663     │───────────▶ │   MITRE, rapprochement des changements   │
-│  registre, état scellé           │             │ Références signées, référence dorée      │
-├──────────────────────────────────┤             │ Agent d'analyse ◀──▶ LLM interne (option)│
-│ Édition osquery + Tetragon (eBPF,│───────────▶ │ Rapports, audit chaîné, RBAC, SSO        │
-│  blocage des écritures)          │             │ Console web embarquée                    │
-└──────────────────────────────────┘             └──────────────────────────────────────────┘
-  ServiceNow / Jira ── webhooks ──▶                  ──▶ SIEM (CEF/TLS), Teams, SOAR
-  Navigateurs clients ──▶ collecteur DMZ ◀── relève par le serveur (jamais exposé)
-```
+<p align="center"><img src="docs/images/architecture.svg" alt="Architecture : agents, serveur SENTINEL, LLM interne, ITSM, SIEM, collecteur DMZ" width="100%"></p>
 
 Documentation :
 - [Architecture](docs/ARCHITECTURE.md)

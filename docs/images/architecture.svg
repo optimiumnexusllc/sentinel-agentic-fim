@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 600" width="1280" height="600" font-family="Segoe UI, -apple-system, system-ui, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#22d3ee"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#a78bfa"/></marker>
+  </defs>
+  <rect width="1280" height="600" rx="20" fill="#070b16"/>
+  <!-- zone banque -->
+  <rect x="24" y="24" width="1232" height="552" rx="16" fill="none" stroke="#78a0ff" stroke-opacity=".18" stroke-dasharray="6 6"/>
+  <text x="44" y="52" font-size="13" font-weight="700" fill="#64779b" letter-spacing="3">RÉSEAU DE LA BANQUE — AUCUNE DONNÉE NE SORT</text>
+  <!-- agents -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="50" y="80" width="330" height="190" rx="14" fill="#0b1222" stroke="#22d3ee" stroke-opacity=".5"/>
+    <text x="70" y="112" font-size="17" font-weight="700">Agent natif SENTINEL</text>
+    <text x="70" y="134" font-size="12.5" fill="#22d3ee" font-weight="700" letter-spacing="1.5">ÉDITION PAR DÉFAUT · 7 Mo · GO</text>
+    <text x="70" y="164" fill="#9fb0cf">Linux : inotify + fanotify (FID)</text>
+    <text x="70" y="188" fill="#9fb0cf">Windows : NTFS + audit 4663</text>
+    <text x="70" y="212" fill="#9fb0cf">Registre, état scellé HMAC</text>
+    <text x="70" y="236" fill="#9fb0cf">Politique et commandes signées</text>
+    <text x="70" y="258" fill="#9fb0cf">Protection contre l'arrêt</text>
+    <rect x="50" y="290" width="330" height="110" rx="14" fill="#0b1222" stroke="#78a0ff" stroke-opacity=".35"/>
+    <text x="70" y="322" font-size="17" font-weight="700">Édition osquery + Tetragon</text>
+    <text x="70" y="350" fill="#9fb0cf">Capteur eBPF noyau (Linux)</text>
+    <text x="70" y="374" fill="#9fb0cf">Blocage des écritures</text>
+    <rect x="50" y="420" width="330" height="130" rx="14" fill="#0b1222" stroke="#fbbf24" stroke-opacity=".4"/>
+    <text x="70" y="452" font-size="17" font-weight="700">Pages de paiement</text>
+    <text x="70" y="478" fill="#9fb0cf">Navigateur synthétique (serveur)</text>
+    <text x="70" y="502" fill="#9fb0cf">Navigateurs clients → collecteur DMZ</text>
+    <text x="70" y="526" fill="#9fb0cf">PCI DSS 6.4.3 / 11.6.1</text>
+  </g>
+  <!-- server -->
+  <rect x="470" y="80" width="400" height="470" rx="16" fill="#0b1222" stroke="url(#lg)" stroke-width="2"/>
+  <g transform="translate(492 96) scale(.62)"><path d="M32 3 56 13v18c0 15-10 25-24 30C18 56 8 46 8 31V13z" fill="#060a14" stroke="url(#lg)" stroke-width="3.5"/><circle cx="32" cy="31" r="10" fill="none" stroke="url(#lg)" stroke-width="3"/><circle cx="32" cy="31" r="4" fill="#22d3ee"/></g>
+  <text x="540" y="122" font-size="19" font-weight="800" fill="#e6edf9">Serveur SENTINEL</text>
+  <text x="540" y="142" font-size="12.5" font-weight="700" fill="#22d3ee" letter-spacing="1.5">GO · AUCUNE DÉPENDANCE</text>
+  <g font-size="14.5" fill="#e6edf9">
+    <g transform="translate(492 166)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Enrôlement · politique signée · commandes</text></g>
+    <g transform="translate(492 220)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Moteur : attribution, score, MITRE, règles</text></g>
+    <g transform="translate(492 274)"><rect width="356" height="46" rx="10" fill="#a78bfa" fill-opacity=".10"/><text x="16" y="29">Agent d'analyse — enquête par outils</text></g>
+    <g transform="translate(492 328)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Références signées Ed25519 · réf. dorée</text></g>
+    <g transform="translate(492 382)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Rapports PCI · DORA · ISO · SWIFT</text></g>
+    <g transform="translate(492 436)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Audit chaîné SHA-256 · RBAC · SSO · 4 yeux</text></g>
+    <g transform="translate(492 490)"><rect width="356" height="46" rx="10" fill="#22d3ee" fill-opacity=".07"/><text x="16" y="29">Console web embarquée (réseau isolé)</text></g>
+  </g>
+  <!-- right side -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="960" y="80" width="270" height="130" rx="14" fill="#0b1222" stroke="#a78bfa" stroke-opacity=".6"/>
+    <text x="980" y="112" font-size="17" font-weight="700">LLM interne (option)</text>
+    <text x="980" y="140" fill="#9fb0cf">Ollama · vLLM · llama.cpp</text>
+    <text x="980" y="164" fill="#9fb0cf">Azure OpenAI privé</text>
+    <text x="980" y="188" fill="#9fb0cf">données pseudonymisées</text>
+    <rect x="960" y="240" width="270" height="110" rx="14" fill="#0b1222" stroke="#7fa7f5" stroke-opacity=".5"/>
+    <text x="980" y="272" font-size="17" font-weight="700">ITSM</text>
+    <text x="980" y="300" fill="#9fb0cf">ServiceNow · Jira</text>
+    <text x="980" y="324" fill="#9fb0cf">changements approuvés</text>
+    <rect x="960" y="380" width="270" height="170" rx="14" fill="#0b1222" stroke="#34d399" stroke-opacity=".5"/>
+    <text x="980" y="412" font-size="17" font-weight="700">SOC et auditeurs</text>
+    <text x="980" y="440" fill="#9fb0cf">SIEM : syslog CEF sur TLS</text>
+    <text x="980" y="464" fill="#9fb0cf">Teams · Slack · SOAR</text>
+    <text x="980" y="488" fill="#9fb0cf">Dossier auditeur vérifiable</text>
+    <text x="980" y="512" fill="#9fb0cf">hors ligne (OpenSSL)</text>
+  </g>
+  <!-- arrows -->
+  <g stroke-width="2.2" fill="none">
+    <path d="M382 175 H466" stroke="#22d3ee" marker-end="url(#a)"/>
+    <path d="M382 345 H466" stroke="#22d3ee" marker-end="url(#a)"/>
+    <path d="M382 485 H466" stroke="#22d3ee" marker-end="url(#a)"/>
+    <path d="M872 145 H956" stroke="#a78bfa" marker-end="url(#b)"/><path d="M956 160 H876" stroke="#a78bfa" marker-end="url(#b)"/>
+    <path d="M956 295 H876" stroke="#22d3ee" marker-end="url(#a)"/>
+    <path d="M872 465 H956" stroke="#22d3ee" marker-end="url(#a)"/>
+  </g>
+  <g font-size="12" fill="#64779b"><text x="388" y="166">TLS 1.2+</text><text x="388" y="194">CA épinglée</text><text x="888" y="134">outils</text><text x="886" y="286">webhooks</text><text x="886" y="456">CEF / API</text></g>
+</svg>

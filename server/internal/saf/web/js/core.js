@@ -136,6 +136,7 @@ SAF.del = (u) => SAF.api("DELETE", u);
 SAF.can = (role) => ({ auditor: 1, analyst: 2, admin: 3 }[SAF.state.me?.role] || 0) >= ({ auditor: 1, analyst: 2, admin: 3 }[role] || 9);
 
 /* ---------- toasts ---------- */
+SAF.toasted = new Set();
 SAF.toast = function (title, body, kind = "", onclick) {
   const t = document.createElement("div");
   t.className = "toast " + kind;
@@ -144,7 +145,9 @@ SAF.toast = function (title, body, kind = "", onclick) {
     if (onclick) onclick();
     t.remove();
   });
-  $("#toasts").appendChild(t);
+  const box = $("#toasts");
+  box.appendChild(t);
+  while (box.children.length > 4) box.firstElementChild.remove(); // a burst never covers the screen
   setTimeout(() => t.remove(), kind === "crit" ? 9000 : 4500);
 };
 SAF.err = (e) => {
@@ -334,8 +337,9 @@ SAF.connectStream = function () {
   es.onmessage = (m) => {
     let msg;
     try { msg = JSON.parse(m.data); } catch (e) { return; }
-    if (msg.type === "alert" && msg.data.count === 1 && msg.data.status === "new" && Date.now() - new Date(msg.data.created_at).getTime() < 15000) {
+    if (msg.type === "alert" && msg.data.count === 1 && msg.data.status === "new" && Date.now() - new Date(msg.data.created_at).getTime() < 15000 && !SAF.toasted.has(msg.data.id)) {
       const a = msg.data;
+      SAF.toasted.add(a.id); // an alert is republished as its analysis completes: one toast only
       SAF.toast(`${SEV_FR[a.severity]} · ${a.title}`, `${a.hostname} — ${a.path}`, a.severity === "critical" ? "crit" : "", () => SAF.go(`#/alertes/${a.id}`));
       SAF.refreshBadge();
     } else if (msg.type === "approval") {

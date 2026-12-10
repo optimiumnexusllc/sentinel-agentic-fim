@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -55,7 +56,8 @@ func main() {
 		MaxHeaderBytes: 64 << 10,
 	}
 	go func() {
-		log.Printf("%s %s — console : https://%s%s", app.Brand.Name, saf.Version, cfg.PublicHost, cfg.Listen)
+		_, port, _ := strings.Cut(cfg.Listen, ":")
+		log.Printf("%s %s — console : https://%s:%s", app.Brand.Name, saf.Version, strings.Split(cfg.PublicHost, ",")[0], port)
 		var err error
 		if cfg.DevInsecure {
 			log.Printf("ATTENTION : HTTP clair (mode développement)")
