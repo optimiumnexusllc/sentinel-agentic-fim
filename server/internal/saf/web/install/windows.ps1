@@ -67,7 +67,8 @@ function Test-Prereqs {
   $ntfs = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.FileSystem -ne 'NTFS' } | ForEach-Object { $_.DeviceID })
   $r += [pscustomobject]@{ Contrôle = 'Journal USN (NTFS)'; État = if ($ntfs.Count -eq 0) { 'OK' } else { 'ATTENTION' }; Détail = if ($ntfs.Count) { "volumes non NTFS non surveillés en temps réel : $($ntfs -join ', ')" } else { 'tous les volumes locaux sont NTFS' } }
   $port = [int]('{{SERVER_PORT}}')
-  $tcp = Test-NetConnection -ComputerName '{{SERVER_HOST}}' -Port $port -WarningAction SilentlyContinue -InformationLevel Quiet
+  $srvHost = '{{SERVER_HOST}}'   # substituted by the server when the script is served
+  $tcp = Test-NetConnection -ComputerName $srvHost -Port $port -WarningAction SilentlyContinue -InformationLevel Quiet
   $r += [pscustomobject]@{ Contrôle = 'Flux vers le serveur'; État = if ($tcp) { 'OK' } else { 'ÉCHEC' }; Détail = "{{SERVER_HOST}}:$port (TCP)" }
   $av = Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue | Select-Object -First 1
   $r += [pscustomobject]@{ Contrôle = 'Antivirus / EDR'; État = 'INFO'; Détail = if ($av) { "$($av.displayName) : exclure $Root\sentinel-fim-agentd.exe de l'analyse comportementale si nécessaire" } else { 'aucun produit déclaré au centre de sécurité (normal sur Windows Server)' } }
