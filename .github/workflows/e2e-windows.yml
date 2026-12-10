@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: true }   # upstream licences shipped with the agent
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Construire le serveur
@@ -52,9 +53,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force C:\saf\dist | Out-Null
           Copy-Item dist\sentinel-fim-agent-osquery-windows.zip C:\saf\dist\
-          $env:SAF_ADMIN_PASSWORD = 'E2e-Password-2026!'
-          Start-Process dist\sentinel-fim-server.exe -ArgumentList '-data','C:\saf','-listen',':8443','-public-host','localhost' -RedirectStandardError C:\saf\server.err -RedirectStandardOutput C:\saf\server.out
-          Start-Sleep 8
+          ./tools/e2e/start-server.ps1 -Exe dist\sentinel-fim-server.exe -Password 'E2e-Password-2026!'
       - name: Pré-contrôles (mode recette, sans modification)
         shell: powershell
         run: |

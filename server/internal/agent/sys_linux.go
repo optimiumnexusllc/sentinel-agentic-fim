@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -186,14 +187,21 @@ func exePath(pid int64) string {
 	return strings.TrimSuffix(p, " (deleted)")
 }
 
-var userCache = map[string]string{}
+// userCache is read by the fanotify and FID readers concurrently.
+var (
+	userCache   = map[string]string{}
+	userCacheMu sync.Mutex
+)
 
 func userName(uid string) string {
 	if uid == "" || uid == "4294967295" {
 		return ""
 	}
-	if n, ok := userCache[uid]; ok {
-		return n
+	userCacheMu.Lock()
+	n0, ok := userCache[uid]
+	userCacheMu.Unlock()
+	if ok {
+		return n0
 	}
 	n := ""
 	if f, err := os.Open("/etc/passwd"); err == nil {
@@ -210,7 +218,9 @@ func userName(uid string) string {
 	if n == "" {
 		n = "uid " + uid
 	}
+	userCacheMu.Lock()
 	userCache[uid] = n
+	userCacheMu.Unlock()
 	return n
 }
 
