@@ -1,4 +1,4 @@
-# {{BRAND}} — installation de l'agent Windows (v{{VERSION}})
+﻿# {{BRAND}} — installation de l'agent Windows (v{{VERSION}})
 # PowerShell 5.1+ administrateur. Commande fournie par la console (Déploiement) :
 #   $env:SAF_SECRET='...'; $env:SAF_CA_SHA256='...'; <amorce TLS épinglée>; iex (...DownloadString('https://{{SERVER_HOST}}:{{SERVER_PORT}}/install/windows.ps1'))
 # Variables :

@@ -4,6 +4,7 @@
 package saf
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -2034,6 +2035,9 @@ func (a *App) installScript(name string) http.HandlerFunc {
 		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
 		rep := strings.NewReplacer("{{SERVER_HOST}}", host, "{{SERVER_PORT}}", nz(port, "443"), "{{CA_SHA256}}", a.caFP,
 			"{{BRAND}}", a.Brand.Name, "{{AGENT}}", a.Brand.AgentName, "{{VERSION}}", Version)
+		// the file carries a UTF-8 BOM so that Windows PowerShell 5.1 reads it
+		// correctly when saved and run locally; served text has none (iex)
+		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte(rep.Replace(string(b))))
 	}
