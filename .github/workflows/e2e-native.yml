@@ -42,7 +42,9 @@ jobs:
         run: |
           sleep 30
           sudo python3 -c 'open("/etc/sudoers.d/zz-e2e-native","w").write("e2e ALL=(ALL) NOPASSWD: ALL\n")'
-          python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
+            sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
+            python3 tools/e2e/safctl.py agent-status; exit 1; }
       - name: Changement fait pendant l'arrêt de l'agent
         run: |
           sudo systemctl stop sentinel-fim-agent
@@ -101,8 +103,12 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          if (-not (Test-NetConnection localhost -Port 8443 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+            Write-Host 'Serveur arrêté entre deux étapes :'; Get-Process sentinel-fim-server -ErrorAction SilentlyContinue
+            Get-Content C:\saf\server.err, C:\saf\server.out -Tail 40 -ErrorAction SilentlyContinue
+          }
           $cmd = python tools\e2e\safctl.py deploy windows
-          if ($LASTEXITCODE) { throw 'console inaccessible' }
+          if ($LASTEXITCODE) { Get-Content C:\saf\server.err -Tail 40 -ErrorAction SilentlyContinue; throw 'console inaccessible' }
           Invoke-Expression $cmd
           Get-Service SentinelFimAgent | Format-List Name, Status, StartType
       - name: Détection NTFS temps réel et registre

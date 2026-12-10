@@ -35,7 +35,14 @@ jobs:
           foreach ($u in @("https://github.com/osquery/osquery/releases/download/$v/osquery-$v.msi", "https://pkg.osquery.io/windows/osquery-$v.msi")) {
             try { Invoke-WebRequest $u -OutFile osq.msi -ErrorAction Stop; Write-Host "osquery : $u"; $got = $true; break } catch { Write-Host "absent : $u ($($_.Exception.Response.StatusCode))" }
           }
-          if (-not $got) { gh release view $v -R osquery/osquery --json assets --jq '.assets[].name'; throw "MSI osquery $v introuvable" }
+          if (-not $got) {
+            # some osquery releases ship no Windows MSI: take the newest release that has one
+            $alt = gh release list -R osquery/osquery --limit 15 --json tagName --jq '.[].tagName' | ForEach-Object {
+              $t = $_; if (gh release view $t -R osquery/osquery --json assets --jq '.assets[].name' | Select-String -SimpleMatch "osquery-$t.msi") { $t } } | Select-Object -First 1
+            if (-not $alt) { throw "aucun MSI osquery publié" }
+            Write-Warning "osquery $v n'a pas de MSI Windows : recette avec osquery $alt"
+            Invoke-WebRequest "https://github.com/osquery/osquery/releases/download/$alt/osquery-$alt.msi" -OutFile osq.msi -ErrorAction Stop
+          }
           Start-Process msiexec -Wait -ArgumentList '/a', "$PWD\osq.msi", '/qn', "TARGETDIR=$PWD\osqx"
           $exe = Get-ChildItem osqx -Recurse -Filter osqueryd.exe | Select-Object -First 1
           (Get-AuthenticodeSignature $exe.FullName) | Format-List Status, SignerCertificate
