@@ -17,6 +17,8 @@ jobs:
         working-directory: server
         run: |
           go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
+          GOOS=linux GOARCH=arm64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           go test -race -count=1 ./...
       - name: Options osqueryd des installeurs ↔ sources osquery épinglées
         run: python3 tools/check_osquery_flags.py

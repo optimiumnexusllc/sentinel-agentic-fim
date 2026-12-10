@@ -1,0 +1,35 @@
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — agent natif d'intégrité des fichiers
+Documentation=https://optimiumnexus.example/sentinel-agentic-fim
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=10min
+StartLimitBurst=20
+
+[Service]
+Type=simple
+ExecStart=/opt/sentinel-fim/bin/sentinel-fim-agent run -config /etc/sentinel-fim/agent.json
+Restart=always
+RestartSec=5
+# Low impact on production workloads
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+CPUQuota=25%
+MemoryMax=512M
+# Least privilege: read every file, observe writers, nothing else.
+# No filesystem namespacing (ProtectSystem/ProtectHome) on purpose: the
+# agent must see the host's real mounts to monitor and attribute changes.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_ADMIN CAP_SYS_PTRACE
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

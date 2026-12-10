@@ -29,8 +29,9 @@ type Host struct {
 	EnrolledAt       time.Time         `json:"enrolled_at"`
 	LastSeen         time.Time         `json:"last_seen"`
 	LastConfigAt     time.Time         `json:"last_config_at"`
-	RealtimeSensor   bool              `json:"realtime_sensor"`     // Tetragon relay attached
-	Preflight        *preflight.Report `json:"preflight,omitempty"` // eBPF sensor readiness (relay)
+	RealtimeSensor   bool              `json:"realtime_sensor"`      // Tetragon relay attached
+	AgentKind        string            `json:"agent_kind,omitempty"` // native (SENTINEL agent) | osquery
+	Preflight        *preflight.Report `json:"preflight,omitempty"`  // eBPF sensor readiness (relay)
 	RealtimeLastSeen time.Time         `json:"realtime_last_seen"`
 	RealtimeVersion  string            `json:"realtime_version,omitempty"`
 	Criticality      int               `json:"criticality"` // 1..4 business criticality of the asset
@@ -210,6 +211,14 @@ type Analysis struct {
 	Context     []string  `json:"context"` // context collected automatically by the agent
 	GeneratedBy string    `json:"generated_by"`
 	GeneratedAt time.Time `json:"generated_at"`
+	// on-premise AI investigation
+	Evidence       []string  `json:"evidence,omitempty"`
+	AITrace        []AIStep  `json:"ai_trace,omitempty"`
+	AIModel        string    `json:"ai_model,omitempty"`
+	AIAt           time.Time `json:"ai_at,omitempty"`
+	AIMillis       int64     `json:"ai_ms,omitempty"`
+	AIError        string    `json:"ai_error,omitempty"`
+	AIDisagreement string    `json:"ai_disagreement,omitempty"`
 }
 
 type Alert struct {
@@ -499,7 +508,15 @@ type Settings struct {
 	AutoInvestigate bool        `json:"auto_investigate"`
 	LLMEndpoint     string      `json:"llm_endpoint"` // OpenAI-compatible, on-premise
 	LLMModel        string      `json:"llm_model"`
-	LLMKey          string      `json:"llm_key"`
+	LLMKey          string      `json:"llm_key"`          // sealed at rest
+	LLMProvider     string      `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
+	LLMCA           string      `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
+	LLMTimeoutSec   int         `json:"llm_timeout_sec"`
+	LLMMaxSteps     int         `json:"llm_max_steps"`
+	LLMConcurrency  int         `json:"llm_concurrency"`
+	LLMMinSeverity  string      `json:"llm_min_severity"` // automatic investigation threshold
+	LLMHostChecks   bool        `json:"llm_host_checks"`  // allow read-only live checks on endpoints
+	LLMPseudonymize bool        `json:"llm_pseudonymize"`
 	LiveQuery       bool        `json:"live_query"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	SchemaVersion   int         `json:"schema_version"`

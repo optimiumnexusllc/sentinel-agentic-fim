@@ -7,7 +7,7 @@
 # official zip). The binary is renamed, its licence is shipped alongside.
 #
 # Usage: packaging/build-windows-agent.sh <path/to/osqueryd.exe> [out-dir]
-# Produces: sentinel-fim-agent-windows.zip (served by the server under /download/)
+# Produces: sentinel-fim-agent-osquery-windows.zip (osquery edition; the default is the native agent) (served by the server under /download/)
 set -euo pipefail
 EXE=${1:?chemin de osqueryd.exe requis}
 OUT=${2:-dist}
@@ -19,6 +19,6 @@ cp "$ROOT/upstream/osquery/LICENSE-Apache-2.0" "$WORK/pkg/LICENSES/osquery-LICEN
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$WORK/pkg/LICENSES/"
 grep -oP 'Version = "\K[^"]+' "$ROOT/server/internal/saf/brand.go" > "$WORK/pkg/VERSION"
 ( cd "$WORK/pkg" && python3 -c "import shutil; shutil.make_archive('../agent','zip','.')" )
-cp "$WORK/agent.zip" "$OUT/sentinel-fim-agent-windows.zip"
-( cd "$OUT" && sha256sum sentinel-fim-agent-windows.zip >> SHA256SUMS )
-echo "==> $OUT/sentinel-fim-agent-windows.zip"
+cp "$WORK/agent.zip" "$OUT/sentinel-fim-agent-osquery-windows.zip"
+( cd "$OUT" && sha256sum sentinel-fim-agent-osquery-windows.zip >> SHA256SUMS )
+echo "==> $OUT/sentinel-fim-agent-osquery-windows.zip"

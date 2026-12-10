@@ -4,8 +4,8 @@
 # Démarrage : docker compose up -d   →   https://<SAF_PUBLIC_HOST>:8443
 services:
   sentinel-fim:
-    build: .
-    image: sentinel-agentic-fim:1.0.0
+    build: { context: ., target: server }
+    image: sentinel-agentic-fim:1.2.0
     restart: unless-stopped
     ports:
       - "8443:8443"
@@ -26,10 +26,46 @@ services:
   #   docker compose --profile demo up -d
   simulator:
     profiles: ["demo"]
-    image: sentinel-agentic-fim:1.0.0
+    image: sentinel-agentic-fim:1.2.0
     entrypoint: ["/usr/local/bin/sentinel-fim-sim"]
     command: ["-server", "https://sentinel-fim:8443", "-secret", "${SAF_DEMO_SECRET:-}", "-hosts", "16"]
     depends_on: [sentinel-fim]
 
+  # IA on-premise (profil « ia ») : serveur d'inférence Ollama dans le périmètre.
+  #   docker compose --profile ia up -d
+  #   docker compose exec ollama ollama pull qwen2.5:14b-instruct   (ou mistral-small, llama3.1:8b)
+  #   Console → Paramètres → Agent IA : URL http://ollama:11434/v1, modèle qwen2.5:14b-instruct
+  # GPU NVIDIA : décommenter « deploy » (nvidia-container-toolkit requis). Sans GPU, préférer un modèle 7-8B.
+  # Hors ligne : importer les poids (fichier GGUF + Modelfile) depuis un support validé, sans accès Internet.
+  ollama:
+    profiles: ["ia"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+      OLLAMA_NUM_PARALLEL: "2"
+    volumes:
+      - saf-models:/root/.ollama
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # Client synthétique des pages de paiement : image avec Chromium (profil « paiement »)
+  sentinel-fim-browser:
+    profiles: ["paiement"]
+    build: { context: ., target: server-browser }
+    image: sentinel-agentic-fim-browser:1.2.0
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      SAF_PUBLIC_HOST: ${SAF_PUBLIC_HOST:-localhost}
+      SAF_ADMIN_PASSWORD: ${SAF_ADMIN_PASSWORD:-}
+    volumes:
+      - saf-data:/var/lib/sentinel-fim
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   saf-data:
+  saf-models:

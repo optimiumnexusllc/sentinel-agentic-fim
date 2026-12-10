@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SENTINEL-AGENTIC-FIM — native Windows agent (MSI, built with wixl or WiX).
+     Installs the agent and its service. The configuration (agent.json, ca.pem,
+     enroll_secret) is written by install\windows.ps1 or deployed by GPO/Intune
+     into %ProgramData%\SENTINEL-FIM before the service starts. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="SENTINEL-AGENTIC-FIM Agent" Language="1036" Codepage="1252" Version="@VERSION@"
+           Manufacturer="Optimium Nexus LLC" UpgradeCode="7C1B3D52-6E0A-4F35-9C7E-2E5B8A0F4D21">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="Agent natif d'intégrité des fichiers" Manufacturer="Optimium Nexus LLC" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." />
+    <Media Id="1" Cabinet="agent.cab" EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="SENTINEL-FIM">
+          <Component Id="AgentExe" Guid="3E2F0C5D-8B71-4A0E-9F2C-6D1A7B4E9C30" Win64="yes">
+            <File Id="AgentExeFile" Name="sentinel-fim-agent.exe" Source="sentinel-fim-agent.exe" KeyPath="yes" />
+            <ServiceInstall Id="AgentService" Name="SentinelFimAgent" DisplayName="SENTINEL-AGENTIC-FIM Agent"
+                            Description="Surveillance de l'intégrité des fichiers et du registre" Type="ownProcess" Start="auto"
+                            ErrorControl="normal" Account="LocalSystem"
+                            Arguments="service -config &quot;[CommonAppDataFolder]SENTINEL-FIM\agent.json&quot;" />
+            <ServiceControl Id="AgentServiceControl" Name="SentinelFimAgent" Stop="both" Remove="uninstall" Wait="yes" />
+          </Component>
+          <Component Id="Notices" Guid="B5D7A1E2-4C3F-4E8B-A6D9-0F2E1C7B8A45" Win64="yes">
+            <File Id="NoticeFile" Name="LICENSE.txt" Source="LICENSE.txt" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="AgentExe" />
+      <ComponentRef Id="Notices" />
+    </Feature>
+  </Product>
+</Wix>

@@ -11,11 +11,11 @@ func defaultSettings() *Settings {
 		BusinessDays: []int{1, 2, 3, 4, 5}, Timezone: "Europe/Paris", AggregateMins: 15,
 		RetentionDays: 400, SyslogProto: "udp", AutoInvestigate: true, LiveQuery: true,
 		UpdatedAt: time.Now().UTC(), SchemaVersion: schemaVersion,
-		HealthMinutes: 15, RequireMFA: true, FourEyes: true, AutoPromote: true, ContentMaxKB: 256, AutoBaseline: true,
+		HealthMinutes: 15, RequireMFA: true, FourEyes: true, AutoPromote: true, ContentMaxKB: 256, AutoBaseline: true, LLMHostChecks: true, LLMMaxSteps: 8, LLMConcurrency: 2, LLMTimeoutSec: 120, LLMMinSeverity: "high", LLMProvider: "openai",
 	}
 }
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 // Secrets and private keys are never captured nor diffed (Wazuh "nodiff" equivalent).
 var defaultNoDiff = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/ssh/ssh_host_*_key",

@@ -10,13 +10,8 @@
 package saf
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log"
-	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -346,62 +341,4 @@ func short(h string) string {
 		return "(non calculée)"
 	}
 	return h
-}
-
-// ---------------------------------------------------------------- optional on-prem LLM
-
-func (a *App) enrichWithLLM(alertID string) {
-	st := a.Settings()
-	a.Store.mu.RLock()
-	al := a.Store.Alerts[alertID]
-	if al == nil {
-		a.Store.mu.RUnlock()
-		return
-	}
-	payload, _ := json.Marshal(map[string]any{
-		"titre": al.Title, "hote": al.Hostname, "groupe": al.Group, "chemin": al.Path, "categorie": al.Category,
-		"severite": al.Severity, "risque": al.Risk, "mitre": al.Mitre, "nb_evenements": al.Count, "analyse_regles": al.Analysis,
-	})
-	a.Store.mu.RUnlock()
-
-	body, _ := json.Marshal(map[string]any{
-		"model": st.LLMModel, "temperature": 0.2,
-		"messages": []map[string]string{
-			{"role": "system", "content": "Tu es un analyste SOC senior dans une banque. Rédige en français, en 4 à 6 phrases factuelles, l'analyse d'une alerte d'intégrité de fichiers : ce qui s'est passé, pourquoi c'est préoccupant ou non, et la première action à mener. N'invente aucun fait absent des données."},
-			{"role": "user", "content": string(payload)},
-		},
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "POST", st.LLMEndpoint, bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	if st.LLMKey != "" {
-		req.Header.Set("Authorization", "Bearer "+st.LLMKey)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		log.Printf("llm: %v", err)
-		return
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if json.Unmarshal(raw, &out) != nil || len(out.Choices) == 0 || strings.TrimSpace(out.Choices[0].Message.Content) == "" {
-		log.Printf("llm: réponse inexploitable (%d)", resp.StatusCode)
-		return
-	}
-	a.Store.mu.Lock()
-	defer a.Store.mu.Unlock()
-	if al = a.Store.Alerts[alertID]; al != nil && al.Analysis != nil {
-		al.Analysis.Summary = strings.TrimSpace(out.Choices[0].Message.Content)
-		al.Analysis.GeneratedBy = "llm:" + st.LLMModel + " + règles-expertes"
-		a.Store.Put("alerts", al.ID, al)
-		a.hub.Publish("alert", al)
-	}
 }

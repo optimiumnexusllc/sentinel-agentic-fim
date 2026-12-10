@@ -36,6 +36,8 @@ Les paquets sont alors servis par le serveur sous `/download/` (téléchargement
 
 ## 3. Agents
 
+Deux éditions (détails et comparaison : [AGENTS.md](AGENTS.md)) : l'**agent natif SENTINEL** (par défaut) et l'édition osquery + Tetragon (`SAF_EDITION=osquery`, pour le blocage eBPF). Construire les paquets natifs avec `packaging/native/build-native-agent.sh <données>/dist`.
+
 La commande exacte (secret et empreinte de CA inclus) est affichée dans **Console → Déploiement**, par groupe.
 
 **Linux** (root) :
@@ -74,8 +76,8 @@ Automation → « Send web request » vers `/api/itsm/jira` avec le même en-tê
 ### SIEM
 Paramètres → Intégrations → syslog CEF (QRadar, ArcSight, Splunk, Microsoft Sentinel via agent syslog, Elastic).
 
-### LLM interne (optionnel)
-Paramètres → Agent IA : URL `/v1/chat/completions` d'un modèle hébergé dans le périmètre de la banque. Aucun appel sortant si le champ est vide.
+### IA on-premise (optionnelle)
+Paramètres → Agent IA : URL d'un serveur d'inférence interne compatible OpenAI (Ollama, vLLM, llama.cpp…), modèle, autorité interne, puis « Tester la connexion ». Aucun appel sortant si l'URL est vide. Modèles, dimensionnement, garde-fous : [IA.md](IA.md).
 
 ### Connexion unique (SSO OpenID Connect)
 Paramètres → Connexion unique. Chez le fournisseur (Entra ID, ADFS, Okta, Ping, Keycloak…), créer une application web confidentielle avec l'URL de redirection affichée (`https://<console>/api/auth/sso/callback`) et l'émission des groupes dans le jeton (`groups`, ou `roles` pour Entra ID avec rôles d'application).

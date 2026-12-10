@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SENTINEL-AGENTIC-FIM — build the branded Linux endpoint package.
+# SENTINEL-AGENTIC-FIM — build the osquery + Tetragon edition of the Linux endpoint package
+# (the default edition is the native agent: packaging/native/build-native-agent.sh).
 # © Optimium Nexus LLC.
 #
 # Repackages the UNMODIFIED upstream binaries (osquery: Apache-2.0,
@@ -81,15 +82,16 @@ echo "$VER" > "$S/opt/sentinel-fim/VERSION"
 basename "$TETDIR" | grep -oE "v[0-9.]+" > "$S/opt/sentinel-fim/SENSOR_VERSION" || true
 
 echo "==> Archive universelle"
-TGZ="$OUT/sentinel-fim-agent-$VER-linux-amd64.tar.gz"
+TGZ="$OUT/sentinel-fim-agent-osquery-$VER-linux-amd64.tar.gz"
 tar --owner=0 --group=0 -czf "$TGZ" -C "$S" .
-cp "$TGZ" "$OUT/sentinel-fim-agent-linux-amd64.tar.gz"
+cp "$TGZ" "$OUT/sentinel-fim-agent-osquery-linux-amd64.tar.gz"
 
 if command -v dpkg-deb >/dev/null; then
   echo "==> Paquet Debian/Ubuntu"
   install -d "$S/DEBIAN"
   cat > "$S/DEBIAN/control" <<EOF
-Package: sentinel-fim-agent
+Package: sentinel-fim-agent-osquery
+Conflicts: sentinel-fim-agent
 Version: $VER
 Architecture: amd64
 Maintainer: Optimium Nexus LLC
@@ -102,7 +104,7 @@ EOF
   printf '#!/bin/sh\nsystemctl daemon-reload || true\n' > "$S/DEBIAN/postinst"
   printf '#!/bin/sh\nsystemctl disable --now sentinel-fim-relay sentinel-fim-sensor sentinel-fim-agent 2>/dev/null || true\n' > "$S/DEBIAN/prerm"
   chmod 0755 "$S/DEBIAN/postinst" "$S/DEBIAN/prerm"
-  dpkg-deb --root-owner-group --build "$S" "$OUT/sentinel-fim-agent_${VER}_amd64.deb" >/dev/null
+  dpkg-deb --root-owner-group --build "$S" "$OUT/sentinel-fim-agent-osquery_${VER}_amd64.deb" >/dev/null
 fi
 ( cd "$OUT" && sha256sum sentinel-fim-agent* > SHA256SUMS )
 echo "==> Terminé : $OUT"

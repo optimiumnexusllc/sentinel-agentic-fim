@@ -1,0 +1,834 @@
+// Copyright (c) Optimium Nexus LLC. All rights reserved.
+// SENTINEL-AGENTIC-FIM — native endpoint agent.
+//
+// A single static binary per platform (Linux amd64/arm64, Windows amd64),
+// without any third-party component. It speaks the platform's TLS agent API
+// (enrolment, configuration, results, distributed checks, file collection) and
+// provides:
+//   - real-time file monitoring: inotify + fanotify process attribution on
+//     Linux; ReadDirectoryChangesW on Windows, plus registry monitoring;
+//   - an integrity state of every monitored file (SHA-256, size, owner,
+//     mode), persisted, with a catch-up scan at start-up and periodically, so
+//     that changes made while the agent was stopped or while events were lost
+//     are still reported;
+//   - read-only checks used by baselines, drift control and investigations;
+//   - a disk spool when the server is unreachable.
+
+package agent
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+var Version = "1.2.0"
+
+// Config is the local agent configuration (agent.json).
+type Config struct {
+	Server       string `json:"server"`       // host:port of the platform
+	CAFile       string `json:"ca_file"`      // CA pinned for the server
+	SecretFile   string `json:"secret_file"`  // enrolment secret
+	DataDir      string `json:"data_dir"`     // node key, state, spool
+	HashMaxMB    int    `json:"hash_max_mb"`  // larger files are not hashed
+	ScanMinutes  int    `json:"scan_minutes"` // catch-up scan period (0 = server value)
+	ScanMBps     int    `json:"scan_mbps"`    // hashing throughput cap during scans
+	ProxyURL     string `json:"proxy,omitempty"`
+	LogFile      string `json:"log_file,omitempty"`
+	HostIDFile   string `json:"-"`
+	InsecureTest bool   `json:"-"` // tests only: plain HTTP server
+}
+
+func LoadConfig(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{}
+	if err := json.Unmarshal(b, c); err != nil {
+		return nil, fmt.Errorf("%s : %v", path, err)
+	}
+	if c.Server == "" || c.CAFile == "" || c.SecretFile == "" || c.DataDir == "" {
+		return nil, errors.New("configuration incomplète (server, ca_file, secret_file, data_dir)")
+	}
+	return c, nil
+}
+
+// Event is a file or registry change detected locally.
+type Event struct {
+	Time     int64  `json:"time"`
+	Path     string `json:"path"`
+	OldPath  string `json:"old_path,omitempty"`
+	Action   string `json:"action"` // created|modified|deleted|attributes|moved|truncated
+	SHA256   string `json:"sha256,omitempty"`
+	PrevSHA  string `json:"prev_sha256,omitempty"`
+	Size     int64  `json:"size"`
+	Mode     string `json:"mode,omitempty"`
+	UID      string `json:"uid,omitempty"`
+	GID      string `json:"gid,omitempty"`
+	Process  string `json:"process,omitempty"`
+	PID      int64  `json:"pid,omitempty"`
+	PPID     int64  `json:"ppid,omitempty"`
+	Parent   string `json:"parent,omitempty"`
+	Cmdline  string `json:"cmdline,omitempty"`
+	User     string `json:"user,omitempty"`
+	AUID     string `json:"auid,omitempty"`
+	Source   string `json:"source"` // inotify|fanotify|rdcw|scan|start
+	Category string `json:"category,omitempty"`
+}
+
+// Agent is the running instance.
+type Agent struct {
+	cfg     *Config
+	client  *http.Client
+	base    string
+	hostID  string
+	nodeKey string
+
+	mu        sync.Mutex
+	patterns  *PatternSet
+	logs      []string
+	registry  []string
+	etag      string
+	scanEvery time.Duration
+
+	state   *State
+	queue   []Event
+	qmu     sync.Mutex
+	deb     *debouncer
+	attr    *attribution
+	watcher watcher
+	kick    chan struct{} // configuration changed
+
+	Stats struct {
+		sync.Mutex
+		Events, Sent, Scans int
+		LastSend, LastScan  time.Time
+		Watches             int
+		WatchErr, AttrMode  string
+	}
+}
+
+// watcher is implemented per platform.
+type watcher interface {
+	Start(a *Agent) error
+	Update(roots []string) // monitored roots changed
+	Close()
+}
+
+func New(cfg *Config) (*Agent, error) {
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, err
+	}
+	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour}
+	if cfg.HashMaxMB == 0 {
+		cfg.HashMaxMB = 256
+	}
+	if cfg.ScanMBps == 0 {
+		cfg.ScanMBps = 40
+	}
+	host, _, err := net.SplitHostPort(cfg.Server)
+	if err != nil {
+		return nil, fmt.Errorf("server doit être hôte:port : %v", err)
+	}
+	tr := &http.Transport{Proxy: http.ProxyFromEnvironment, MaxIdleConns: 4, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 15 * time.Second}
+	if cfg.ProxyURL != "" {
+		pu, err := url.Parse(cfg.ProxyURL)
+		if err != nil {
+			return nil, err
+		}
+		tr.Proxy = http.ProxyURL(pu)
+	}
+	if cfg.InsecureTest {
+		a.base = "http://" + cfg.Server
+	} else {
+		pem, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("autorité du serveur : %v", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("autorité du serveur illisible")
+		}
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS12}
+		a.base = "https://" + cfg.Server
+	}
+	a.client = &http.Client{Transport: tr, Timeout: 60 * time.Second}
+	a.hostID = hostIdentifier(cfg.DataDir)
+	if b, err := os.ReadFile(filepath.Join(cfg.DataDir, "node_key")); err == nil {
+		a.nodeKey = strings.TrimSpace(string(b))
+	}
+	a.state = LoadState(filepath.Join(cfg.DataDir, "state.json"))
+	a.attr = newAttribution()
+	a.deb = newDebouncer(1500*time.Millisecond, a.settle)
+	return a, nil
+}
+
+// ---------------------------------------------------------------- protocol
+
+var errNodeInvalid = errors.New("clé d'agent refusée : nouvel enrôlement")
+
+func (a *Agent) post(ctx context.Context, path string, body any, out any) error {
+	b, _ := json.Marshal(body)
+	req, err := http.NewRequestWithContext(ctx, "POST", a.base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "sentinel-fim-agent/"+Version)
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%s : HTTP %d", path, resp.StatusCode)
+	}
+	var ni struct {
+		NodeInvalid bool `json:"node_invalid"`
+	}
+	if json.Unmarshal(raw, &ni) == nil && ni.NodeInvalid {
+		return errNodeInvalid
+	}
+	if out != nil {
+		return json.Unmarshal(raw, out)
+	}
+	return nil
+}
+
+func (a *Agent) Enroll(ctx context.Context) error {
+	sec, err := os.ReadFile(a.cfg.SecretFile)
+	if err != nil {
+		return fmt.Errorf("secret d'enrôlement : %v", err)
+	}
+	si := systemInfo()
+	body := map[string]any{"enroll_secret": strings.TrimSpace(string(sec)), "host_identifier": a.hostID, "platform_type": platformType(),
+		"host_details": map[string]any{
+			"system_info":  si,
+			"os_version":   osVersion(),
+			"osquery_info": map[string]any{"version": "sentinel-" + Version, "agent": "sentinel-native", "build_platform": runtime.GOOS + "/" + runtime.GOARCH},
+		}}
+	var out struct {
+		NodeKey     string `json:"node_key"`
+		NodeInvalid bool   `json:"node_invalid"`
+	}
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequestWithContext(ctx, "POST", a.base+"/api/v1/osquery/enroll", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return err
+	}
+	if out.NodeInvalid || out.NodeKey == "" {
+		return errors.New("enrôlement refusé (secret invalide ou révoqué)")
+	}
+	a.nodeKey = out.NodeKey
+	return writeFileAtomic(filepath.Join(a.cfg.DataDir, "node_key"), []byte(out.NodeKey), 0o600)
+}
+
+// call wraps post with re-enrolment when the node key is rejected.
+func (a *Agent) call(ctx context.Context, path string, body map[string]any, out any) error {
+	if a.nodeKey == "" {
+		if err := a.Enroll(ctx); err != nil {
+			return err
+		}
+	}
+	body["node_key"] = a.nodeKey
+	err := a.post(ctx, path, body, out)
+	if errors.Is(err, errNodeInvalid) {
+		log.Printf("clé d'agent refusée : nouvel enrôlement")
+		if err := a.Enroll(ctx); err != nil {
+			return err
+		}
+		body["node_key"] = a.nodeKey
+		return a.post(ctx, path, body, out)
+	}
+	return err
+}
+
+type serverConfig struct {
+	FilePaths    map[string][]string `json:"file_paths"`
+	ExcludePaths map[string][]string `json:"exclude_paths"`
+	Etag         string              `json:"etag"`
+	Sentinel     struct {
+		Registry    []string `json:"registry"`
+		LogPaths    []string `json:"log_paths"`
+		ScanMinutes int      `json:"scan_minutes"`
+	} `json:"sentinel"`
+}
+
+// FetchConfig applies the monitoring scope pushed by the server.
+func (a *Agent) FetchConfig(ctx context.Context) (bool, error) {
+	a.mu.Lock()
+	et := a.etag
+	a.mu.Unlock()
+	var sc serverConfig
+	if err := a.call(ctx, "/api/v1/osquery/config", map[string]any{"etag": et}, &sc); err != nil {
+		return false, err
+	}
+	if sc.Etag == "ok" {
+		return false, nil
+	}
+	win := runtime.GOOS == "windows"
+	ps := &PatternSet{}
+	cats := make([]string, 0, len(sc.FilePaths))
+	for c := range sc.FilePaths {
+		cats = append(cats, c)
+	}
+	sort.Strings(cats)
+	for _, c := range cats {
+		for _, p := range sc.FilePaths[c] {
+			ps.Include = append(ps.Include, NewPattern(p, c, win))
+		}
+		for _, x := range sc.ExcludePaths[c] {
+			ps.Exclude = append(ps.Exclude, NewPattern(x, c, win))
+		}
+	}
+	a.mu.Lock()
+	a.patterns, a.logs, a.registry, a.etag = ps, sc.Sentinel.LogPaths, sc.Sentinel.Registry, sc.Etag
+	if m := sc.Sentinel.ScanMinutes; m > 0 && a.cfg.ScanMinutes == 0 {
+		a.scanEvery = time.Duration(m) * time.Minute
+	} else if a.cfg.ScanMinutes > 0 {
+		a.scanEvery = time.Duration(a.cfg.ScanMinutes) * time.Minute
+	}
+	a.mu.Unlock()
+	return true, nil
+}
+
+func (a *Agent) Patterns() *PatternSet {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.patterns
+}
+
+// ---------------------------------------------------------------- events
+
+func (a *Agent) emit(e Event) {
+	if e.Time == 0 {
+		e.Time = time.Now().Unix()
+	}
+	a.qmu.Lock()
+	a.queue = append(a.queue, e)
+	if len(a.queue) > 200000 { // bounded memory: oldest dropped (spool covers outages)
+		a.queue = a.queue[len(a.queue)-200000:]
+	}
+	a.qmu.Unlock()
+	a.Stats.Lock()
+	a.Stats.Events++
+	a.Stats.Unlock()
+}
+
+// settle is called by the debouncer once a path is quiet: the final state is
+// compared with the known integrity state.
+func (a *Agent) settle(p string, hint pendingInfo) {
+	cat, ok := a.Patterns().Category(p)
+	if !ok {
+		return
+	}
+	cur, exists := a.statFile(p)
+	prev, known := a.state.Get(p)
+	ev := Event{Path: p, Source: hint.source, Category: cat, OldPath: hint.oldPath}
+	switch {
+	case !exists && !known:
+		return
+	case !exists:
+		ev.Action, ev.PrevSHA, ev.Size = "deleted", prev.SHA256, prev.Size
+		a.state.Delete(p)
+	case !known:
+		ev.Action = "created"
+		if hint.oldPath != "" {
+			ev.Action = "moved"
+			if old, ok := a.state.Get(hint.oldPath); ok {
+				ev.PrevSHA = old.SHA256
+			}
+		}
+	default:
+		switch {
+		case cur.SHA256 != prev.SHA256 && cur.Size < prev.Size && cur.Size == 0:
+			ev.Action = "truncated"
+		case cur.SHA256 != prev.SHA256 || cur.Size != prev.Size:
+			ev.Action = "modified"
+		case cur.Mode != prev.Mode || cur.UID != prev.UID || cur.GID != prev.GID:
+			ev.Action = "attributes"
+		default:
+			return // touched without change
+		}
+		ev.PrevSHA = prev.SHA256
+	}
+	if exists {
+		ev.SHA256, ev.Size, ev.Mode, ev.UID, ev.GID = cur.SHA256, cur.Size, cur.Mode, cur.UID, cur.GID
+		a.state.Put(p, cur)
+	}
+	if pi := a.attr.lookup(p, hint.at); pi != nil {
+		ev.Process, ev.PID, ev.PPID, ev.Parent, ev.Cmdline, ev.User, ev.AUID = pi.exe, pi.pid, pi.ppid, pi.parent, pi.cmdline, pi.user, pi.auid
+		if ev.Source == "inotify" {
+			ev.Source = "inotify+fanotify"
+		}
+	}
+	a.emit(ev)
+}
+
+// Notify is called by watchers for any change below a monitored root.
+func (a *Agent) Notify(p, source, oldPath string) {
+	if _, ok := a.Patterns().Category(p); !ok {
+		if oldPath == "" {
+			return
+		}
+		if _, ok := a.Patterns().Category(oldPath); !ok {
+			return
+		}
+	}
+	a.deb.touch(p, pendingInfo{source: source, oldPath: oldPath, at: time.Now()})
+}
+
+// statFile hashes a file and returns its integrity record.
+func (a *Agent) statFile(p string) (FileState, bool) {
+	fi, err := os.Lstat(p)
+	if err != nil || !fi.Mode().IsRegular() {
+		return FileState{}, false
+	}
+	fs := fileState(p, fi)
+	if fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
+		fs.SHA256 = hashFile(p, 0)
+	}
+	return fs, true
+}
+
+// ---------------------------------------------------------------- scans
+
+// Scan walks every monitored path, records the integrity state and, unless
+// learning, reports the differences found (offline or missed changes).
+func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
+	ps := a.Patterns()
+	seen := map[string]bool{}
+	n := 0
+	limit := int64(a.cfg.ScanMBps) << 20
+	t0, bytesRead := time.Now(), int64(0)
+	for _, root := range ps.Roots() {
+		walkMonitored(root, ps, func(p string, fi os.FileInfo) {
+			if ctx.Err() != nil {
+				return
+			}
+			seen[p] = true
+			cur := fileState(p, fi)
+			prev, known := a.state.Get(p)
+			unchanged := known && prev.Size == cur.Size && prev.MtimeNs == cur.MtimeNs && prev.Mode == cur.Mode && prev.UID == cur.UID && prev.Inode == cur.Inode
+			if unchanged && prev.SHA256 != "" {
+				return
+			}
+			if fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
+				cur.SHA256 = hashFile(p, 0)
+				bytesRead += fi.Size()
+				// throughput cap: never saturate the disk of a production server
+				if exp := time.Duration(float64(bytesRead) / float64(limit) * float64(time.Second)); exp > time.Since(t0) {
+					time.Sleep(exp - time.Since(t0))
+				}
+			}
+			a.state.Put(p, cur)
+			n++
+			if learning {
+				return
+			}
+			cat, _ := ps.Category(p)
+			ev := Event{Path: p, Source: source, Category: cat, SHA256: cur.SHA256, Size: cur.Size, Mode: cur.Mode, UID: cur.UID, GID: cur.GID}
+			switch {
+			case !known:
+				ev.Action = "created"
+			case prev.SHA256 != cur.SHA256:
+				ev.Action, ev.PrevSHA = "modified", prev.SHA256
+			case prev.Mode != cur.Mode || prev.UID != cur.UID || prev.GID != cur.GID:
+				ev.Action, ev.PrevSHA = "attributes", prev.SHA256
+			default:
+				return
+			}
+			a.emit(ev)
+		})
+	}
+	if ctx.Err() == nil {
+		for _, p := range a.state.Paths() {
+			if seen[p] {
+				continue
+			}
+			if _, ok := ps.Category(p); !ok {
+				a.state.Delete(p) // no longer in scope
+				continue
+			}
+			if _, err := os.Lstat(p); err == nil {
+				continue // present but not reached (permission): keep
+			}
+			prev, _ := a.state.Get(p)
+			a.state.Delete(p)
+			if !learning {
+				cat, _ := ps.Category(p)
+				a.emit(Event{Path: p, Action: "deleted", Source: source, Category: cat, PrevSHA: prev.SHA256, Size: prev.Size})
+			}
+		}
+	}
+	a.state.Save()
+	a.Stats.Lock()
+	a.Stats.Scans++
+	a.Stats.LastScan = time.Now()
+	a.Stats.Unlock()
+	return n
+}
+
+// walkMonitored visits regular files below root that match the patterns,
+// pruning directories that cannot contain a monitored file.
+func walkMonitored(root string, ps *PatternSet, fn func(string, os.FileInfo)) {
+	fi, err := os.Lstat(root)
+	if err != nil {
+		return
+	}
+	if fi.Mode().IsRegular() {
+		if _, ok := ps.Category(root); ok {
+			fn(root, fi)
+		}
+		return
+	}
+	filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			if fi != nil && fi.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if fi.IsDir() {
+			if p != root && !ps.MayContain(p) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if fi.Mode().IsRegular() {
+			if _, ok := ps.Category(p); ok {
+				fn(p, fi)
+			}
+		}
+		return nil
+	})
+}
+
+// ---------------------------------------------------------------- sending
+
+type osqResult struct {
+	Name           string           `json:"name"`
+	HostIdentifier string           `json:"hostIdentifier"`
+	UnixTime       int64            `json:"unixTime"`
+	Action         string           `json:"action,omitempty"`
+	Columns        map[string]any   `json:"columns,omitempty"`
+	Snapshot       []map[string]any `json:"snapshot,omitempty"`
+	DiffResults    *diffResults     `json:"diffResults,omitempty"`
+}
+
+type diffResults struct {
+	Added   []map[string]any `json:"added"`
+	Removed []map[string]any `json:"removed"`
+}
+
+func (a *Agent) sendResults(ctx context.Context, res []osqResult) error {
+	if len(res) == 0 {
+		return nil
+	}
+	data := make([]json.RawMessage, 0, len(res))
+	for _, r := range res {
+		b, _ := json.Marshal(r)
+		data = append(data, b)
+	}
+	return a.call(ctx, "/api/v1/osquery/log", map[string]any{"log_type": "result", "data": data}, nil)
+}
+
+func eventColumns(e Event) map[string]any {
+	b, _ := json.Marshal(e)
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	return m
+}
+
+// Flush sends queued events; on failure they go to the disk spool.
+func (a *Agent) Flush(ctx context.Context) {
+	a.qmu.Lock()
+	evs := a.queue
+	a.queue = nil
+	a.qmu.Unlock()
+	spooled := a.readSpool()
+	all := append(spooled, evs...)
+	if len(all) == 0 {
+		return
+	}
+	for i := 0; i < len(all); i += 500 {
+		j := min(i+500, len(all))
+		var res []osqResult
+		for _, e := range all[i:j] {
+			res = append(res, osqResult{Name: "saf_native", HostIdentifier: a.hostID, UnixTime: e.Time, Action: "added", Columns: eventColumns(e)})
+		}
+		if err := a.sendResults(ctx, res); err != nil {
+			a.writeSpool(all[i:])
+			log.Printf("envoi différé (%d événement(s) en tampon) : %v", len(all)-i, err)
+			return
+		}
+		a.Stats.Lock()
+		a.Stats.Sent += j - i
+		a.Stats.LastSend = time.Now()
+		a.Stats.Unlock()
+	}
+	if len(spooled) > 0 {
+		os.Remove(a.spoolPath())
+	}
+}
+
+func (a *Agent) spoolPath() string { return filepath.Join(a.cfg.DataDir, "spool.jsonl") }
+
+func (a *Agent) readSpool() []Event {
+	b, err := os.ReadFile(a.spoolPath())
+	if err != nil {
+		return nil
+	}
+	var out []Event
+	for _, l := range bytes.Split(b, []byte("\n")) {
+		var e Event
+		if json.Unmarshal(l, &e) == nil && e.Path != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (a *Agent) writeSpool(evs []Event) {
+	if len(evs) > 500000 {
+		evs = evs[len(evs)-500000:]
+	}
+	var buf bytes.Buffer
+	for _, e := range evs {
+		b, _ := json.Marshal(e)
+		buf.Write(b)
+		buf.WriteByte('\n')
+	}
+	writeFileAtomic(a.spoolPath(), buf.Bytes(), 0o600)
+}
+
+// ---------------------------------------------------------------- snapshots
+
+func (a *Agent) sendInventory(ctx context.Context) error {
+	si, ov := systemInfo(), osVersion()
+	row := map[string]any{"hostname": si["hostname"], "cpu_brand": si["cpu_brand"], "physical_memory": si["physical_memory"],
+		"hardware_model": si["hardware_model"], "os_name": ov["name"], "os_version": ov["version"]}
+	return a.sendResults(ctx, []osqResult{{Name: "saf_inventory", HostIdentifier: a.hostID, UnixTime: time.Now().Unix(), Snapshot: []map[string]any{row}}})
+}
+
+// sendLogSnapshot reports size/inode/mode of protected logs (truncation detection).
+func (a *Agent) sendLogSnapshot(ctx context.Context) error {
+	a.mu.Lock()
+	logs := a.logs
+	a.mu.Unlock()
+	if len(logs) == 0 {
+		return nil
+	}
+	var rows []map[string]any
+	win := runtime.GOOS == "windows"
+	for _, l := range logs {
+		pat := NewPattern(l, "logs", win)
+		ps := &PatternSet{Include: []Pattern{pat}}
+		walkMonitored(pat.Root(), ps, func(p string, fi os.FileInfo) {
+			fs := fileState(p, fi)
+			rows = append(rows, map[string]any{"path": p, "size": fmt.Sprint(fs.Size), "inode": fmt.Sprint(fs.Inode), "mode": fs.Mode, "uid": fs.UID, "gid": fs.GID})
+		})
+		if !strings.Contains(l, "%") {
+			if fi, err := os.Lstat(l); err == nil && fi.Mode().IsRegular() && len(rows) == 0 {
+				fs := fileState(l, fi)
+				rows = append(rows, map[string]any{"path": l, "size": fmt.Sprint(fs.Size), "inode": fmt.Sprint(fs.Inode), "mode": fs.Mode, "uid": fs.UID, "gid": fs.GID})
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return a.sendResults(ctx, []osqResult{{Name: "saf_logs", HostIdentifier: a.hostID, UnixTime: time.Now().Unix(), Snapshot: rows}})
+}
+
+// ---------------------------------------------------------------- main loop
+
+// Run blocks until ctx is cancelled.
+func (a *Agent) Run(ctx context.Context) error {
+	for a.nodeKey == "" {
+		if err := a.Enroll(ctx); err != nil {
+			log.Printf("enrôlement : %v (nouvel essai dans 30 s)", err)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(30 * time.Second):
+			}
+			continue
+		}
+		log.Printf("enrôlé auprès de %s", a.cfg.Server)
+	}
+	for {
+		if _, err := a.FetchConfig(ctx); err == nil {
+			break
+		} else {
+			log.Printf("configuration : %v (nouvel essai dans 20 s)", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(20 * time.Second):
+		}
+	}
+	first := a.state.Len() == 0
+	w, err := newWatcher()
+	if err == nil {
+		err = w.Start(a)
+	}
+	if err != nil {
+		a.Stats.Lock()
+		a.Stats.WatchErr = err.Error()
+		a.Stats.Unlock()
+		log.Printf("surveillance temps réel indisponible (%v) : analyse périodique uniquement", err)
+	} else {
+		a.watcher = w
+		w.Update(a.Patterns().Roots())
+	}
+	go a.deb.run(ctx)
+	go a.registryLoop(ctx)
+	// catch-up scan: learning on first run, otherwise reports what changed while stopped
+	n := a.Scan(ctx, first, "start")
+	log.Printf("état d'intégrité : %d fichier(s) %s", a.state.Len(), map[bool]string{true: "appris", false: fmt.Sprintf("vérifié(s), %d changement(s) pendant l'arrêt", n)}[first])
+	a.sendInventory(ctx)
+	a.sendLogSnapshot(ctx)
+
+	tFlush := time.NewTicker(5 * time.Second)
+	tDist := time.NewTicker(10 * time.Second)
+	tCfg := time.NewTicker(60 * time.Second)
+	tLogs := time.NewTicker(120 * time.Second)
+	tInv := time.NewTicker(time.Hour)
+	tSave := time.NewTicker(5 * time.Minute)
+	defer func() {
+		tFlush.Stop()
+		tDist.Stop()
+		tCfg.Stop()
+		tLogs.Stop()
+		tInv.Stop()
+		tSave.Stop()
+	}()
+	lastScan := time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			if a.watcher != nil {
+				a.watcher.Close()
+			}
+			fctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			a.Flush(fctx)
+			cancel()
+			a.state.Save()
+			return nil
+		case <-tFlush.C:
+			a.Flush(ctx)
+		case <-tDist.C:
+			if err := a.Distributed(ctx); err != nil {
+				log.Printf("vérifications à distance : %v", err)
+			}
+		case <-tCfg.C:
+			changed, err := a.FetchConfig(ctx)
+			if err != nil {
+				log.Printf("configuration : %v", err)
+			} else if changed {
+				log.Printf("périmètre de surveillance mis à jour")
+				if a.watcher != nil {
+					a.watcher.Update(a.Patterns().Roots())
+				}
+				go a.Scan(ctx, false, "scan")
+			}
+			a.mu.Lock()
+			every := a.scanEvery
+			a.mu.Unlock()
+			if time.Since(lastScan) > every {
+				lastScan = time.Now()
+				go a.Scan(ctx, false, "scan")
+			}
+		case <-tLogs.C:
+			a.sendLogSnapshot(ctx)
+		case <-tInv.C:
+			a.sendInventory(ctx)
+		case <-tSave.C:
+			a.state.Save()
+		}
+	}
+}
+
+// ---------------------------------------------------------------- helpers
+
+func writeFileAtomic(p string, b []byte, mode os.FileMode) error {
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func uuid4() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b)
+	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// hostIdentifier is the hardware UUID, else a persisted random identifier.
+func hostIdentifier(dataDir string) string {
+	if id := machineID(); id != "" {
+		return strings.ToLower(id)
+	}
+	p := filepath.Join(dataDir, "host_id")
+	if b, err := os.ReadFile(p); err == nil && len(b) > 8 {
+		return strings.TrimSpace(string(b))
+	}
+	id := uuid4()
+	writeFileAtomic(p, []byte(id), 0o600)
+	return id
+}
+
+// walkEntries visits root and everything below it; fn returns false to skip
+// descending into a directory.
+func walkEntries(root string, fn func(string, os.FileInfo) bool) {
+	filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			if fi != nil && fi.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !fn(p, fi) && fi.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+}

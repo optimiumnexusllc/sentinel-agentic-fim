@@ -4,7 +4,9 @@
 # Variables :
 #   SAF_SECRET          secret d'enrôlement du groupe (obligatoire)
 #   SAF_CA_SHA256       empreinte SHA-256 de l'autorité du serveur (obligatoire hors SAF_INSECURE_TOFU)
+#   SAF_EDITION         native (agent SENTINEL, défaut) | osquery
 #   SAF_PACKAGE         zip local de l'agent (installation hors ligne) ; SAF_PACKAGE_SHA256 pour le vérifier
+#   SAF_PROXY           proxy HTTP(S) sortant de l'agent natif (facultatif)
 #   SAF_UNINSTALL=1     désinstaller proprement
 #   SAF_DRY_RUN=1       vérifier les prérequis sans rien modifier (recette)
 $ErrorActionPreference = 'Stop'
@@ -15,6 +17,8 @@ $Root    = Join-Path $env:ProgramFiles 'SENTINEL-FIM'
 $Data    = Join-Path $env:ProgramData 'SENTINEL-FIM'
 $Service = 'SentinelFimAgent'
 $DryRun  = [bool]$env:SAF_DRY_RUN
+$Edition = if ($env:SAF_EDITION -eq 'osquery') { 'osquery' } else { 'native' }
+$PkgName = if ($Edition -eq 'osquery') { 'sentinel-fim-agent-osquery-windows.zip' } else { 'sentinel-fim-agent-windows-amd64.zip' }
 
 function Step($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Check-Native($what) { if ($LASTEXITCODE -ne 0) { throw "$what a échoué (code $LASTEXITCODE)." } }
@@ -122,7 +126,7 @@ $zip = Join-Path $env:TEMP 'sentinel-fim-agent-windows.zip'
 if ($env:SAF_PACKAGE) { Copy-Item $env:SAF_PACKAGE $zip -Force }
 else {
   [SafPin]::Install($fp)
-  try { (New-Object Net.WebClient).DownloadFile("$Base/download/sentinel-fim-agent-windows.zip", $zip) } finally { [SafPin]::Reset() }
+  try { (New-Object Net.WebClient).DownloadFile("$Base/download/$PkgName", $zip) } finally { [SafPin]::Reset() }
 }
 if ($env:SAF_PACKAGE_SHA256) {
   $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
@@ -132,6 +136,37 @@ if (Get-Service $Service -ErrorAction SilentlyContinue) { Stop-Service $Service 
 Expand-Archive -Path $zip -DestinationPath $Root -Force
 Remove-Item $zip -Force
 icacls $Root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null; Check-Native 'icacls (binaires)'
+
+if ($Edition -eq 'native') {
+  $bin = Join-Path $Root 'sentinel-fim-agent.exe'
+  $sig = Get-AuthenticodeSignature $bin
+  if ($sig.Status -eq 'Valid') { Write-Host "    signature Authenticode valide : $($sig.SignerCertificate.Subject)" }
+  else { Write-Warning "Agent non signé ($($sig.Status)) : signer le binaire avec le certificat de code de l'éditeur avant la production." }
+  New-Item -ItemType Directory -Force -Path "$Data\state" | Out-Null
+  $cfg = [ordered]@{ server = $Server; ca_file = "$Data\ca.pem"; secret_file = "$Data\enroll_secret"; data_dir = "$Data\state"; log_file = "$Data\log\agent.log"; hash_max_mb = 256; scan_mbps = 40 }
+  if ($env:SAF_PROXY) { $cfg.proxy = $env:SAF_PROXY }
+  Set-Content -Path "$Data\agent.json" -Value ($cfg | ConvertTo-Json) -Encoding ascii
+
+  Step 'Service'
+  $cmd = "`"$bin`" service -config `"$Data\agent.json`""
+  if (Get-Service $Service -ErrorAction SilentlyContinue) {
+    Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$Service" -Name ImagePath -Value $cmd
+    Set-Service $Service -StartupType Automatic
+  } else {
+    New-Service -Name $Service -DisplayName '{{BRAND}} Agent' -Description 'Surveillance de l''intégrité des fichiers et du registre' -BinaryPathName $cmd -StartupType Automatic | Out-Null
+  }
+  sc.exe failure $Service reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null; Check-Native 'sc.exe failure'
+  sc.exe sidtype $Service unrestricted | Out-Null
+  Start-Service $Service
+
+  Step 'Vérification'
+  & $bin selftest -config "$Data\agent.json"
+  if ($LASTEXITCODE -ne 0) { throw "Contrôle de recette en échec : voir $Data\log\agent.log." }
+  for ($i = 0; $i -lt 30 -and (Get-Service $Service).Status -ne 'Running'; $i++) { Start-Sleep 2 }
+  if ((Get-Service $Service).Status -ne 'Running') { Get-Content "$Data\log\agent.log" -Tail 30 -ErrorAction SilentlyContinue; throw "Le service $Service ne démarre pas." }
+  Write-Host "==> {{AGENT}} (natif) installé et démarré. L'hôte apparaîtra dans la console sous une minute." -ForegroundColor Green
+  return
+}
 
 $bin = Join-Path $Root 'sentinel-fim-agentd.exe'
 $sig = Get-AuthenticodeSignature $bin

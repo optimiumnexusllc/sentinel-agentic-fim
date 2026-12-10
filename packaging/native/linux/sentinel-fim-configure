@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# SENTINEL-AGENTIC-FIM — configuration of the native agent (Linux).
+# © Optimium Nexus LLC. Called by the installer; can be re-run safely.
+set -euo pipefail
+
+SERVER="" ; PROXY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --server) SERVER="$2"; shift 2 ;;
+    --proxy) PROXY="$2"; shift 2 ;;
+    --realtime|--audit) shift 2 ;;   # osquery edition options, without effect here
+    *) echo "option inconnue : $1" >&2; exit 2 ;;
+  esac
+done
+[ -n "$SERVER" ] || { echo "--server hôte:port requis" >&2; exit 2; }
+[ -s /etc/sentinel-fim/ca.pem ] || { echo "/etc/sentinel-fim/ca.pem manquant" >&2; exit 2; }
+[ -s /etc/sentinel-fim/enroll_secret ] || { echo "/etc/sentinel-fim/enroll_secret manquant" >&2; exit 2; }
+
+install -d -m 0700 /var/lib/sentinel-fim
+install -d -m 0750 /var/log/sentinel-fim
+chmod 0600 /etc/sentinel-fim/enroll_secret
+
+PROXYLINE=""
+[ -n "$PROXY" ] && PROXYLINE=",
+  \"proxy\": \"${PROXY}\""
+umask 077
+printf '{\n  "server": "%s",\n  "ca_file": "/etc/sentinel-fim/ca.pem",\n  "secret_file": "/etc/sentinel-fim/enroll_secret",\n  "data_dir": "/var/lib/sentinel-fim",\n  "log_file": "/var/log/sentinel-fim/agent.log",\n  "hash_max_mb": 256,\n  "scan_mbps": 40%s\n}\n' \
+  "$SERVER" "$PROXYLINE" > /etc/sentinel-fim/agent.json
+umask 022
+
+# inotify: one watch per monitored directory
+cur=$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)
+if [ "$cur" -lt 262144 ]; then
+  echo "fs.inotify.max_user_watches = 262144" > /etc/sysctl.d/90-sentinel-fim.conf
+  sysctl -q -w fs.inotify.max_user_watches=262144 || true
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  # osquery edition, if previously installed
+  systemctl disable --now sentinel-fim-relay sentinel-fim-sensor >/dev/null 2>&1 || true
+  systemctl enable sentinel-fim-agent >/dev/null
+  systemctl restart sentinel-fim-agent
+else
+  echo "systemd absent : lancer « /opt/sentinel-fim/bin/sentinel-fim-agent run » par le superviseur du système" >&2
+fi
+echo "==> Contrôle de recette"
+if ! /opt/sentinel-fim/bin/sentinel-fim-agent selftest -config /etc/sentinel-fim/agent.json; then
+  echo "Le contrôle signale un problème : voir ci-dessus et /var/log/sentinel-fim/agent.log" >&2
+  exit 1
+fi
+echo "Agent natif configuré pour ${SERVER}"

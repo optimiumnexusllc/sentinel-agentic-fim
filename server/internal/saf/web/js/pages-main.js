@@ -165,7 +165,12 @@
         <div>
           <div class="agent"><div class="tt">${icon.brain} Analyse de l'agent <span class="verdict ${esc(an.verdict)}" style="margin-left:auto">${esc(SAF.VERDICT_FR[an.verdict] || "—")} · ${an.confidence || 0}%</span></div>
             <p>${esc(an.summary || "Analyse en cours…")}</p>
-            <div class="hint" style="margin-top:10px">Produit par ${esc(an.generated_by || "agent")} · ${SAF.fmtDate(an.generated_at)}</div></div>
+            ${an.ai_disagreement ? `<div class="callout mt" style="border-color:rgba(251,191,36,.45)">${icon.alert} ${esc(an.ai_disagreement)}</div>` : ""}
+            ${an.ai_error ? `<div class="callout bad mt">IA on-premise indisponible : ${esc(an.ai_error)} — analyse du système expert affichée.</div>` : ""}
+            ${(an.evidence || []).length ? `<div class="mt"><div class="hint">Faits établis par l'enquête</div><ul class="clean">${an.evidence.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+            <div class="row" style="margin-top:10px;gap:8px"><span class="hint">Produit par ${esc(an.generated_by || "agent")} · ${SAF.fmtDate(an.generated_at)}${an.ai_model ? ` · ${(an.ai_trace || []).length} outil(s) · ${((an.ai_ms || 0) / 1000).toFixed(1)} s` : ""}</span>
+              <span style="margin-left:auto" class="row">${(an.ai_trace || []).length ? `<button class="btn sm ghost" id="trace">${icon.eye} Enquête de l'IA</button>` : ""}${canA && d.ai ? `<button class="btn sm" id="aiinv">${icon.brain} ${an.ai_model ? "Relancer l'enquête IA" : "Enquête IA"}</button>` : ""}</span></div></div>
+          ${canA && d.ai ? `<div class="panel mt"><div class="hd"><h3>${icon.brain.replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px;margin-right:6px"')}Interroger l'IA on-premise</h3></div><div class="bd"><div class="row"><input class="input" id="ask" placeholder="Ex. : ce processus a-t-il déjà modifié ce fichier ? un changement couvre-t-il cette intervention ?" style="flex:1"><button class="btn pri" id="askb">Demander</button></div><div id="askr" class="mt"></div></div></div>` : ""}
           <div class="grid g2 mt">
             <div class="panel"><div class="hd"><h3>Hypothèses</h3></div><div class="bd"><ul class="clean v">${(an.hypotheses || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
             <div class="panel"><div class="hd"><h3>Actions recommandées</h3></div><div class="bd"><ul class="clean g">${(an.actions || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
@@ -208,6 +213,24 @@
     $("#asgme", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/assign`, { assignee: SAF.state.me.username }); reload(); } catch (e) { SAF.err(e); } });
     $("#noteb", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/note`, { text: $("#note", c).value }); reload(); } catch (e) { SAF.err(e); } });
     $("#inv", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/investigate`); SAF.toast("Collecte lancée", "Les résultats apparaîtront dès la réponse de l'agent.", "ok"); } catch (e) { SAF.err(e); } });
+    $("#trace", c)?.addEventListener("click", () => SAF.drawer("Enquête de l'IA on-premise", `<p class="hint">Modèle ${esc(an.ai_model)} · ${SAF.fmtDate(an.ai_at)} · chaque étape est un outil en lecture seule exécuté par la plateforme ; les résultats sont masqués (secrets) avant envoi au modèle.</p><div class="tl">${(an.ai_trace || []).map((s, i) => `<div class="e"><div class="row" style="gap:8px"><span class="chip">${i + 1}</span><b class="mono">${esc(s.tool)}</b>${s.args ? `<span class="mono muted">${esc(s.args)}</span>` : ""}<span class="muted" style="margin-left:auto">${s.ms} ms · ${s.bytes} o</span></div>${s.error ? `<div style="color:#ff8fa3">${esc(s.error)}</div>` : `<div class="mono muted" style="font-size:11.5px;word-break:break-all">${esc(s.result)}</div>`}</div>`).join("")}</div>`));
+    $("#aiinv", c)?.addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      SAF.toast("Enquête IA lancée", "Le modèle interroge les outils de la plateforme…", "info");
+      try { await SAF.post(`/api/alerts/${id}/ai`); SAF.toast("Enquête IA terminée", "", "ok"); reload(); } catch (err) { SAF.err(err); e.target.disabled = false; }
+    });
+    const ask = async () => {
+      const q = $("#ask", c).value.trim();
+      if (!q) return;
+      const out = $("#askr", c);
+      out.innerHTML = `<div class="row"><span class="spin"></span><span class="hint">L'IA enquête…</span></div>`;
+      try {
+        const r = await SAF.post(`/api/alerts/${id}/ask`, { question: q });
+        out.innerHTML = `<div class="agent" style="margin:0"><p style="white-space:pre-wrap">${esc(r.answer)}</p><div class="hint">${esc(r.model)} · ${(r.trace || []).map((s) => esc(s.tool)).join(" → ") || "sans outil"}</div></div>`;
+      } catch (err) { out.innerHTML = `<div class="callout bad">${esc(err.message)}</div>`; }
+    };
+    $("#askb", c)?.addEventListener("click", ask);
+    $("#ask", c)?.addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
     $("#rean", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/reanalyze`); reload(); } catch (e) { SAF.err(e); } });
     $("#collect", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/alerts/${id}/collect`); SAF.toast("Collecte du fichier demandée", "Le fichier sera téléchargeable ici une fois transféré par l'agent.", "ok"); } catch (e) { SAF.err(e); } });
     $$("[data-q]", c).forEach((b) => b.addEventListener("click", () => SAF.showQuery(b.dataset.q)));

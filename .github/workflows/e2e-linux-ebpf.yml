@@ -1,4 +1,4 @@
-# SENTINEL-AGENTIC-FIM — recette Linux de bout en bout avec le vrai capteur eBPF.
+# SENTINEL-AGENTIC-FIM — recette Linux de bout en bout, édition osquery + capteur eBPF (Tetragon).
 # Serveur + paquet agent officiel (osquery + Tetragon) installé par la commande
 # de la console, puis : pré-contrôle, détection temps réel, attribution au
 # processus, rechargement de politique et blocage (si le noyau le permet).
@@ -37,7 +37,7 @@ jobs:
           packaging/build-linux-agent.sh /tmp/osq.tgz /tmp/tet.tgz dist
       - name: Démarrer le serveur
         run: |
-          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-*-linux-amd64.tar.gz /var/lib/saf/dist/sentinel-fim-agent-linux-amd64.tar.gz
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-osquery-linux-amd64.tar.gz /var/lib/saf/dist/
           sudo SAF_ADMIN_PASSWORD='E2e-Password-2026!' nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
           for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
       - name: Installer l'agent avec la commande de la console (MFA réelle)
@@ -45,7 +45,7 @@ jobs:
         run: |
           CMD=$(python3 tools/e2e/safctl.py deploy linux)
           echo "$CMD" | sed 's/SAF_SECRET=[^ ]*/SAF_SECRET=***/'
-          bash -c "$CMD"
+          bash -c "${CMD/sudo /sudo SAF_EDITION=osquery }"
       - name: Pré-contrôle du capteur
         env: { SAF_PASSWORD: "E2e-Password-2026!" }
         run: |

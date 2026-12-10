@@ -208,13 +208,22 @@
           <div class="grid g2"><label class="f">Navigateur Chromium (vide = détection automatique)<input class="input mono" id="bp" value="${esc(st.browser_path || "")}" placeholder="/usr/bin/chromium"></label><label class="f">Proxy sortant du navigateur<input class="input mono" id="bpx" value="${esc(st.browser_proxy || "")}" placeholder="http://proxy.banque.local:3128"></label></div></div></div>
         <div class="panel mt"><div class="hd"><h3>ITSM</h3></div><div class="bd form"><label class="f">Jeton des webhooks ServiceNow / Jira<input class="input mono" id="itsm" value="${esc(st.itsm_token)}"></label></div></div>
         <div class="mt"><button class="btn pri" data-save>Enregistrer</button></div>`,
-      ia: () => `<div class="panel"><div class="bd form">
-        <label class="sw"><input type="checkbox" id="ai" ${st.auto_investigate ? "checked" : ""}> Collecte de contexte autonome pour les alertes élevées et critiques</label>
-        <p class="hint" style="margin:0">Le système expert embarqué fonctionne sans connexion externe. Vous pouvez y ajouter un modèle de langage hébergé dans votre périmètre (API compatible OpenAI : vLLM, Ollama, Azure OpenAI privé…). Aucune donnée n'est envoyée si ce champ est vide.</p>
-        <label class="f">Point d'accès (URL complète /v1/chat/completions)<input class="input mono" id="llm" value="${esc(st.llm_endpoint)}" placeholder="https://llm.interne.banque/v1/chat/completions"></label>
-        <label class="f">Modèle<input class="input mono" id="llmm" value="${esc(st.llm_model)}" placeholder="mistral-large"></label>
-        <label class="f">Clé d'API<input class="input mono" type="password" id="llmk" value="${esc(st.llm_key)}"></label>
-        <div><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
+      ia: () => `<div class="panel"><div class="hd"><h3>IA on-premise — agent d'investigation</h3><div class="sp"><button class="btn sm" id="aitest">${icon.radar} Tester la connexion</button></div></div><div class="bd form c2">
+        <p class="hint full" style="margin:0">Le système expert embarqué fonctionne sans aucune connexion. Pour aller plus loin, raccordez un modèle hébergé dans votre périmètre (Ollama, vLLM, llama.cpp, LocalAI, TGI, Azure OpenAI privé). Le modèle mène l'enquête avec des outils <b>en lecture seule</b> (preuves, références, changements, réputation, vérifications sur l'hôte), chaque étape est tracée et le verdict « malveillant » du système expert n'est jamais rétrogradé. Aucune donnée ne sort si l'URL est vide.</p>
+        <label class="sw full"><input type="checkbox" id="ai" ${st.auto_investigate ? "checked" : ""}> Collecte de contexte autonome pour les alertes élevées et critiques</label>
+        <label class="f">Type de serveur<select class="input" id="llmp"><option value="openai" ${st.llm_provider !== "azure" ? "selected" : ""}>Compatible OpenAI (Ollama, vLLM, llama.cpp, LocalAI…)</option><option value="azure" ${st.llm_provider === "azure" ? "selected" : ""}>Azure OpenAI (point d'accès privé)</option></select></label>
+        <label class="f">URL du serveur d'inférence<input class="input mono" id="llm" value="${esc(st.llm_endpoint)}" placeholder="http://ia.interne.banque:11434/v1"></label>
+        <label class="f">Modèle<input class="input mono" id="llmm" list="llmlist" value="${esc(st.llm_model)}" placeholder="qwen2.5:14b-instruct"><datalist id="llmlist"></datalist></label>
+        <label class="f">Clé d'API (scellée AES-GCM, facultative)<input class="input mono" type="password" id="llmk" value="${esc(st.llm_key)}" autocomplete="off"></label>
+        <label class="f">Enquête automatique à partir de<select class="input" id="llms">${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${(st.llm_min_severity || "high") === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select></label>
+        <label class="f">Étapes d'outils maximum<input class="input" type="number" id="llmst" min="1" max="20" value="${st.llm_max_steps || 8}"></label>
+        <label class="f">Délai par appel (secondes)<input class="input" type="number" id="llmto" min="10" max="900" value="${st.llm_timeout_sec || 120}"></label>
+        <label class="f">Enquêtes simultanées<input class="input" type="number" id="llmc" min="1" max="16" value="${st.llm_concurrency || 2}"></label>
+        <label class="f full">Autorité de certification du serveur d'inférence (PEM, PKI interne)<textarea class="input" id="llmca" placeholder="-----BEGIN CERTIFICATE-----">${esc(st.llm_ca || "")}</textarea></label>
+        <label class="sw"><input type="checkbox" id="llmh" ${st.llm_host_checks ? "checked" : ""}> Autoriser les vérifications en lecture seule sur les hôtes</label>
+        <label class="sw"><input type="checkbox" id="llmps" ${st.llm_pseudonymize ? "checked" : ""}> Pseudonymiser hôtes, adresses et comptes envoyés au modèle</label>
+        <div class="full" id="aires"></div>
+        <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
       sso: () => { const o = st.sso || {}; return `<div class="panel"><div class="hd"><h3>OpenID Connect</h3><div class="sp"><button class="btn sm" id="ssot">Tester la découverte</button></div></div><div class="bd form c2">
         <p class="hint full" style="margin:0">Microsoft Entra ID, ADFS, Okta, Ping, Keycloak… Flux « Authorization Code » avec PKCE ; signature du jeton vérifiée sur les clés publiées (RS256, PS256, ES256). Déclarez cette URL de redirection chez le fournisseur : <span class="copy mono" style="display:inline-flex">${esc(s.sso_redirect_uri)}<button class="icon-btn" data-copy="${esc(s.sso_redirect_uri)}">${icon.copy}</button></span></p>
         <label class="sw full"><input type="checkbox" id="sso_on" ${o.enabled ? "checked" : ""}> Activer la connexion d'entreprise</label>
@@ -259,7 +268,8 @@
       if (v("cols")) { collectCols(); Object.assign(body, { collectors: cols, browser_path: $("#bp", c).value, browser_proxy: $("#bpx", c).value }); }
       if (v("sys")) Object.assign(body, { syslog_addr: $("#sys", c).value, syslog_proto: $("#sysp", c).value, syslog_ca: $("#sysca", c).value, itsm_token: $("#itsm", c).value });
       if (v("sso_on")) body.sso = { enabled: $("#sso_on", c).checked, label: $("#sso_lb", c).value, issuer: $("#sso_is", c).value, client_id: $("#sso_ci", c).value, client_secret: $("#sso_cs", c).value, scopes: $("#sso_sc", c).value, groups_claim: $("#sso_gc", c).value, role_map: $("#sso_rm", c).value, default_role: $("#sso_dr", c).value, mfa_policy: $("#sso_mp", c).value, acr_values: $("#sso_acr", c).value, enforce: $("#sso_en", c).checked };
-      if (v("llm")) Object.assign(body, { auto_investigate: $("#ai", c).checked, llm_endpoint: $("#llm", c).value, llm_model: $("#llmm", c).value, llm_key: $("#llmk", c).value });
+      if (v("llm")) Object.assign(body, { auto_investigate: $("#ai", c).checked, llm_provider: $("#llmp", c).value, llm_endpoint: $("#llm", c).value, llm_model: $("#llmm", c).value, llm_key: $("#llmk", c).value,
+        llm_min_severity: $("#llms", c).value, llm_max_steps: +$("#llmst", c).value, llm_timeout_sec: +$("#llmto", c).value, llm_concurrency: +$("#llmc", c).value, llm_ca: $("#llmca", c).value, llm_host_checks: $("#llmh", c).checked, llm_pseudonymize: $("#llmps", c).checked });
       try { await SAF.put("/api/settings", body); Object.assign(st, body); SAF.toast("Paramètres enregistrés", "", "ok"); } catch (e) { SAF.err(e); }
     };
     const show = (t) => {
@@ -276,6 +286,15 @@
         $("#addw", c).addEventListener("click", () => { collectWh(); webhooks.push({ name: "", kind: "teams", url: "", min_severity: "high", enabled: true }); drawWh(); });
         $("#testw", c).addEventListener("click", async () => { try { await SAF.post("/api/settings/test-webhook"); SAF.toast("Test envoyé", "Enregistrez d'abord vos webhooks.", "ok"); } catch (e) { SAF.err(e); } });
       }
+      if (t === "ia") $("#aitest", c).addEventListener("click", async () => {
+        const out = $("#aires", c);
+        out.innerHTML = `<div class="row"><span class="spin"></span><span class="hint">Interrogation du modèle (enregistrez d'abord vos réglages)…</span></div>`;
+        try {
+          const d = await SAF.post("/api/settings/ai/test");
+          if (d.models) $("#llmlist", c).innerHTML = d.models.map((m) => `<option value="${esc(m)}">`).join("");
+          out.innerHTML = d.ok ? `<div class="callout ok"><b>Modèle opérationnel</b><dl class="kv mt"><dt>Modèle</dt><dd class="mono">${esc(d.model)}</dd><dt>Latence</dt><dd>${d.latency_ms} ms</dd><dt>Sortie JSON</dt><dd>${d.json_ok ? "conforme" : "non conforme (réparation automatique)"}</dd><dt>Appel d'outils</dt><dd>${esc(d.tools)}</dd><dt>Modèles servis</dt><dd class="mono" style="font-size:11.5px">${esc((d.models || []).join(", ") || d.models_error || "—")}</dd></dl></div>` : `<div class="callout bad"><b>Échec</b> ${esc(d.error || "")}</div>`;
+        } catch (e) { out.innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; }
+      });
       if (t === "sso") $("#ssot", c).addEventListener("click", async () => {
         const out = $("#ssor", c);
         out.innerHTML = `<div class="hint">Interrogation du fournisseur… (enregistrez d'abord l'émetteur)</div>`;

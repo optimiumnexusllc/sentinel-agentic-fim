@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# SENTINEL-AGENTIC-FIM — build the native endpoint agents (default edition).
+# © Optimium Nexus LLC.
+#
+# 100 % Optimium Nexus code (Go standard library only): no third-party binary.
+# Produces, in <out-dir> (default dist/):
+#   sentinel-fim-agent-linux-amd64.tar.gz / -arm64.tar.gz   universal archives
+#   sentinel-fim-agent_<ver>_amd64.deb / _arm64.deb          Debian, Ubuntu
+#   sentinel-fim-agent-<ver>-1.x86_64.rpm / .aarch64.rpm     RHEL, Rocky, Alma, SUSE
+#   sentinel-fim-agent-windows-amd64.zip                     Windows (script install)
+#   sentinel-fim-agent-<ver>-x64.msi                         Windows (GPO, Intune, SCCM)
+#   SHA256SUMS
+# Code signing (recommended for production): set SAF_SIGN_PFX / SAF_SIGN_PASS
+# (osslsigncode) for the Windows binaries and MSI; SAF_GPG_KEY for rpm/deb.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+OUT=${1:-$ROOT/dist}
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+VER=$(grep -oP 'Version = "\K[^"]+' "$ROOT/server/internal/agent/agent.go")
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+LD="-s -w -X github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/agent.Version=$VER"
+
+build() { # goos goarch output
+  ( cd "$ROOT/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "$LD" -o "$3" ./cmd/sentinel-fim-agent )
+}
+
+sign_win() {
+  if [ -n "${SAF_SIGN_PFX:-}" ] && command -v osslsigncode >/dev/null; then
+    osslsigncode sign -pkcs12 "$SAF_SIGN_PFX" -pass "${SAF_SIGN_PASS:-}" -h sha256 -t http://timestamp.digicert.com \
+      -n "SENTINEL-AGENTIC-FIM Agent" -in "$1" -out "$1.signed" && mv "$1.signed" "$1"
+    echo "    signé : $(basename "$1")"
+  fi
+}
+
+for ARCH in amd64 arm64; do
+  echo "==> Linux $ARCH"
+  S="$WORK/linux-$ARCH"
+  install -d "$S/opt/sentinel-fim/bin" "$S/opt/sentinel-fim/sbin" "$S/opt/sentinel-fim/LICENSES" "$S/lib/systemd/system" "$S/etc/sentinel-fim"
+  build linux "$ARCH" "$S/opt/sentinel-fim/bin/sentinel-fim-agent"
+  install -m 0755 "$ROOT/packaging/native/linux/sentinel-fim-configure" "$S/opt/sentinel-fim/sbin/sentinel-fim-configure"
+  install -m 0644 "$ROOT/packaging/native/linux/sentinel-fim-agent.service" "$S/lib/systemd/system/"
+  cp "$ROOT/LICENSE" "$S/opt/sentinel-fim/LICENSES/LICENSE"
+  echo "$VER" > "$S/opt/sentinel-fim/VERSION"
+  echo "native" > "$S/opt/sentinel-fim/EDITION"
+  tar --owner=0 --group=0 -czf "$OUT/sentinel-fim-agent-linux-$ARCH.tar.gz" -C "$S" .
+
+  if command -v dpkg-deb >/dev/null; then
+    D="$WORK/deb-$ARCH"
+    cp -a "$S" "$D"
+    install -d "$D/DEBIAN"
+    cat > "$D/DEBIAN/control" <<CTRL
+Package: sentinel-fim-agent
+Version: $VER
+Architecture: $ARCH
+Maintainer: Optimium Nexus LLC
+Section: admin
+Priority: optional
+Conflicts: sentinel-fim-agent-osquery
+Description: SENTINEL-AGENTIC-FIM native endpoint agent
+ File integrity monitoring with real-time detection, process attribution,
+ integrity state, catch-up scans and signed-baseline support.
+CTRL
+    printf '#!/bin/sh\n[ -d /run/systemd/system ] && systemctl daemon-reload || true\n' > "$D/DEBIAN/postinst"
+    printf '#!/bin/sh\n[ "$1" = remove ] && systemctl disable --now sentinel-fim-agent 2>/dev/null || true\n' > "$D/DEBIAN/prerm"
+    chmod 0755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm"
+    dpkg-deb --root-owner-group --build "$D" "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb" >/dev/null
+    echo "    $(basename "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb")"
+  fi
+
+  if command -v rpmbuild >/dev/null; then
+    RARCH=$([ "$ARCH" = amd64 ] && echo x86_64 || echo aarch64)
+    R="$WORK/rpm-$ARCH"
+    install -d "$R/SPECS" "$R/BUILD" "$R/RPMS" "$R/SOURCES" "$R/BUILDROOT"
+    cat > "$R/SPECS/agent.spec" <<SPEC
+Name:           sentinel-fim-agent
+Version:        $VER
+Release:        1
+Summary:        SENTINEL-AGENTIC-FIM native endpoint agent
+License:        Proprietary
+Vendor:         Optimium Nexus LLC
+Conflicts:      sentinel-fim-agent-osquery
+AutoReqProv:    no
+%global debug_package %{nil}
+%global _build_id_links none
+%global __strip /bin/true
+%description
+File integrity monitoring with real-time detection, process attribution,
+integrity state, catch-up scans and signed-baseline support.
+%install
+cp -a $S/. %{buildroot}/
+%post
+[ -d /run/systemd/system ] && systemctl daemon-reload || :
+%preun
+[ \$1 -eq 0 ] && systemctl disable --now sentinel-fim-agent 2>/dev/null || :
+%files
+%dir /opt/sentinel-fim
+/opt/sentinel-fim/bin/sentinel-fim-agent
+/opt/sentinel-fim/sbin/sentinel-fim-configure
+/opt/sentinel-fim/LICENSES
+/opt/sentinel-fim/VERSION
+/opt/sentinel-fim/EDITION
+/lib/systemd/system/sentinel-fim-agent.service
+%dir /etc/sentinel-fim
+SPEC
+    rpmbuild -bb --quiet --define "_topdir $R" --target "$RARCH" "$R/SPECS/agent.spec" >/dev/null 2>&1 || {
+      rpmbuild -bb --define "_topdir $R" --target "$RARCH" "$R/SPECS/agent.spec"; exit 1; }
+    cp "$R"/RPMS/*/*.rpm "$OUT/"
+    echo "    $(basename "$R"/RPMS/*/*.rpm)"
+  fi
+done
+
+echo "==> Windows amd64"
+W="$WORK/win"
+install -d "$W"
+build windows amd64 "$W/sentinel-fim-agent.exe"
+sign_win "$W/sentinel-fim-agent.exe"
+cp "$ROOT/LICENSE" "$W/LICENSE.txt"
+( cd "$W" && python3 -c "import shutil; shutil.make_archive('../agent-win','zip','.')" )
+cp "$WORK/agent-win.zip" "$OUT/sentinel-fim-agent-windows-amd64.zip"
+if command -v wixl >/dev/null; then
+  sed "s/@VERSION@/$VER/" "$ROOT/packaging/native/windows/sentinel-fim-agent.wxs" > "$W/agent.wxs"
+  ( cd "$W" && wixl -a x64 -o "$OUT/sentinel-fim-agent-$VER-x64.msi" agent.wxs )
+  sign_win "$OUT/sentinel-fim-agent-$VER-x64.msi"
+  echo "    sentinel-fim-agent-$VER-x64.msi"
+fi
+
+( cd "$OUT" && sha256sum sentinel-fim-agent[-_]* > SHA256SUMS.agents )
+echo "==> Terminé : $OUT"
+ls -lh "$OUT" | grep sentinel-fim-agent

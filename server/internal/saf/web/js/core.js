@@ -239,6 +239,8 @@ SAF.nav = [
 SAF.go = (h) => (location.hash = h);
 SAF.route = function () {
   if (!SAF.state.me) return;
+  if (SAF._lastHash !== location.hash && $("#modal-root")) $("#modal-root").innerHTML = ""; // a drawer or dialog never outlives its page
+  SAF._lastHash = location.hash;
   const [id, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
   const page = SAF.pages[id] ? id : "dashboard";
   const item = SAF.nav.find((n) => n.id === page) || {};

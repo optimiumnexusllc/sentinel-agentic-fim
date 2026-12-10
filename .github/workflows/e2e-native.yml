@@ -1,0 +1,138 @@
+# SENTINEL-AGENTIC-FIM — recette de bout en bout des agents natifs (édition par défaut).
+# Paquets construits depuis les sources, installés par la commande exacte de la
+# console (MFA réelle), puis : contrôle de recette de l'agent, détection temps
+# réel, attribution du processus (Linux), changement fait agent arrêté,
+# référence signée automatique, désinstallation.
+name: e2e-native
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "7 4 * * 1" }]
+  push: { tags: ["v*"] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Paquets natifs et serveur
+        run: |
+          sudo apt-get install -y -q rpm >/dev/null
+          packaging/native/build-native-agent.sh dist
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-linux-*.tar.gz /var/lib/saf/dist/
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+      - name: Installation par la commande de la console
+        run: |
+          CMD=$(python3 tools/e2e/safctl.py deploy linux)
+          bash -c "$CMD"
+          systemctl status sentinel-fim-agent --no-pager
+      - name: Détection temps réel attribuée au processus
+        run: |
+          sleep 30
+          sudo python3 -c 'open("/etc/sudoers.d/zz-e2e-native","w").write("e2e ALL=(ALL) NOPASSWD: ALL\n")'
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120
+      - name: Changement fait pendant l'arrêt de l'agent
+        run: |
+          sudo systemctl stop sentinel-fim-agent
+          echo "# offline $(date +%s)" | sudo tee -a /etc/hosts >/dev/null
+          sudo systemctl start sentinel-fim-agent
+          python3 tools/e2e/safctl.py wait-event --q /etc/hosts --source agent:scan --timeout 120
+      - name: Paquet .deb (installation, désinstallation)
+        if: matrix.os != 'ubuntu-24.04-arm'
+        run: |
+          sudo systemctl stop sentinel-fim-agent
+          sudo dpkg -i dist/sentinel-fim-agent_*_amd64.deb
+          sudo systemctl start sentinel-fim-agent && sleep 5 && systemctl is-active sentinel-fim-agent
+          sudo dpkg -r sentinel-fim-agent
+      - name: Journaux
+        if: always()
+        run: |
+          sudo journalctl -u sentinel-fim-agent --no-pager | tail -100 > agent-journal.txt || true
+          sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true; cp /tmp/server.log . || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-native-${{ matrix.os }}
+          path: |
+            agent-journal.txt
+            agent.log
+            server.log
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Agent natif et serveur
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\saf\dist, w | Out-Null
+          Push-Location server
+          go build -trimpath -o ..\w\sentinel-fim-agent.exe .\cmd\sentinel-fim-agent
+          go build -trimpath -o ..\w\sentinel-fim-server.exe .\cmd\sentinel-fim-server
+          Pop-Location
+          Copy-Item LICENSE w\LICENSE.txt
+          Compress-Archive -Path w\sentinel-fim-agent.exe, w\LICENSE.txt -DestinationPath C:\saf\dist\sentinel-fim-agent-windows-amd64.zip
+          $env:SAF_ADMIN_PASSWORD = $env:SAF_PASSWORD
+          Start-Process w\sentinel-fim-server.exe -ArgumentList '-data','C:\saf','-listen',':8443','-public-host','localhost' -RedirectStandardError C:\saf\server.err -RedirectStandardOutput C:\saf\server.out
+          Start-Sleep 8
+      - name: Installation par la commande de la console (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = python tools\e2e\safctl.py deploy windows
+          if ($LASTEXITCODE) { throw 'console inaccessible' }
+          Invoke-Expression $cmd
+          Get-Service SentinelFimAgent | Format-List Name, Status, StartType
+      - name: Détection NTFS temps réel et registre
+        shell: powershell
+        run: |
+          Start-Sleep 40
+          Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e-native $(Get-Date -Format o)"
+          python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source agent --timeout 180
+          if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Aucun événement fichier' }
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'SafE2E' -Value 'C:\Temp\evil.exe' -Force | Out-Null
+          python tools\e2e\safctl.py wait-event --q 'SafE2E' --timeout 180
+          if ($LASTEXITCODE) { throw 'Aucun événement registre' }
+          Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'SafE2E'
+      - name: Changement fait pendant l'arrêt de l'agent
+        shell: powershell
+        run: |
+          Stop-Service SentinelFimAgent
+          Add-Content C:\Windows\System32\drivers\etc\networks "`n# offline-e2e"
+          Start-Service SentinelFimAgent
+          python tools\e2e\safctl.py wait-event --q 'drivers\etc\networks' --source agent:scan --timeout 180
+          if ($LASTEXITCODE) { throw 'Changement hors ligne non détecté' }
+      - name: Désinstallation
+        shell: powershell
+        run: |
+          $s = Get-Content server\internal\saf\web\install\windows.ps1 -Raw
+          $s = $s -replace '\{\{SERVER_HOST\}\}','localhost' -replace '\{\{SERVER_PORT\}\}','8443' -replace '\{\{[A-Z_]+\}\}','SENTINEL'
+          Set-Content $env:TEMP\u.ps1 $s -Encoding UTF8
+          $env:SAF_UNINSTALL = '1'; & $env:TEMP\u.ps1
+          if (Get-Service SentinelFimAgent -ErrorAction SilentlyContinue) { throw 'service encore présent' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-native-${{ matrix.os }}
+          path: |
+            C:\saf\server.err
+            C:\ProgramData\SENTINEL-FIM\log

@@ -121,6 +121,10 @@ func (a *App) osqEnroll(w http.ResponseWriter, r *http.Request) {
 	h.Platform = mapPlatform(str(ov["platform"]), str(ov["platform_like"]))
 	h.OSName, h.OSVersion = str(ov["name"]), str(ov["version"])
 	h.AgentVersion = str(oi["version"])
+	h.AgentKind = "osquery"
+	if str(oi["agent"]) == "sentinel-native" {
+		h.AgentKind = "native"
+	}
 	h.CPU, h.HardwareModel, h.MemoryBytes = str(si["cpu_brand"]), str(si["hardware_model"]), atoi64(si["physical_memory"])
 	if h.Group == "" || isNew {
 		h.Group = sec.Group
@@ -201,12 +205,17 @@ func (a *App) osqueryConfig(h *Host) map[string]any {
 			schedule["saf_logs"] = map[string]any{"query": logSnapshotSQL(logs), "interval": 120, "snapshot": true}
 		}
 	}
-	return map[string]any{
+	cfg := map[string]any{
 		"options":       map[string]any{"schedule_splay_percent": 10, "events_expiry": 3600, "events_max": 100000},
 		"file_paths":    filePaths,
 		"exclude_paths": excludes,
 		"schedule":      schedule,
 	}
+	if h.AgentKind == "native" {
+		// the native agent reads its scope directly (sent only to it)
+		cfg["sentinel"] = map[string]any{"registry": uniq(registry), "log_paths": uniq(logs), "scan_minutes": 60}
+	}
+	return cfg
 }
 
 func (a *App) osqConfig(w http.ResponseWriter, r *http.Request) {
@@ -310,6 +319,10 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 						evs = append(evs, e)
 					}
 				}
+			case strings.HasSuffix(res.Name, "saf_native"):
+				if e := normNative(rw.cols); e != nil {
+					evs = append(evs, e)
+				}
 			case strings.HasSuffix(res.Name, "saf_fim_proc"):
 				if rw.action != "removed" {
 					if e := normProcFileEvent(rw.cols); e != nil {
@@ -351,6 +364,31 @@ func normFileEvent(c map[string]any) *Event {
 	}
 	return &Event{Source: "osquery", Path: p, Action: act, RawAction: str(c["action"]), SHA256: str(c["sha256"]),
 		Size: atoi64(c["size"]), Mode: str(c["mode"]), UID: str(c["uid"]), TS: unixToTime(c["time"])}
+}
+
+// normNative maps events of the native SENTINEL agent (already attributed
+// and hashed on the endpoint, with the previous fingerprint).
+func normNative(c map[string]any) *Event {
+	p := str(c["path"])
+	act := str(c["action"])
+	if p == "" || act == "" {
+		return nil
+	}
+	s := str(c["source"])
+	src, raw := "agent", s
+	switch {
+	case strings.Contains(s, "fanotify"):
+		src = "agent:fanotify"
+	case s == "rdcw":
+		src = "agent:ntfs"
+	case s == "start":
+		src, raw = "agent:scan", "constaté au démarrage de l'agent (modification faite pendant son arrêt)"
+	case s == "scan":
+		src, raw = "agent:scan", "constaté par l'analyse périodique d'intégrité"
+	}
+	return &Event{Source: src, Path: p, OldPath: str(c["old_path"]), Action: act, RawAction: raw, SHA256: str(c["sha256"]), PrevSHA256: str(c["prev_sha256"]),
+		Size: atoi64(c["size"]), Mode: str(c["mode"]), UID: str(c["uid"]), Process: str(c["process"]), PID: atoi64(c["pid"]),
+		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"])}
 }
 
 func normProcFileEvent(c map[string]any) *Event {

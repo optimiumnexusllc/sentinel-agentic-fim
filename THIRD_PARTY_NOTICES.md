@@ -21,3 +21,9 @@ Les composants embarqués par ces projets (OpenSSL, Boost, RocksDB, SQLite, Thri
 Le serveur SENTINEL n'utilise **aucune dépendance tierce** : il est écrit exclusivement avec la bibliothèque standard de Go (licence BSD-3-Clause, The Go Authors).
 
 > Ce document décrit le montage de licences retenu. Il ne constitue pas un avis juridique : faites-le valider par votre conseil en propriété intellectuelle avant la commercialisation.
+
+## Agent natif SENTINEL et IA on-premise
+
+L'agent natif (`sentinel-fim-agent`, Linux et Windows) et le collecteur DMZ sont écrits par Optimium Nexus LLC avec la seule bibliothèque standard de Go (licence BSD-3-Clause de Go, incluse dans tout binaire Go) : ils n'embarquent aucun composant tiers.
+
+Le serveur d'inférence IA (Ollama, vLLM, llama.cpp…) et les poids des modèles ne sont **pas** distribués avec le produit. Le fichier `docker-compose.yml` référence l'image publique `ollama/ollama` (MIT) à titre d'exemple ; la licence de chaque modèle (Apache-2.0 pour Qwen 2.5 et Mistral Small 3, licence communautaire Llama pour Llama 3.1) doit être vérifiée par l'intégrateur.

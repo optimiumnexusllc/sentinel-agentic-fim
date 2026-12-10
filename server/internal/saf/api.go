@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -137,6 +138,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", a.auth(D, a.apiSettingsSave))
 	mux.HandleFunc("POST /api/settings/test-webhook", a.auth(D, a.apiTestWebhook))
 	mux.HandleFunc("GET /api/users", a.auth(D, a.apiUsers))
+	mux.HandleFunc("POST /api/settings/ai/test", a.auth(D, a.apiAITest))
+	mux.HandleFunc("POST /api/alerts/{id}/ai", a.auth(A, a.apiAlertAI))
+	mux.HandleFunc("POST /api/alerts/{id}/ask", a.auth(A, a.apiAlertAsk))
 	mux.HandleFunc("POST /api/settings/sso/test", a.auth(D, a.apiSSOTest))
 	mux.HandleFunc("POST /api/users", a.auth(D, a.apiUserSave))
 	mux.HandleFunc("PUT /api/users/{id}", a.auth(D, a.apiUserSave))
@@ -623,7 +627,7 @@ func (a *App) apiAlert(w http.ResponseWriter, r *http.Request) {
 	if h != nil {
 		hvw = viewHost(h)
 	}
-	body, _ := json.Marshal(map[string]any{"alert": al, "events": evs, "host": hvw, "investigations": inv, "carves": carves})
+	body, _ := json.Marshal(map[string]any{"alert": al, "events": evs, "host": hvw, "investigations": inv, "carves": carves, "ai": a.Settings().LLMEndpoint != ""})
 	a.Store.mu.RUnlock()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Write(body)
@@ -1712,6 +1716,22 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 	cur := a.Settings()
 	if st.LLMKey == "••••••••" {
 		st.LLMKey = cur.LLMKey
+	} else if st.LLMKey != "" {
+		st.LLMKey = a.seal(st.LLMKey)
+	}
+	if st.LLMProvider != "" && st.LLMProvider != "openai" && st.LLMProvider != "azure" {
+		bad(w, "fournisseur IA invalide")
+		return
+	}
+	if st.LLMEndpoint != "" {
+		if u, err := url.Parse(st.LLMEndpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			bad(w, "IA : URL du serveur d'inférence invalide")
+			return
+		}
+	}
+	if st.LLMMinSeverity != "" && sevRank(st.LLMMinSeverity) == 0 {
+		bad(w, "IA : seuil de sévérité invalide")
+		return
 	}
 	if st.ITSMToken == "" {
 		st.ITSMToken = cur.ITSMToken

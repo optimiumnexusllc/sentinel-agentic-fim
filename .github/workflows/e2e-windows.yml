@@ -1,4 +1,4 @@
-# SENTINEL-AGENTIC-FIM — recette Windows de bout en bout.
+# SENTINEL-AGENTIC-FIM — recette Windows de bout en bout, édition osquery.
 # Serveur sur le runner, paquet agent construit depuis le MSI osquery officiel,
 # installation par la commande exacte de la console (PowerShell 5.1),
 # puis : service, enrôlement, détection NTFS temps réel, désinstallation.
@@ -38,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force C:\saf\dist | Out-Null
-          Copy-Item dist\sentinel-fim-agent-windows.zip C:\saf\dist\
+          Copy-Item dist\sentinel-fim-agent-osquery-windows.zip C:\saf\dist\
           $env:SAF_ADMIN_PASSWORD = 'E2e-Password-2026!'
           Start-Process dist\sentinel-fim-server.exe -ArgumentList '-data','C:\saf','-listen',':8443','-public-host','localhost' -RedirectStandardError C:\saf\server.err -RedirectStandardOutput C:\saf\server.out
           Start-Sleep 8
@@ -58,6 +58,7 @@ jobs:
           $cmd = python tools\e2e\safctl.py deploy windows
           if ($LASTEXITCODE) { throw 'console inaccessible' }
           Write-Host ($cmd -replace "SAF_SECRET='[^']+'", "SAF_SECRET='***'")
+          $env:SAF_EDITION = 'osquery'
           Invoke-Expression $cmd
       - name: Détection NTFS temps réel
         shell: powershell

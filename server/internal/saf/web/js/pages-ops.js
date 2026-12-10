@@ -28,7 +28,7 @@
           { h: "Plateforme", f: (h) => `${SAF.plat(h.platform)}<div class="muted" style="font-size:11.5px">${esc(h.os_name)} ${esc(h.os_version)}</div>` },
           { h: "Groupe", f: (h) => `<span class="chip">${esc(h.group)}</span>` },
           { h: "Criticité", f: (h) => crit(h.criticality) },
-          { h: "Capteurs", f: (h) => `${h.inventory ? `<span class="chip">Inventaire ${esc(h.agent_version)}</span>` : ""} ${h.realtime_sensor ? `<span class="chip" style="color:var(--sec)">eBPF</span>` : ""}` },
+          { h: "Capteurs", f: (h) => `${h.inventory ? (h.agent_kind === "native" ? `<span class="chip" style="color:var(--pri)">Agent SENTINEL ${esc((h.agent_version || "").replace("sentinel-", ""))}</span>` : `<span class="chip">osquery ${esc(h.agent_version)}</span>`) : ""} ${h.realtime_sensor ? `<span class="chip" style="color:var(--sec)">eBPF</span>` : ""}` },
           { h: "Alertes", f: (h) => (h.open_alerts ? `<b style="color:var(--crit)">${h.open_alerts}</b>` : `<span class="muted">0</span>`) },
           { h: "Références", f: (h) => (h.baselines ? `<span style="color:var(--ok)">${icon.check.replace("<svg", '<svg width="14" height="14"')} ${h.baselines}</span>` : `<span class="muted">—</span>`) },
           { h: "Dernier contact", f: (h) => `<span class="muted">${SAF.ago(h.last_seen > h.realtime_last_seen ? h.last_seen : h.realtime_last_seen)}</span>` },

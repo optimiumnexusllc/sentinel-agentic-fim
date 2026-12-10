@@ -224,6 +224,12 @@ func (a *App) migrate() {
 	if st.SchemaVersion < 3 {
 		st.AutoBaseline = true
 	}
+	if st.SchemaVersion < 4 {
+		st.LLMHostChecks, st.LLMMaxSteps, st.LLMConcurrency, st.LLMTimeoutSec, st.LLMMinSeverity, st.LLMProvider = true, 8, 2, 120, "high", nz(st.LLMProvider, "openai")
+		if st.LLMKey != "" {
+			st.LLMKey = a.seal(st.LLMKey)
+		}
+	}
 	st.SchemaVersion = schemaVersion
 	s.Put("settings", "global", st)
 	log.Printf("données migrées vers le schéma v%d", schemaVersion)

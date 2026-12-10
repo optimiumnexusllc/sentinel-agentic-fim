@@ -4,8 +4,10 @@
 # Variables :
 #   SAF_SECRET      secret d'enrôlement du groupe (obligatoire)
 #   SAF_CA_SHA256   empreinte attendue de l'autorité TLS (fortement recommandé)
-#   SAF_REALTIME    auto | on | off   capteur noyau eBPF (défaut : auto)
-#   SAF_AUDIT       on | off          attribution via le sous-système audit (défaut : off ; incompatible avec auditd)
+#   SAF_EDITION     native | osquery  agent natif SENTINEL (défaut) ou édition osquery + capteur eBPF Tetragon
+#   SAF_PROXY       proxy HTTP(S) sortant de l'agent natif (facultatif)
+#   SAF_REALTIME    auto | on | off   édition osquery : capteur noyau eBPF (défaut : auto)
+#   SAF_AUDIT       on | off          édition osquery : attribution via audit (défaut : off ; incompatible avec auditd)
 #   SAF_PACKAGE     chemin local d'une archive agent (installation hors ligne)
 set -euo pipefail
 
@@ -13,7 +15,18 @@ SERVER="{{SERVER_HOST}}:{{SERVER_PORT}}"
 BASE="https://${SERVER}"
 [ "$(id -u)" = "0" ] || { echo "Exécuter en root (sudo)." >&2; exit 1; }
 [ -n "${SAF_SECRET:-}" ] || { echo "SAF_SECRET manquant." >&2; exit 1; }
-[ "$(uname -m)" = "x86_64" ] || { echo "Architecture $(uname -m) : utilisez le paquet arm64 si disponible." >&2; exit 1; }
+EDITION="${SAF_EDITION:-native}"
+case "$(uname -m)" in
+  x86_64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) echo "Architecture $(uname -m) non prise en charge." >&2; exit 1 ;;
+esac
+if [ "$EDITION" = "osquery" ]; then
+  [ "$ARCH" = amd64 ] || { echo "Édition osquery : amd64 uniquement (utiliser l'agent natif)." >&2; exit 1; }
+  PKG="sentinel-fim-agent-osquery-linux-amd64.tar.gz"
+else
+  PKG="sentinel-fim-agent-linux-${ARCH}.tar.gz"
+fi
 command -v openssl >/dev/null || { echo "openssl requis." >&2; exit 1; }
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
@@ -34,11 +47,15 @@ echo "==> Téléchargement de l'agent"
 if [ -n "${SAF_PACKAGE:-}" ]; then
   cp "$SAF_PACKAGE" "$TMP/agent.tgz"
 else
-  curl -fsS --cacert /etc/sentinel-fim/ca.pem "${BASE}/download/sentinel-fim-agent-linux-amd64.tar.gz" -o "$TMP/agent.tgz"
+  curl -fsS --cacert /etc/sentinel-fim/ca.pem "${BASE}/download/${PKG}" -o "$TMP/agent.tgz"
 fi
 tar -xzf "$TMP/agent.tgz" -C /
 echo "    version $(cat /opt/sentinel-fim/VERSION)"
 
 echo "==> Configuration"
-/opt/sentinel-fim/sbin/sentinel-fim-configure --server "$SERVER" --realtime "${SAF_REALTIME:-auto}" --audit "${SAF_AUDIT:-off}"
+if [ "$(cat /opt/sentinel-fim/EDITION 2>/dev/null)" = "native" ]; then
+  /opt/sentinel-fim/sbin/sentinel-fim-configure --server "$SERVER" ${SAF_PROXY:+--proxy "$SAF_PROXY"}
+else
+  /opt/sentinel-fim/sbin/sentinel-fim-configure --server "$SERVER" --realtime "${SAF_REALTIME:-auto}" --audit "${SAF_AUDIT:-off}"
+fi
 echo "==> {{AGENT}} installé. L'hôte apparaîtra dans la console sous une minute."
