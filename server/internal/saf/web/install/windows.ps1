@@ -232,8 +232,7 @@ if (Get-Service $Service -ErrorAction SilentlyContinue) {
   New-Service -Name $Service -DisplayName '{{BRAND}} Agent' -Description 'Surveillance de l''intégrité des fichiers' -BinaryPathName $cmd -StartupType Automatic | Out-Null
 }
 sc.exe failure $Service reset= 86400 actions= restart/10000/restart/30000/restart/60000 | Out-Null; Check-Native 'sc.exe failure'
-# no per-service SID for osqueryd: with the unrestricted service SID in its token,
-# osqueryd 5.24 crashes at start-up as a service (heap corruption, 0xc0000374)
+# osqueryd does not need a per-service SID
 sc.exe sidtype $Service none | Out-Null
 Start-Service $Service
 
