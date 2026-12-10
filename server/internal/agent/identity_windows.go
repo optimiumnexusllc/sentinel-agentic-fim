@@ -98,26 +98,57 @@ func logonSession(luid uint64) Identity {
 		wtsSession = p.Session
 		pLsaFreeReturnBuffer.Call(uintptr(unsafe.Pointer(p)))
 	}
-	if lg, ok := find4624(luid); ok {
-		if id.Logon == "" {
-			id.Logon = windowsLogonType(lg.LogonType)
-		}
-		id.Remote, id.RemoteHost = lg.IP, lg.Workstation
-		if id.Auth == "" || strings.EqualFold(id.Auth, "Negotiate") {
-			id.Auth = nzs(lg.Package, id.Auth)
-		}
-	}
-	if id.Logon == "rdp" && id.Remote == "" && wtsSession != 0xffffffff {
+	if id.Logon == "rdp" && wtsSession != 0xffffffff {
 		id.Remote, id.RemoteHost = rdpClient(wtsSession)
 	}
-	ttl := 10 * time.Minute
 	logonCache.Lock()
 	if len(logonCache.m) > 5000 {
 		logonCache.m = map[uint64]logonEntry{}
 	}
-	logonCache.m[luid] = logonEntry{id, time.Now().Add(ttl)}
+	logonCache.m[luid] = logonEntry{id, time.Now().Add(10 * time.Minute)}
 	logonCache.Unlock()
+	// The logon event (origin address, workstation, protocol) is searched in
+	// the Security log in the background: on a large log the query can take
+	// seconds and must never delay file events. Later events of the session
+	// carry it.
+	if id.Logon != "service" && id.Logon != "" {
+		go complete4624(luid)
+	}
 	return id
+}
+
+var lookups4624 = make(chan struct{}, 2) // at most two Security log queries at a time
+
+func complete4624(luid uint64) {
+	select {
+	case lookups4624 <- struct{}{}:
+	default:
+		return
+	}
+	defer func() { <-lookups4624 }()
+	lg, ok := find4624(luid)
+	if !ok {
+		return
+	}
+	logonCache.Lock()
+	defer logonCache.Unlock()
+	e, found := logonCache.m[luid]
+	if !found {
+		return
+	}
+	if e.id.Logon == "" {
+		e.id.Logon = windowsLogonType(lg.LogonType)
+	}
+	if e.id.Remote == "" {
+		e.id.Remote = lg.IP
+	}
+	if e.id.RemoteHost == "" {
+		e.id.RemoteHost = lg.Workstation
+	}
+	if e.id.Auth == "" || strings.EqualFold(e.id.Auth, "Negotiate") {
+		e.id.Auth = nzs(lg.Package, e.id.Auth)
+	}
+	logonCache.m[luid] = e
 }
 
 // find4624 looks the session's logon event up in the Security log.

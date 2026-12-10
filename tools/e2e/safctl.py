@@ -166,6 +166,7 @@ def main():
             sys.exit(1)
     elif a.cmd in ("directory-setup", "directory-test"):
         _, st = call("GET", "/api/settings")
+        st = st["settings"]
         d = st.get("directory") or {}
         login_, pw = getattr(a, "login", ""), getattr(a, "password", "")
         if a.cmd == "directory-setup":
