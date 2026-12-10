@@ -83,7 +83,9 @@ func main() {
 	if cfg.LogFile != "" {
 		os.MkdirAll(filepath.Dir(cfg.LogFile), 0o700)
 		if f, err := os.OpenFile(cfg.LogFile, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			log.SetOutput(io.MultiWriter(os.Stderr, f))
+			// a Windows service has no valid stderr: a plain MultiWriter
+			// would stop at its first write error and never reach the file
+			log.SetOutput(lenientWriter{f, os.Stderr})
 		}
 	}
 	switch cmd {
@@ -220,4 +222,13 @@ func nzErr(err error, ok string) string {
 		return err.Error()
 	}
 	return ok
+}
+
+// lenientWriter writes to the log file, then best effort to the console.
+type lenientWriter struct{ file, console io.Writer }
+
+func (w lenientWriter) Write(p []byte) (int, error) {
+	n, err := w.file.Write(p)
+	w.console.Write(p)
+	return n, err
 }

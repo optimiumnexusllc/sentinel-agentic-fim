@@ -38,6 +38,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -118,15 +119,18 @@ type Agent struct {
 	policy   Policy
 	tampered bool
 
-	state    *State
-	queue    []Event
-	qmu      sync.Mutex
-	deb      *debouncer
-	attr     *attribution
-	watcher  watcher
-	kick     chan struct{} // configuration changed
-	scopeSig string        // monitored perimeter last applied
-	passive  bool          // selftest / one-shot scan: no remote commands
+	state *State
+	queue []Event
+	qmu   sync.Mutex
+	deb   *debouncer
+	attr  *attribution
+	// attrGrace: how long a change may wait for its author when attribution
+	// arrives after the change notification (Windows security log, ~1-3 s)
+	attrGrace atomic.Int64 // time.Duration
+	watcher   watcher
+	kick      chan struct{} // configuration changed
+	scopeSig  string        // monitored perimeter last applied
+	passive   bool          // selftest / one-shot scan: no remote commands
 
 	Stats struct {
 		sync.Mutex
@@ -412,6 +416,10 @@ func (a *Agent) emit(e Event) {
 func (a *Agent) settle(p string, hint pendingInfo) {
 	cat, ok := a.Patterns().Category(p)
 	if !ok {
+		return
+	}
+	if g := time.Duration(a.attrGrace.Load()); g > 0 && hint.source == "rdcw" && time.Since(hint.at) < g && a.attr.lookup(p, hint.at) == nil {
+		a.deb.touch(p, hint) // author not known yet: settle again shortly
 		return
 	}
 	cur, exists := a.statFile(p)

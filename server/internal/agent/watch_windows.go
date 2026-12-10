@@ -56,6 +56,8 @@ func (w *winWatcher) startAudit(roots []string) {
 		return
 	}
 	w.audit = au
+	w.a.attrGrace.Store(int64(4 * time.Second))
+	log.Printf("attribution par l'audit Windows active (événement 4663) sur %d racine(s)", len(roots))
 	w.a.Stats.Lock()
 	w.a.Stats.AttrMode = "audit d'accès Windows (événements 4663)"
 	w.a.Stats.Unlock()
