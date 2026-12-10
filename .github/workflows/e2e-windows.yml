@@ -103,6 +103,8 @@ jobs:
           (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\SentinelFimAgent -ErrorAction SilentlyContinue).ImagePath
           Get-ChildItem C:\ProgramData\SENTINEL-FIM -Recurse -File -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
           Get-WinEvent -LogName System -MaxEvents 30 | Where-Object { $_.Message -match 'Sentinel|osquery' } | Format-List TimeCreated, Id, Message
+          # crash of the service process: faulting module and exception code
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026 } -MaxEvents 10 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
           $exe = Get-ChildItem 'C:\Program Files\SENTINEL-FIM' -Filter *.exe -Recurse | Select-Object -First 1
           if ($exe) {
             Write-Host "== $($exe.FullName) au premier plan (20 s)"
