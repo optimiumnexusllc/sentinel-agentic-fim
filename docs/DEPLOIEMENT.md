@@ -28,21 +28,21 @@ L'installeur :
 2. lance les pré-contrôles : architecture, systemd, mémoire, disque, port libre, NTP, cohérence du certificat et de la clé ;
 3. crée le compte de service `sentinel-fim` ;
 4. installe la version dans `/opt/sentinel-fim-server/releases/<version>`, rendue active par un lien `current` ;
-5. écrit `/etc/sentinel-fim/server.env` ;
+5. écrit `/etc/sentinel-fim-server/server.env` (répertoires propres au serveur : un agent peut être installé sur la même machine pour surveiller le serveur lui-même, comme l'exige PCI DSS) ;
 6. installe le service durci `sentinel-fim-server` et la sauvegarde quotidienne (`sentinel-fim-backup.timer`) ;
 7. démarre le service, attend `/healthz`, puis affiche l'URL de la console, l'empreinte de l'autorité et le compte initial.
 
-Le **mot de passe initial** est généré et conservé dans `/etc/sentinel-fim/admin-initial-password` (lisible par root seulement). Il est à usage unique : son changement est exigé à la première connexion, suivi de l'activation du MFA. Supprimez ensuite le fichier ; `status` le signale tant qu'il existe.
+Le **mot de passe initial** est généré et conservé dans `/etc/sentinel-fim-server/admin-initial-password` (lisible par root et par le compte de service seulement). Il est à usage unique : son changement est exigé à la première connexion, suivi de l'activation du MFA. Supprimez ensuite le fichier ; `status` le signale tant qu'il existe.
 
 | Option | Variable | Défaut | Rôle |
 |---|---|---|---|
 | `--public-host` | `SAF_PUBLIC_HOST` | FQDN et IP de la machine | Nom(s) DNS ou IP utilisés par les agents (séparés par des virgules), inscrits dans le certificat |
 | `--port` / `--listen` | `SAF_PORT` / `SAF_LISTEN` | `8443` | Port HTTPS (un port < 1024 n'accorde que la capacité `CAP_NET_BIND_SERVICE`) |
-| `--tls-cert` / `--tls-key` | `SAF_TLS_CERT` / `SAF_TLS_KEY` | PKI interne générée | Certificat de la PKI de la banque (copié dans `/etc/sentinel-fim`) |
+| `--tls-cert` / `--tls-key` | `SAF_TLS_CERT` / `SAF_TLS_KEY` | PKI interne générée | Certificat de la PKI de la banque (copié dans `/etc/sentinel-fim-server`) |
 | `--brand` | `SAF_BRAND` | charte par défaut | Marque blanche |
 | `--admin-password-file` | `SAF_ADMIN_PASSWORD_FILE` | généré | Mot de passe initial imposé (toujours à usage unique) |
-| `--data-dir` | `SAF_DATA` | `/var/lib/sentinel-fim` | Données |
-| `--backup-dir`, `--backup-keep` | `SAF_BACKUP_DIR`, `SAF_BACKUP_KEEP` | `/var/backups/sentinel-fim`, 14 | Sauvegardes et rétention |
+| `--data-dir` | `SAF_DATA` | `/var/lib/sentinel-fim-server` | Données |
+| `--backup-dir`, `--backup-keep` | `SAF_BACKUP_DIR`, `SAF_BACKUP_KEEP` | `/var/backups/sentinel-fim-server`, 14 | Sauvegardes et rétention |
 | `--backup-gpg` | `SAF_BACKUP_GPG_RECIPIENT` | — | Chiffre chaque sauvegarde pour ce destinataire GPG |
 | `--open-firewall` | `SAF_OPEN_FIREWALL=1` | non | Ouvre le port dans firewalld ou ufw |
 | `--with-browser` | `SAF_WITH_BROWSER=1` | non | Installe Chromium (client synthétique des pages de paiement) |
@@ -112,10 +112,10 @@ journalctl -u sentinel-fim-server              journaux du service ; installeur 
 ```bash
 make build
 sudo install -m 0755 bin/sentinel-fim-server /usr/local/bin/
-sudo useradd --system --home /var/lib/sentinel-fim sentinel-fim
-sudo install -d -o sentinel-fim -m 0700 /var/lib/sentinel-fim
+sudo useradd --system --home /var/lib/sentinel-fim-server sentinel-fim
+sudo install -d -o sentinel-fim -m 0700 /var/lib/sentinel-fim-server
 sudo -u sentinel-fim SAF_ADMIN_PASSWORD='…' sentinel-fim-server \
-  -data /var/lib/sentinel-fim -listen :8443 -public-host fim.banque.local -agents-dir /chemin/agents
+  -data /var/lib/sentinel-fim-server -listen :8443 -public-host fim.banque.local -agents-dir /chemin/agents
 ```
 
 Options du binaire : `-data`, `-listen`, `-public-host`, `-tls-cert`/`-tls-key`, `-admin-password`, `-admin-password-file` (à usage unique), `-brand`, `-agents-dir` (paquets d'agents servis sous `/download/` ; `<données>/dist` est prioritaire), avec les variables `SAF_*` correspondantes.
@@ -129,7 +129,7 @@ Les agents natifs sont **inclus dans le paquet serveur**. Pour les reconstruire 
 ```bash
 make agent-linux        # télécharge osquery 5.25.0 et Tetragon 1.8.0 officiels, produit dist/
 packaging/build-windows-agent.sh /chemin/osqueryd.exe dist
-sudo cp dist/* /var/lib/sentinel-fim/dist/
+sudo cp dist/* /var/lib/sentinel-fim-server/dist/
 ```
 
 Les paquets sont servis sous `/download/` (téléchargement authentifié par l'autorité épinglée). Pour les réseaux sans accès Internet, téléchargez les archives amont sur un poste de rebond et vérifiez leurs empreintes publiées par les projets.

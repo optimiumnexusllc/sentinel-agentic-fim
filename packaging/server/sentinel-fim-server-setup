@@ -24,7 +24,7 @@ PRODUCT="SENTINEL-AGENTIC-FIM"
 SVC=sentinel-fim-server
 SVC_USER=sentinel-fim
 PREFIX=/opt/sentinel-fim-server
-ETC=/etc/sentinel-fim
+ETC=/etc/sentinel-fim-server   # distinct de /etc/sentinel-fim (agent installé sur le même hôte)
 ENVF=$ETC/server.env
 UNIT_DIR=/etc/systemd/system
 SELF_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
@@ -36,7 +36,7 @@ BUNDLE=$(cd "$SELF_DIR/.." && pwd)          # racine du paquet (ou de la version
 cur() { [ -r "$ENVF" ] && sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$ENVF" | tail -1; true; }
 curb() { [ -r "$ETC/setup.conf" ] && sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$ETC/setup.conf" | tail -1; true; }
 CMD=install
-DATA=${SAF_DATA:-$(cur SAF_DATA)}; DATA=${DATA:-/var/lib/sentinel-fim}
+DATA=${SAF_DATA:-$(cur SAF_DATA)}; DATA=${DATA:-/var/lib/sentinel-fim-server}
 LISTEN=${SAF_LISTEN:-$(cur SAF_LISTEN)}
 PORT=${SAF_PORT:-${LISTEN##*:}}; PORT=${PORT:-8443}
 [ -n "${SAF_PORT:-}" ] && LISTEN=""
@@ -45,7 +45,7 @@ TLS_CERT=${SAF_TLS_CERT:-}
 TLS_KEY=${SAF_TLS_KEY:-}
 BRAND=${SAF_BRAND:-}
 ADMIN_PW_FILE=${SAF_ADMIN_PASSWORD_FILE:-}
-BACKUP_DIR=${SAF_BACKUP_DIR:-$(curb BACKUP_DIR)}; BACKUP_DIR=${BACKUP_DIR:-/var/backups/sentinel-fim}
+BACKUP_DIR=${SAF_BACKUP_DIR:-$(curb BACKUP_DIR)}; BACKUP_DIR=${BACKUP_DIR:-/var/backups/sentinel-fim-server}
 BACKUP_KEEP=${SAF_BACKUP_KEEP:-$(curb BACKUP_KEEP)}; BACKUP_KEEP=${BACKUP_KEEP:-14}
 BACKUP_GPG=${SAF_BACKUP_GPG_RECIPIENT:-$(curb BACKUP_GPG)}
 OPEN_FW=${SAF_OPEN_FIREWALL:-0}
@@ -66,8 +66,8 @@ Options d'installation (ou variables SAF_*) :
   --tls-cert F --tls-key F   certificat de la PKI de la banque (sinon PKI interne générée)
   --brand F              charte de marque blanche (JSON)
   --admin-password-file F    mot de passe initial (sinon généré) ; changement exigé à la 1re connexion
-  --data-dir D           données (défaut /var/lib/sentinel-fim)
-  --backup-dir D         sauvegardes (défaut /var/backups/sentinel-fim)   --backup-keep N (14)
+  --data-dir D           données (défaut /var/lib/sentinel-fim-server)
+  --backup-dir D         sauvegardes (défaut /var/backups/sentinel-fim-server)   --backup-keep N (14)
   --backup-gpg DEST      chiffre les sauvegardes pour ce destinataire GPG
   --open-firewall        ouvre le port dans firewalld ou ufw
   --with-browser         installe Chromium (client synthétique des pages de paiement)

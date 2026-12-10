@@ -49,7 +49,7 @@ jobs:
           grep -q "inchangée" /tmp/reinstall.log
       - name: Compte initial à usage unique, agent déployé par la console
         run: |
-          export SAF_PASSWORD=$(sudo cat /etc/sentinel-fim/admin-initial-password)
+          export SAF_PASSWORD=$(sudo cat /etc/sentinel-fim-server/admin-initial-password)
           CMD=$(python3 tools/e2e/safctl.py deploy linux)
           bash -c "$CMD"
           sleep 30
@@ -58,7 +58,7 @@ jobs:
       - name: Sauvegarde cohérente
         run: |
           sudo sentinel-fim-server-setup backup
-          sudo ls -la /var/backups/sentinel-fim
+          sudo ls -la /var/backups/sentinel-fim-server
           systemctl is-active sentinel-fim-server
       - name: Mise à jour (sauvegarde préalable) puis retour arrière
         run: |
@@ -74,7 +74,7 @@ jobs:
           SAF_PASSWORD=$SAF_NEW_PASSWORD python3 tools/e2e/safctl.py hosts
       - name: Restauration
         run: |
-          F=$(sudo bash -c 'ls -1t /var/backups/sentinel-fim/sentinel-fim-*.tar.gz | head -1')
+          F=$(sudo bash -c 'ls -1t /var/backups/sentinel-fim-server/sentinel-fim-*.tar.gz | head -1')
           sudo sentinel-fim-server-setup restore "$F" -y
           curl -fsk https://localhost:8443/healthz
       - name: Désinstallation

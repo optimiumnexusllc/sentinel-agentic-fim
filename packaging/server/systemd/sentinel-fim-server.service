@@ -1,5 +1,5 @@
 # SENTINEL-AGENTIC-FIM — serveur (console, API agents, moteur, IA, rapports).
-# Configuration : /etc/sentinel-fim/server.env (sentinel-fim-server-setup).
+# Configuration : /etc/sentinel-fim-server/server.env (sentinel-fim-server-setup).
 [Unit]
 Description=SENTINEL-AGENTIC-FIM — serveur de surveillance d'intégrité des fichiers
 Documentation=file:///opt/sentinel-fim-server/current/share/doc/DEPLOIEMENT.md
@@ -10,7 +10,7 @@ Wants=network-online.target
 Type=simple
 User=sentinel-fim
 Group=sentinel-fim
-EnvironmentFile=/etc/sentinel-fim/server.env
+EnvironmentFile=/etc/sentinel-fim-server/server.env
 ExecStart=/opt/sentinel-fim-server/current/bin/sentinel-fim-server
 Restart=on-failure
 RestartSec=5
