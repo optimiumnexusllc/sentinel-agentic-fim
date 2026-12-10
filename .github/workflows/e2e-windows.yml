@@ -105,6 +105,22 @@ jobs:
           Get-WinEvent -LogName System -MaxEvents 30 | Where-Object { $_.Message -match 'Sentinel|osquery' } | Format-List TimeCreated, Id, Message
           # crash of the service process: faulting module and exception code
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1026 } -MaxEvents 10 -ErrorAction SilentlyContinue | Format-List TimeCreated, Id, Message
+          # 1) the service itself, with osquery's own log written to disk
+          $f = 'C:\ProgramData\SENTINEL-FIM\agent.flags'
+          if (Test-Path $f) {
+            Add-Content $f "`n--logger_plugin=filesystem,tls`n--verbose"
+            Stop-Service SentinelFimAgent -Force -ErrorAction SilentlyContinue; Start-Service SentinelFimAgent -ErrorAction SilentlyContinue
+            Start-Sleep 20
+            Get-ChildItem C:\ProgramData\SENTINEL-FIM\log -File -ErrorAction SilentlyContinue | ForEach-Object { "== service : $($_.Name)"; Get-Content $_.FullName -Tail 80 }
+          }
+          # 2) the same binary as SYSTEM, outside the service manager
+          $exe0 = Get-ChildItem 'C:\Program Files\SENTINEL-FIM' -Filter *.exe -Recurse | Select-Object -First 1
+          if ($exe0) {
+            "`"$($exe0.FullName)`" --flagfile=$f --verbose --logtostderr > C:\saf\osq-system.txt 2>&1" | Set-Content C:\saf\osq-system.cmd -Encoding ascii
+            schtasks /Create /TN SafOsqDiag /RU SYSTEM /SC ONCE /ST 23:59 /TR "cmd /c C:\saf\osq-system.cmd" /F | Out-Null
+            schtasks /Run /TN SafOsqDiag | Out-Null; Start-Sleep 20; schtasks /End /TN SafOsqDiag | Out-Null
+            "== SYSTEM, premier plan :"; Get-Content C:\saf\osq-system.txt -Tail 60 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch 'FRN pathname|dispatcher.cpp' }
+          }
           $exe = Get-ChildItem 'C:\Program Files\SENTINEL-FIM' -Filter *.exe -Recurse | Select-Object -First 1
           if ($exe) {
             Write-Host "== $($exe.FullName) au premier plan (20 s)"
