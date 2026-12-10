@@ -13,6 +13,7 @@ krb5-config krb5-config/default_realm string CORP.TEST
 krb5-config krb5-config/kerberos_servers string
 krb5-config krb5-config/admin_server string
 EOF
+sudo apt-get update -q >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q samba ldb-tools krb5-user winbind >/dev/null
 sudo systemctl stop smbd nmbd winbind samba-ad-dc 2>/dev/null || true
 sudo systemctl disable smbd nmbd winbind 2>/dev/null || true

@@ -21,6 +21,7 @@ slapd slapd/password2 password $ADMIN_PW
 slapd slapd/purge_database boolean true
 slapd slapd/move_old_database boolean true
 EOF
+sudo apt-get update -q >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q slapd ldap-utils sssd-ldap libnss-sss libpam-sss >/dev/null
 
 # --- autorité de certification et certificat du serveur LDAP
