@@ -32,16 +32,36 @@ import (
 )
 
 type Config struct {
-	DataDir     string
-	Listen      string
-	PublicHost  string // hostname agents use to reach the server
-	TLSCert     string
-	TLSKey      string
-	AdminPass   string
-	MaxEvents   int
-	Demo        bool
-	BrandFile   string
-	DevInsecure bool // serve plain HTTP (development only)
+	DataDir    string
+	Listen     string
+	PublicHost string // hostname agents use to reach the server
+	TLSCert    string
+	TLSKey     string
+	AdminPass  string
+	// AdminPassFile holds a one-time initial password (installer): it must be
+	// changed at the first login, unlike AdminPass which is used as is.
+	AdminPassFile string
+	MaxEvents     int
+	Demo          bool
+	BrandFile     string
+	DevInsecure   bool   // serve plain HTTP (development only)
+	AgentsDir     string // agent packages shipped with the server (all-in-one bundle); <data>/dist takes precedence
+}
+
+// distPath finds an agent package: <data>/dist (published by the operator)
+// first, then the packages shipped with the server.
+func (a *App) distPath(name string) (string, bool) {
+	name = filepath.Base(name)
+	for _, d := range []string{filepath.Join(a.Cfg.DataDir, "dist"), a.Cfg.AgentsDir} {
+		if d == "" {
+			continue
+		}
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p, true
+		}
+	}
+	return "", false
 }
 
 type App struct {
@@ -171,12 +191,20 @@ func (a *App) bootstrap() {
 	}
 	if len(s.Users) == 0 {
 		pw := a.Cfg.AdminPass
+		oneTime := false
+		if pw == "" && a.Cfg.AdminPassFile != "" {
+			if b, err := os.ReadFile(a.Cfg.AdminPassFile); err == nil && len(strings.TrimSpace(string(b))) >= 12 {
+				pw, oneTime = strings.TrimSpace(string(b)), true
+			} else {
+				log.Printf("mot de passe initial illisible ou trop court (%s) : un mot de passe est généré", a.Cfg.AdminPassFile)
+			}
+		}
 		generated := pw == ""
 		if generated {
 			pw = randToken(12)
 		}
 		u := &User{ID: newID("usr"), Username: "admin", Name: "Administrateur", Role: "admin",
-			PassHash: hashPassword(pw), CreatedAt: time.Now().UTC(), MustChange: generated, PasswordChangedAt: time.Now().UTC()}
+			PassHash: hashPassword(pw), CreatedAt: time.Now().UTC(), MustChange: generated || oneTime, PasswordChangedAt: time.Now().UTC()}
 		s.Users[u.ID] = u
 		s.Put("users", u.ID, u)
 		if generated {

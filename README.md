@@ -143,6 +143,10 @@ Les pages de paiement sont surveillées sous trois angles :
 </table>
 
 ### 7. Conçu pour l'exploitation bancaire
+- **Déploiement industrialisé** : un paquet tout-en-un hors ligne installé en une commande.
+  - Service systemd durci et sauvegardes quotidiennes, chiffrables par GPG.
+  - Mise à jour avec sauvegarde préalable et retour arrière automatique.
+  - Rôle Ansible idempotent, image Docker tout-en-un.
 - **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
 - **SSO OpenID Connect** (Entra ID, ADFS, Okta, Ping, Keycloak), MFA TOTP par QR code, politique de mots de passe PCI 8, RBAC (administrateur, analyste SOC, auditeur).
 - **Principe des quatre yeux** sur toute opération qui réduit la surveillance : exclusions, suspension, levée de protection, désactivation de l'audit.
@@ -175,6 +179,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
+| `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation | voir ci-dessous |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
 | `e2e-windows` | Windows Server 2022, 2025 | Édition osquery sous Windows | ❌ en cours : utiliser l'agent natif sous Windows |
@@ -205,21 +210,41 @@ Documentation :
 
 ## Démarrage rapide
 
+### En production : serveur tout-en-un, une commande
+
+Un seul paquet contient le serveur, la console et **tous les agents** (Linux deb/rpm/tar.gz, Windows zip/MSI). Il fonctionne hors ligne.
+
 ```bash
-# Serveur (Go 1.24+)
-make build
-./bin/sentinel-fim-server -data ./data -listen :8443 -public-host fim.banque.local -admin-password 'Choisir-Un-Mot-De-Passe!'
-# Console : https://fim.banque.local:8443
-
-# Agents natifs (deb, rpm, tar.gz, zip, MSI), servis par la console
-packaging/native/build-native-agent.sh ./data/dist
-# Puis Console → Déploiement : une commande Linux ou PowerShell par groupe d'hôtes
-
-# Démonstration avec un parc simulé (secret : Paramètres → Secrets d'enrôlement)
-./bin/sentinel-fim-sim -server https://localhost:8443 -secret <secret> -itsm-token <jeton> -hosts 16
+make bundle                     # ou le paquet de la publication GitHub
+tar -xzf dist/sentinel-agentic-fim-server-1.4.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.4.0-linux-amd64
+sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 
-Avec Docker : `SAF_PUBLIC_HOST=fim.banque.local SAF_ADMIN_PASSWORD='…' docker compose up -d`.
+L'installeur fait tout le reste :
+- il vérifie l'intégrité du paquet et lance les pré-contrôles ;
+- il crée le compte de service et installe le **service systemd durci** ;
+- il programme une **sauvegarde quotidienne** ;
+- il démarre le serveur, vérifie qu'il répond, puis affiche l'URL de la console, l'empreinte de l'autorité et un **mot de passe initial à usage unique**.
+
+Les agents s'installent ensuite depuis **Console → Déploiement**, avec une commande Linux ou PowerShell par groupe.
+
+```bash
+sudo sentinel-fim-server-setup status | backup | restore | rollback | uninstall
+sudo ./install.sh               # avec le paquet d'une nouvelle version : mise à jour avec sauvegarde
+                                # préalable, et retour arrière automatique en cas d'échec
+```
+
+**À grande échelle** : le rôle Ansible [`deploy/ansible`](deploy/ansible) est idempotent. **En conteneur** : `make agents && docker compose --profile allinone up -d --build`. Détails : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
+
+### En démonstration
+
+```bash
+make build
+./bin/sentinel-fim-server -data ./data -listen :8443 -public-host localhost -admin-password 'Choisir-Un-Mot-De-Passe!'
+./bin/sentinel-fim-sim -server https://localhost:8443 -secret <secret> -itsm-token <jeton> -hosts 16
+# secret : Console → Paramètres → Secrets d'enrôlement
+```
 
 Pour l'IA, il suffit d'indiquer dans **Paramètres → IA** l'adresse du serveur d'inférence interne, par exemple un serveur Ollama avec le modèle `qwen2.5:7b`. Le bouton « Tester » vérifie la connexion et la prise en charge des outils.
 
@@ -229,7 +254,9 @@ Pour l'IA, il suffit d'indiquer dans **Paramètres → IA** l'adresse du serveur
 
 ```
 server/                 serveur, console, agent natif, relais, collecteur DMZ, simulateur (Go, bibliothèque standard)
+packaging/server/       serveur tout-en-un : paquet, installeur, service systemd durci, sauvegardes
 packaging/native/       agents natifs : tar.gz, deb, rpm (amd64, arm64), zip et MSI
+deploy/ansible/         rôle Ansible du serveur (idempotent)
 packaging/              édition osquery + Tetragon
 upstream/               sources osquery et Tetragon (sous-modules épinglés)
 brand/                  exemple de charte de marque blanche

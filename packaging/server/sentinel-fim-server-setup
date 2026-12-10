@@ -1,0 +1,502 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2010  # ls | grep sur des noms produits par ce script uniquement
+# SENTINEL-AGENTIC-FIM — installation et exploitation du serveur « tout-en-un ».
+# © Optimium Nexus LLC.
+#
+# Un seul paquet contient le serveur, la console, le collecteur DMZ, le
+# simulateur et tous les agents natifs (Linux deb/rpm/tar.gz, Windows zip/MSI) :
+# une fois installé, la console déploie les agents sans autre fichier.
+#
+#   ./install.sh [options]                 installe, ou met à jour si déjà installé
+#   sentinel-fim-server-setup status       état, version, URL, empreinte de l'autorité
+#   sentinel-fim-server-setup backup       sauvegarde cohérente (arrêt de quelques secondes)
+#   sentinel-fim-server-setup restore FICHIER
+#   sentinel-fim-server-setup rollback     revient à la version précédente et à ses données
+#   sentinel-fim-server-setup check        pré-contrôles seulement, aucune modification
+#   sentinel-fim-server-setup uninstall [--purge]
+#
+# Idempotent : relancer l'installation ne change que ce qui diffère. Hors ligne :
+# aucun accès Internet n'est nécessaire.
+set -Eeuo pipefail
+umask 027
+
+PRODUCT="SENTINEL-AGENTIC-FIM"
+SVC=sentinel-fim-server
+SVC_USER=sentinel-fim
+PREFIX=/opt/sentinel-fim-server
+ETC=/etc/sentinel-fim
+ENVF=$ETC/server.env
+UNIT_DIR=/etc/systemd/system
+SELF_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+BUNDLE=$(cd "$SELF_DIR/.." && pwd)          # racine du paquet (ou de la version installée)
+
+# ----------------------------------------------------------------- options
+# Priorité : option de la ligne de commande > variable SAF_* > installation
+# existante (une mise à jour reprend la configuration en place) > défaut.
+cur() { [ -r "$ENVF" ] && sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$ENVF" | tail -1; true; }
+curb() { [ -r "$ETC/setup.conf" ] && sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" "$ETC/setup.conf" | tail -1; true; }
+CMD=install
+DATA=${SAF_DATA:-$(cur SAF_DATA)}; DATA=${DATA:-/var/lib/sentinel-fim}
+LISTEN=${SAF_LISTEN:-$(cur SAF_LISTEN)}
+PORT=${SAF_PORT:-${LISTEN##*:}}; PORT=${PORT:-8443}
+[ -n "${SAF_PORT:-}" ] && LISTEN=""
+PUBLIC_HOST=${SAF_PUBLIC_HOST:-}
+TLS_CERT=${SAF_TLS_CERT:-}
+TLS_KEY=${SAF_TLS_KEY:-}
+BRAND=${SAF_BRAND:-}
+ADMIN_PW_FILE=${SAF_ADMIN_PASSWORD_FILE:-}
+BACKUP_DIR=${SAF_BACKUP_DIR:-$(curb BACKUP_DIR)}; BACKUP_DIR=${BACKUP_DIR:-/var/backups/sentinel-fim}
+BACKUP_KEEP=${SAF_BACKUP_KEEP:-$(curb BACKUP_KEEP)}; BACKUP_KEEP=${BACKUP_KEEP:-14}
+BACKUP_GPG=${SAF_BACKUP_GPG_RECIPIENT:-$(curb BACKUP_GPG)}
+OPEN_FW=${SAF_OPEN_FIREWALL:-0}
+WITH_BROWSER=${SAF_WITH_BROWSER:-0}
+START=1
+YES=${SAF_YES:-0}
+PURGE=0
+RESTORE_FILE=""
+
+usage() {
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  cat <<EOF
+
+Options d'installation (ou variables SAF_*) :
+  --public-host NOMS     nom(s) DNS / IP que les agents utiliseront, séparés par des virgules
+                         (défaut : FQDN et adresses IP de la machine)
+  --port N               port HTTPS (défaut 8443)        --listen ADRESSE   (défaut :PORT)
+  --tls-cert F --tls-key F   certificat de la PKI de la banque (sinon PKI interne générée)
+  --brand F              charte de marque blanche (JSON)
+  --admin-password-file F    mot de passe initial (sinon généré) ; changement exigé à la 1re connexion
+  --data-dir D           données (défaut /var/lib/sentinel-fim)
+  --backup-dir D         sauvegardes (défaut /var/backups/sentinel-fim)   --backup-keep N (14)
+  --backup-gpg DEST      chiffre les sauvegardes pour ce destinataire GPG
+  --open-firewall        ouvre le port dans firewalld ou ufw
+  --with-browser         installe Chromium (client synthétique des pages de paiement)
+  --no-start             installe sans démarrer        -y, --yes   sans question
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    install|upgrade|status|backup|restore|rollback|check|uninstall) CMD=$1 ;;
+    --public-host) PUBLIC_HOST=$2; shift ;;
+    --port) PORT=$2; LISTEN=""; shift ;;
+    --listen) LISTEN=$2; shift ;;
+    --tls-cert) TLS_CERT=$2; shift ;;
+    --tls-key) TLS_KEY=$2; shift ;;
+    --brand) BRAND=$2; shift ;;
+    --admin-password-file) ADMIN_PW_FILE=$2; shift ;;
+    --data-dir) DATA=$2; shift ;;
+    --backup-dir) BACKUP_DIR=$2; shift ;;
+    --backup-keep) BACKUP_KEEP=$2; shift ;;
+    --backup-gpg) BACKUP_GPG=$2; shift ;;
+    --open-firewall) OPEN_FW=1 ;;
+    --with-browser) WITH_BROWSER=1 ;;
+    --no-start) START=0 ;;
+    --purge) PURGE=1 ;;
+    -y|--yes) YES=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1; else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
+  esac
+  shift
+done
+[ "$CMD" = upgrade ] && CMD=install
+LISTEN=${LISTEN:-:$PORT}
+PORT=${LISTEN##*:}
+
+# ----------------------------------------------------------------- affichage
+if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; N=$'\e[0m'; else B='' G='' Y='' R='' C='' N=''; fi
+step() { printf '%s==>%s %s\n' "$C$B" "$N" "$*"; }
+ok()   { printf '    %s✓%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '    %s!%s %s\n' "$Y" "$N" "$*" >&2; }
+die()  { printf '%sERREUR%s %s\n' "$R$B" "$N" "$*" >&2; exit 1; }
+LOG=/var/log/sentinel-fim-server-setup.log
+# shellcheck disable=SC2154
+trap 'rc=$?; [ $rc -ne 0 ] && printf "%sÉchec (code %s) à la ligne %s : %s%s\n" "$R" "$rc" "$LINENO" "$BASH_COMMAND" "$N" >&2' ERR
+
+need_root() { [ "$(id -u)" -eq 0 ] || die "à exécuter en root (sudo)."; }
+has() { command -v "$1" >/dev/null 2>&1; }
+systemd_ok() { [ -d /run/systemd/system ] && has systemctl; }
+bundle_version() { cat "$BUNDLE/VERSION" 2>/dev/null || echo "?"; }
+installed_version() { readlink "$PREFIX/current" 2>/dev/null | sed 's#.*/##' || true; }
+health() { curl -fsk --max-time 5 "https://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; }
+wait_health() {
+  for _ in $(seq 1 "${1:-60}"); do health && return 0; sleep 1; done
+  return 1
+}
+load_env() {
+  if [ -r "$ENVF" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$ENVF"
+    set +a
+    # shellcheck disable=SC1091
+    if [ -r "$ETC/setup.conf" ]; then . "$ETC/setup.conf"; fi
+    DATA=${SAF_DATA:-$DATA}; LISTEN=${SAF_LISTEN:-$LISTEN}; PORT=${LISTEN##*:}
+  fi
+}
+ca_fingerprint() {
+  local f=$DATA/tls/ca.pem
+  [ -n "${SAF_TLS_CERT:-$TLS_CERT}" ] && f=${SAF_TLS_CERT:-$TLS_CERT}
+  [ -r "$f" ] || return 0
+  # empreinte du dernier certificat de la chaîne (ancre épinglée par les agents)
+  awk '/BEGIN CERT/{c=""} {c=c $0 "\n"} /END CERT/{last=c} END{printf "%s", last}' "$f" | openssl x509 -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
+# ----------------------------------------------------------------- pré-contrôles
+preflight() {
+  step "Pré-contrôles"
+  local fail=0 arch mem disk
+  [ "$(uname -s)" = Linux ] || { warn "système non Linux"; fail=1; }
+  arch=$(uname -m)
+  case "$arch" in x86_64|aarch64) ok "architecture $arch" ;; *) warn "architecture $arch non prise en charge"; fail=1 ;; esac
+  if [ -f "$BUNDLE/bin/sentinel-fim-server" ] && ! "$BUNDLE/bin/sentinel-fim-server" -version >/dev/null 2>&1; then
+    warn "ce paquet ne correspond pas à l'architecture $arch"; fail=1
+  fi
+  if systemd_ok; then ok "systemd $(systemctl --version | awk 'NR==1{print $2}')"; else warn "systemd absent : le service devra être lancé par le superviseur du système"; fi
+  for t in curl openssl tar sha256sum awk; do has "$t" || { warn "commande requise absente : $t"; fail=1; }; done
+  mem=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+  if [ "$mem" -lt 3500 ]; then warn "mémoire ${mem} Mo (8 Go recommandés pour 2 000 agents)"; else ok "mémoire ${mem} Mo"; fi
+  mkdir -p "$(dirname "$DATA")"
+  disk=$(df -Pm "$(dirname "$DATA")" | awk 'NR==2{print $4}')
+  if [ "$disk" -lt 10240 ]; then warn "espace libre ${disk} Mo sous $(dirname "$DATA") (100 Go recommandés)"; else ok "espace libre $((disk / 1024)) Go"; fi
+  if has ss && ss -Hltn "sport = :$PORT" 2>/dev/null | grep -q . && ! { systemd_ok && systemctl is-active -q "$SVC"; }; then
+    warn "le port $PORT est déjà utilisé par un autre programme"; fail=1
+  else ok "port $PORT disponible"; fi
+  if has timedatectl && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
+    warn "horloge non synchronisée (NTP) : horodatage des preuves et MFA en dépendent"
+  else ok "horloge synchronisée"; fi
+  if [ -n "$TLS_CERT$TLS_KEY" ]; then
+    [ -r "$TLS_CERT" ] && [ -r "$TLS_KEY" ] || { warn "certificat ou clé TLS illisible"; fail=1; }
+    if [ -r "$TLS_CERT" ] && [ -r "$TLS_KEY" ] && \
+       [ "$(openssl x509 -in "$TLS_CERT" -noout -pubkey 2>/dev/null | sha256sum)" != "$(openssl pkey -in "$TLS_KEY" -pubout 2>/dev/null | sha256sum)" ]; then
+      warn "le certificat ne correspond pas à la clé"; fail=1
+    elif [ -r "$TLS_CERT" ]; then
+      openssl x509 -in "$TLS_CERT" -noout -checkend 2592000 >/dev/null || warn "le certificat expire dans moins de 30 jours"
+      ok "certificat de la PKI de la banque"
+    fi
+  fi
+  if has chromium || has chromium-browser || has google-chrome || [ "$WITH_BROWSER" = 1 ]; then ok "navigateur disponible pour le client synthétique"
+  else warn "aucun Chromium : client synthétique des pages de paiement inactif (--with-browser)"; fi
+  [ -d "$BUNDLE/agents" ] && ok "$(find "$BUNDLE/agents" -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.msi' -o -name '*.zip' -o -name '*.tar.gz' \) | wc -l) paquet(s) d'agents livrés"
+  return $fail
+}
+
+default_public_host() {
+  local fqdn ips
+  fqdn=$(hostname -f 2>/dev/null || hostname)
+  ips=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -v '^$' | grep -v ':' | head -3 | paste -sd, -)
+  echo "${fqdn}${ips:+,$ips}"
+}
+
+gen_password() {
+  # 20 caractères, quatre classes garanties (politique PCI 8.3.6)
+  local p
+  p=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 16)
+  printf '%s%s' "$p" "Aa7!"
+}
+
+# ----------------------------------------------------------------- installation
+install_release() {
+  local ver rel
+  ver=$(bundle_version)
+  rel=$PREFIX/releases/$ver
+  step "Version $ver → $rel"
+  install -d -m 0755 "$PREFIX" "$PREFIX/releases"
+  if [ "$BUNDLE" != "$rel" ]; then
+    rm -rf "$rel.new"
+    install -d -m 0755 "$rel.new"
+    cp -a "$BUNDLE/bin" "$BUNDLE/agents" "$BUNDLE/share" "$BUNDLE/sbin" "$BUNDLE/VERSION" "$rel.new/"
+    [ -f "$BUNDLE/SHA256SUMS" ] && cp -a "$BUNDLE/SHA256SUMS" "$rel.new/"
+    chown -R root:root "$rel.new"; chmod -R go-w "$rel.new"
+    rm -rf "$rel"; mv "$rel.new" "$rel"
+  fi
+  ln -sfn "$rel" "$PREFIX/current.new" && mv -T "$PREFIX/current.new" "$PREFIX/current"
+  ln -sfn "$PREFIX/current/sbin/sentinel-fim-server-setup" /usr/local/sbin/sentinel-fim-server-setup
+  for b in sentinel-fim-server sentinel-fim-collector sentinel-fim-sim; do
+    [ -x "$PREFIX/current/bin/$b" ] && ln -sfn "$PREFIX/current/bin/$b" "/usr/local/bin/$b"
+  done
+  # trois dernières versions conservées (retour arrière)
+  find "$PREFIX/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | awk 'NR>3{print $2}' | xargs -r rm -rf
+  ok "binaires installés"
+}
+
+write_env() {
+  step "Configuration ($ENVF)"
+  install -d -m 0750 -o root -g "$SVC_USER" "$ETC"
+  local ph=$PUBLIC_HOST tmp
+  if [ -z "$ph" ] && [ -r "$ENVF" ]; then ph=$(sed -n 's/^SAF_PUBLIC_HOST=//p' "$ENVF" | tr -d '"'); fi
+  [ -n "$ph" ] || ph=$(default_public_host)
+  if [ -n "$BRAND" ]; then install -m 0640 -o root -g "$SVC_USER" "$BRAND" "$ETC/brand.json"; BRAND=$ETC/brand.json; fi
+  if [ -n "$TLS_CERT" ]; then
+    install -m 0644 -o root -g "$SVC_USER" "$TLS_CERT" "$ETC/tls-server.pem"
+    install -m 0640 -o root -g "$SVC_USER" "$TLS_KEY" "$ETC/tls-server.key"
+    TLS_CERT=$ETC/tls-server.pem TLS_KEY=$ETC/tls-server.key
+  elif [ -r "$ENVF" ]; then
+    TLS_CERT=$(sed -n 's/^SAF_TLS_CERT=//p' "$ENVF" | tr -d '"'); TLS_KEY=$(sed -n 's/^SAF_TLS_KEY=//p' "$ENVF" | tr -d '"')
+    [ -n "$BRAND" ] || BRAND=$(sed -n 's/^SAF_BRAND=//p' "$ENVF" | tr -d '"')
+  fi
+  tmp=$(mktemp)
+  cat >"$tmp" <<EOF
+# $PRODUCT — configuration du serveur (générée par sentinel-fim-server-setup ;
+# relancer l'installation avec d'autres options pour la modifier).
+SAF_DATA="$DATA"
+SAF_LISTEN="$LISTEN"
+SAF_PUBLIC_HOST="$ph"
+SAF_TLS_CERT="$TLS_CERT"
+SAF_TLS_KEY="$TLS_KEY"
+SAF_BRAND="$BRAND"
+SAF_AGENTS_DIR="$PREFIX/current/agents"
+SAF_ADMIN_PASSWORD_FILE="$ETC/admin-initial-password"
+TZ="${TZ:-$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/Paris)}"
+EOF
+  if [ -f "$ENVF" ] && cmp -s "$tmp" "$ENVF"; then rm -f "$tmp"; ok "inchangée"; else
+    install -m 0640 -o root -g "$SVC_USER" "$tmp" "$ENVF"; rm -f "$tmp"; ok "écrite (agents : $ph)"; fi
+  cat >"$ETC/setup.conf" <<EOF
+BACKUP_DIR="$BACKUP_DIR"
+BACKUP_KEEP="$BACKUP_KEEP"
+BACKUP_GPG="$BACKUP_GPG"
+EOF
+  chmod 0600 "$ETC/setup.conf"
+}
+
+ensure_user() {
+  if ! id "$SVC_USER" >/dev/null 2>&1; then
+    useradd --system --home-dir "$DATA" --no-create-home --shell /usr/sbin/nologin "$SVC_USER" 2>/dev/null \
+      || useradd -r -d "$DATA" -M -s /sbin/nologin "$SVC_USER"
+    ok "compte de service $SVC_USER créé"
+  fi
+  install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$DATA"
+  install -d -m 0750 -o "$SVC_USER" -g "$SVC_USER" "$DATA/dist"
+}
+
+initial_password() {
+  local f=$ETC/admin-initial-password
+  if [ -s "$DATA/db/snapshot.jsonl" ] || [ -s "$DATA/db/journal.jsonl" ]; then return 0; fi  # déjà initialisé
+  if [ -n "$ADMIN_PW_FILE" ]; then install -m 0640 -o root -g "$SVC_USER" "$ADMIN_PW_FILE" "$f"
+  elif [ ! -s "$f" ]; then (umask 077; gen_password >"$f"); chown root:"$SVC_USER" "$f"; chmod 0640 "$f"; fi
+  NEW_PASSWORD=1
+}
+
+install_units() {
+  systemd_ok || { warn "systemd absent : démarrer « env \$(cat $ENVF) $PREFIX/current/bin/sentinel-fim-server »"; return 0; }
+  step "Services systemd"
+  local u changed=0
+  for u in sentinel-fim-server.service sentinel-fim-backup.service sentinel-fim-backup.timer; do
+    if ! cmp -s "$PREFIX/current/share/systemd/$u" "$UNIT_DIR/$u" 2>/dev/null; then
+      install -m 0644 "$PREFIX/current/share/systemd/$u" "$UNIT_DIR/$u"; changed=1
+    fi
+  done
+  # port privilégié : capacité minimale, uniquement si nécessaire
+  install -d "$UNIT_DIR/$SVC.service.d"
+  if [ "$PORT" -lt 1024 ]; then
+    printf '[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n' >"$UNIT_DIR/$SVC.service.d/10-port.conf"
+  else rm -f "$UNIT_DIR/$SVC.service.d/10-port.conf"; fi
+  printf '[Service]\nReadWritePaths=%s\n' "$DATA" >"$UNIT_DIR/$SVC.service.d/20-data.conf"
+  systemctl daemon-reload
+  systemctl enable -q "$SVC" sentinel-fim-backup.timer
+  [ "$START" = 1 ] && systemctl start sentinel-fim-backup.timer
+  ok "unités installées ($( [ $changed = 1 ] && echo mises à jour || echo inchangées)), sauvegarde quotidienne programmée"
+}
+
+open_firewall() {
+  [ "$OPEN_FW" = 1 ] || return 0
+  step "Pare-feu"
+  if has firewall-cmd && firewall-cmd --state >/dev/null 2>&1; then
+    firewall-cmd -q --permanent --add-port="$PORT/tcp" && firewall-cmd -q --reload && ok "firewalld : $PORT/tcp ouvert"
+  elif has ufw && ufw status | grep -q "Status: active"; then
+    ufw allow "$PORT/tcp" >/dev/null && ok "ufw : $PORT/tcp ouvert"
+  else warn "aucun pare-feu actif détecté (firewalld, ufw)"; fi
+}
+
+install_browser() {
+  [ "$WITH_BROWSER" = 1 ] || return 0
+  has chromium || has chromium-browser || has google-chrome || {
+    step "Chromium (client synthétique)"
+    if has dnf; then dnf -y -q install chromium || warn "chromium introuvable (activer EPEL)"
+    elif has apt-get; then DEBIAN_FRONTEND=noninteractive apt-get -y -qq install chromium 2>/dev/null || apt-get -y -qq install chromium-browser || warn "installation de Chromium impossible"
+    elif has zypper; then zypper -n -q install chromium || warn "installation de Chromium impossible"; fi
+  }
+}
+
+do_install() {
+  need_root
+  local prev; prev=$(installed_version)
+  exec > >(tee -a "$LOG") 2>&1
+  printf '\n%s%s — serveur tout-en-un %s%s   (%s)\n' "$B" "$PRODUCT" "$(bundle_version)" "$N" "$(date -Is)"
+  if [ -f "$BUNDLE/SHA256SUMS" ]; then
+    step "Intégrité du paquet"
+    (cd "$BUNDLE" && sha256sum --quiet -c SHA256SUMS) || die "paquet altéré (SHA256SUMS)"
+    ok "empreintes vérifiées"
+  fi
+  preflight || die "pré-contrôles en échec (voir ci-dessus) ; « check » pour les rejouer"
+  NEW_PASSWORD=0
+  ensure_user
+  if [ -n "$prev" ] && [ "$prev" != "$(bundle_version)" ] && [ -d "$DATA/db" ]; then
+    step "Mise à jour $prev → $(bundle_version) : sauvegarde préalable"
+    PRE_BACKUP=$(do_backup --quiet --tag "avant-$(bundle_version)")
+    ok "$PRE_BACKUP"
+  fi
+  install_release
+  write_env
+  initial_password
+  install_browser
+  install_units
+  open_firewall
+  [ "$START" = 1 ] || { ok "installé sans démarrage (--no-start)"; return 0; }
+  step "Démarrage"
+  if systemd_ok; then
+    systemctl restart "$SVC"
+    if ! wait_health 90; then
+      journalctl -u "$SVC" -n 40 --no-pager >&2 || true
+      if [ -n "$prev" ] && [ "$prev" != "$(bundle_version)" ] && [ -n "${PRE_BACKUP:-}" ]; then
+        warn "la nouvelle version ne démarre pas : retour à $prev"
+        ROLLBACK_TO=$prev ROLLBACK_BACKUP=$PRE_BACKUP do_rollback
+      fi
+      die "le serveur ne répond pas sur https://127.0.0.1:$PORT/healthz"
+    fi
+  else
+    warn "systemd absent : démarrage non géré par l'installeur"; return 0
+  fi
+  ok "service actif et sain"
+  summary
+}
+
+summary() {
+  load_env
+  local first fp
+  first=$(echo "${SAF_PUBLIC_HOST:-localhost}" | cut -d, -f1)
+  fp=$(ca_fingerprint)
+  printf '\n%s%s est opérationnel.%s\n' "$G$B" "$PRODUCT" "$N"
+  printf '  Console          https://%s:%s\n' "$first" "$PORT"
+  printf '  Version          %s\n' "$(installed_version)"
+  [ -n "$fp" ] && printf '  Autorité (SHA-256)  %s\n' "$fp"
+  if [ "${NEW_PASSWORD:-0}" = 1 ] || [ -s "$ETC/admin-initial-password" ]; then
+    printf '  Compte initial   admin / %s%s%s   (à changer à la 1re connexion, puis MFA)\n' "$B" "$(cat "$ETC/admin-initial-password" 2>/dev/null)" "$N"
+    printf '                   conservé dans %s : supprimez-le après la première connexion.\n' "$ETC/admin-initial-password"
+  fi
+  printf '  Agents           Console → Déploiement : une commande Linux ou PowerShell par groupe\n'
+  printf '  Sauvegardes      %s (quotidienne, %s conservées)\n' "$BACKUP_DIR" "$BACKUP_KEEP"
+  printf '  Exploitation     sentinel-fim-server-setup status | backup | restore | rollback\n\n'
+}
+
+# ----------------------------------------------------------------- exploitation
+do_status() {
+  load_env
+  local v act h fp last
+  v=$(installed_version); [ -n "$v" ] || die "$PRODUCT n'est pas installé"
+  act=$(systemd_ok && systemctl is-active "$SVC" 2>/dev/null || echo "inconnu")
+  if health; then h="${G}sain${N}"; else h="${R}ne répond pas${N}"; fi
+  fp=$(ca_fingerprint)
+  last=$(ls -1t "$BACKUP_DIR"/sentinel-fim-*.tar.gz* 2>/dev/null | grep -v '\.sha256$' | head -1 || true)
+  printf '%s%s%s %s\n' "$B" "$PRODUCT" "$N" "$v"
+  printf '  service      %s, %b\n' "$act" "$h"
+  printf '  console      https://%s:%s\n' "$(echo "${SAF_PUBLIC_HOST:-localhost}" | cut -d, -f1)" "$PORT"
+  printf '  agents       %s\n' "${SAF_PUBLIC_HOST:-}"
+  [ -n "$fp" ] && printf '  autorité     %s\n' "$fp"
+  printf '  données      %s (%s)\n' "$DATA" "$(du -sh "$DATA" 2>/dev/null | cut -f1)"
+  printf '  sauvegarde   %s\n' "${last:-aucune}"
+  printf '  versions     %s\n' "$(ls -1 "$PREFIX/releases" 2>/dev/null | paste -sd' ')"
+  if [ -s "$ETC/admin-initial-password" ]; then warn "mot de passe initial encore présent : $ETC/admin-initial-password"; fi
+  health || exit 1   # code de retour exploitable par la supervision
+}
+
+do_backup() {
+  need_root; load_env
+  local quiet=0 tag="" ts f was_active=0
+  while [ $# -gt 0 ]; do case "$1" in --quiet) quiet=1 ;; --tag) tag=-$2; shift ;; esac; shift; done
+  [ -d "$DATA" ] || die "aucune donnée dans $DATA"
+  install -d -m 0700 "$BACKUP_DIR"
+  ts=$(date +%Y%m%d-%H%M%S)
+  f=$BACKUP_DIR/sentinel-fim-$ts$tag.tar.gz
+  # cohérence : le journal de la base est copié serveur arrêté (quelques secondes ;
+  # les agents conservent leurs événements dans leur tampon pendant ce temps)
+  if systemd_ok && systemctl is-active -q "$SVC"; then was_active=1; systemctl stop "$SVC"; fi
+  # la configuration (dont certificat et clé de la banque) accompagne les données
+  local stage; stage=$(mktemp -d); install -d -m 0700 "$stage/etc"
+  for x in server.env setup.conf brand.json tls-server.pem tls-server.key; do [ -f "$ETC/$x" ] && cp -p "$ETC/$x" "$stage/etc/"; done
+  if ! (umask 077; tar -czf "$f" -C "$(dirname "$DATA")" --exclude="$(basename "$DATA")/dist" "$(basename "$DATA")" -C "$stage" etc); then
+    rm -rf "$stage" "$f"; [ $was_active = 1 ] && systemctl start "$SVC"; die "sauvegarde impossible"
+  fi
+  rm -rf "$stage"
+  if [ $was_active = 1 ]; then systemctl start "$SVC"; fi
+  if [ -n "$BACKUP_GPG" ]; then
+    if gpg --batch --yes --trust-model always -r "$BACKUP_GPG" -o "$f.gpg" -e "$f"; then
+      shred -u "$f" 2>/dev/null || rm -f "$f"
+      f=$f.gpg
+    else
+      rm -f "$f.gpg"; warn "chiffrement GPG impossible pour $BACKUP_GPG : sauvegarde conservée en clair (0600)"
+    fi
+  fi
+  sha256sum "$f" >"$f.sha256"
+  # rétention (les sauvegardes « avant-… » des mises à jour sont gardées à part)
+  ls -1t "$BACKUP_DIR" 2>/dev/null | grep -E '^sentinel-fim-[0-9]{8}-[0-9]{6}\.tar\.gz(\.gpg)?$' | sed "s#^#$BACKUP_DIR/#" | awk -v k="$BACKUP_KEEP" 'NR>k' | while read -r old; do rm -f "$old" "$old.sha256"; done
+  if [ $quiet = 1 ]; then echo "$f"; else ok "sauvegarde : $f ($(du -h "$f" | cut -f1))"; fi
+}
+
+do_restore() {
+  need_root; load_env
+  local f=$RESTORE_FILE tmp
+  [ -n "$f" ] && [ -r "$f" ] || die "usage : sentinel-fim-server-setup restore FICHIER"
+  [ -f "$f.sha256" ] && { sha256sum --quiet -c "$f.sha256" || die "sauvegarde altérée ($f.sha256)"; }
+  if [ "$YES" != 1 ]; then
+    read -r -p "Remplacer les données actuelles de $DATA par $f ? [oui/N] " a; [ "$a" = oui ] || die "abandon"
+  fi
+  tmp=$(mktemp -d)
+  case "$f" in *.gpg) gpg --batch -d "$f" | tar -C "$tmp" -xzf - ;; *) tar -C "$tmp" -xzf "$f" ;; esac
+  [ -d "$tmp/$(basename "$DATA")" ] || die "archive inattendue (pas de $(basename "$DATA")/)"
+  systemd_ok && systemctl stop "$SVC" || true
+  [ -d "$DATA" ] && mv "$DATA" "$DATA.avant-restauration-$(date +%Y%m%d-%H%M%S)"
+  mv "$tmp/$(basename "$DATA")" "$DATA"
+  chown -R "$SVC_USER:$SVC_USER" "$DATA"
+  install -d -m 0750 -o "$SVC_USER" -g "$SVC_USER" "$DATA/dist"
+  rm -rf "$tmp"
+  if systemd_ok; then systemctl start "$SVC"; wait_health 90 || die "le serveur ne répond pas après restauration"; fi
+  ok "données restaurées depuis $f (anciennes données conservées à côté)"
+}
+
+do_rollback() {
+  need_root; load_env
+  local cur prev bk
+  cur=$(installed_version)
+  prev=${ROLLBACK_TO:-$(ls -1t "$PREFIX/releases" | grep -vx "$cur" | head -1)}
+  [ -n "$prev" ] && [ -d "$PREFIX/releases/$prev" ] || die "aucune version précédente conservée"
+  bk=${ROLLBACK_BACKUP:-$(ls -1t "$BACKUP_DIR"/sentinel-fim-*-avant-"$cur".tar.gz* 2>/dev/null | grep -v sha256 | head -1 || true)}
+  step "Retour arrière $cur → $prev"
+  systemd_ok && systemctl stop "$SVC" || true
+  ln -sfn "$PREFIX/releases/$prev" "$PREFIX/current.new" && mv -T "$PREFIX/current.new" "$PREFIX/current"
+  if [ -n "$bk" ]; then RESTORE_FILE=$bk YES=1 do_restore; else
+    warn "pas de sauvegarde « avant-$cur » : données conservées en l'état"
+    systemd_ok && systemctl start "$SVC" && wait_health 90 || true
+  fi
+  ok "version active : $(installed_version)"
+}
+
+do_uninstall() {
+  need_root; load_env
+  if [ "$YES" != 1 ]; then
+    read -r -p "Désinstaller $PRODUCT$( [ $PURGE = 1 ] && echo ' ET SUPPRIMER SES DONNÉES') ? [oui/N] " a; [ "$a" = oui ] || die "abandon"
+  fi
+  if systemd_ok; then
+    systemctl disable --now -q "$SVC" sentinel-fim-backup.timer 2>/dev/null || true
+    rm -rf "$UNIT_DIR/$SVC.service" "$UNIT_DIR/$SVC.service.d" "$UNIT_DIR"/sentinel-fim-backup.*
+    systemctl daemon-reload
+  fi
+  rm -f /usr/local/sbin/sentinel-fim-server-setup /usr/local/bin/sentinel-fim-server /usr/local/bin/sentinel-fim-collector /usr/local/bin/sentinel-fim-sim
+  rm -rf "$PREFIX"
+  if [ $PURGE = 1 ]; then
+    rm -rf "$DATA" "$ETC"; userdel "$SVC_USER" 2>/dev/null || true
+    ok "désinstallé, données supprimées (sauvegardes conservées dans $BACKUP_DIR)"
+  else
+    ok "désinstallé ; données conservées dans $DATA et $ETC (--purge pour les supprimer)"
+  fi
+}
+
+case "$CMD" in
+  install) do_install ;;
+  status) do_status ;;
+  backup) do_backup ;;
+  restore) do_restore ;;
+  rollback) do_rollback ;;
+  check) need_root; preflight && ok "prêt pour l'installation" ;;
+  uninstall) do_uninstall ;;
+esac

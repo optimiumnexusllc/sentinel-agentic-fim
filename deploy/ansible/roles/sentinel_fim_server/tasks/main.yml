@@ -1,0 +1,73 @@
+# Idempotent : n'exécute l'installeur que si la version ou la configuration change.
+- name: Version installée
+  ansible.builtin.slurp:
+    src: /opt/sentinel-fim-server/current/VERSION
+  register: sentinel_fim_installed
+  failed_when: false
+
+- name: Répertoire de dépôt
+  ansible.builtin.file:
+    path: /opt/sentinel-fim-server/staging
+    state: directory
+    mode: "0700"
+
+- name: Paquet serveur tout-en-un
+  ansible.builtin.unarchive:
+    src: "{{ sentinel_fim_bundle }}"
+    dest: /opt/sentinel-fim-server/staging
+    creates: "/opt/sentinel-fim-server/staging/{{ sentinel_fim_bundle | basename | regex_replace('\\.tar\\.gz$', '') }}/install.sh"
+
+- name: Fichiers de configuration fournis
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "/opt/sentinel-fim-server/staging/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - { src: "{{ sentinel_fim_tls_cert }}", dest: tls.pem }
+    - { src: "{{ sentinel_fim_tls_key }}", dest: tls.key }
+    - { src: "{{ sentinel_fim_brand }}", dest: brand.json }
+  when: item.src | length > 0
+  no_log: true
+  register: sentinel_fim_files
+
+- name: Mot de passe initial
+  ansible.builtin.copy:
+    content: "{{ sentinel_fim_admin_initial_password }}"
+    dest: /opt/sentinel-fim-server/staging/admin-initial-password
+    mode: "0600"
+  when: sentinel_fim_admin_initial_password | length > 0
+  no_log: true
+
+- name: Installation ou mise à jour
+  ansible.builtin.command:
+    argv: "{{ ['/opt/sentinel-fim-server/staging/' ~ (sentinel_fim_bundle | basename | regex_replace('\\.tar\\.gz$', '')) ~ '/install.sh', '-y',
+              '--public-host', sentinel_fim_public_host, '--port', sentinel_fim_port | string, '--data-dir', sentinel_fim_data_dir,
+              '--backup-dir', sentinel_fim_backup_dir, '--backup-keep', sentinel_fim_backup_keep | string]
+           + (['--backup-gpg', sentinel_fim_backup_gpg_recipient] if sentinel_fim_backup_gpg_recipient else [])
+           + (['--open-firewall'] if sentinel_fim_open_firewall else [])
+           + (['--with-browser'] if sentinel_fim_with_browser else [])
+           + (['--tls-cert', '/opt/sentinel-fim-server/staging/tls.pem', '--tls-key', '/opt/sentinel-fim-server/staging/tls.key'] if sentinel_fim_tls_cert else [])
+           + (['--brand', '/opt/sentinel-fim-server/staging/brand.json'] if sentinel_fim_brand else [])
+           + (['--admin-password-file', '/opt/sentinel-fim-server/staging/admin-initial-password'] if sentinel_fim_admin_initial_password else []) }}"
+  register: sentinel_fim_install
+  changed_when: "'inchangée' not in sentinel_fim_install.stdout or 'Mise à jour' in sentinel_fim_install.stdout"
+  when: >-
+    sentinel_fim_installed.content is not defined
+    or (sentinel_fim_installed.content | b64decode | trim) != sentinel_fim_version
+    or sentinel_fim_files is changed
+    or sentinel_fim_reconfigure | default(false) | bool
+
+- name: Secrets temporaires retirés
+  ansible.builtin.file:
+    path: "/opt/sentinel-fim-server/staging/{{ item }}"
+    state: absent
+  loop: [tls.key, admin-initial-password]
+
+- name: État du serveur
+  ansible.builtin.command: /usr/local/sbin/sentinel-fim-server-setup status
+  register: sentinel_fim_status
+  changed_when: false
+
+- name: Résumé
+  ansible.builtin.debug:
+    msg: "{{ sentinel_fim_status.stdout_lines }}"

@@ -1,0 +1,9 @@
+# SENTINEL-AGENTIC-FIM — déploiement du serveur tout-en-un.
+#   make bundle                                  (construit dist/…tar.gz)
+#   ansible-playbook -i inventaire.ini deploy/ansible/site.yml
+#   ansible-playbook … -e sentinel_fim_reconfigure=true   (forcer l'application d'une option)
+- name: Serveur SENTINEL-AGENTIC-FIM
+  hosts: sentinel_fim_server
+  become: true
+  roles:
+    - sentinel_fim_server

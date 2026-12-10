@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -2045,9 +2044,8 @@ func (a *App) installScript(name string) http.HandlerFunc {
 
 // download serves agent packages placed in <data>/dist (built by packaging/).
 func (a *App) download(w http.ResponseWriter, r *http.Request) {
-	f := filepath.Base(r.PathValue("file"))
-	p := filepath.Join(a.Cfg.DataDir, "dist", f)
-	if _, err := os.Stat(p); err != nil {
+	p, ok := a.distPath(r.PathValue("file"))
+	if !ok {
 		writeJSON(w, 404, map[string]any{"error": "paquet non publié : déposez-le dans " + filepath.Join(a.Cfg.DataDir, "dist")})
 		return
 	}

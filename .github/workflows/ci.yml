@@ -38,8 +38,13 @@ jobs:
           tools/check_package_layout.sh /tmp/dist/*.tar.gz
       - name: Scripts shell
         run: |
-          bash -n packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh
+          bash -n packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh packaging/server/*.sh packaging/server/sentinel-fim-server-setup
           shellcheck -S error packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh
+          shellcheck -S warning packaging/server/*.sh packaging/server/sentinel-fim-server-setup
+      - name: Rôle Ansible du serveur tout-en-un
+        run: |
+          pip install --quiet ansible-core
+          ansible-playbook --syntax-check -i deploy/ansible/inventaire.exemple.ini deploy/ansible/site.yml
 
   powershell:
     runs-on: windows-latest

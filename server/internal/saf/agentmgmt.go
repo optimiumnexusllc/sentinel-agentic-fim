@@ -244,7 +244,11 @@ func (a *App) upgradeArgs() (map[string]string, error) {
 	args := map[string]string{"version": Version}
 	for _, p := range []struct{ plat, file string }{{"linux/amd64", "sentinel-fim-agent-bin-linux-amd64"}, {"linux/arm64", "sentinel-fim-agent-bin-linux-arm64"},
 		{"windows/amd64", "sentinel-fim-agent-bin-windows-amd64.exe"}} {
-		f, err := os.Open(filepath.Join(a.Cfg.DataDir, "dist", p.file))
+		path, ok := a.distPath(p.file)
+		if !ok {
+			continue
+		}
+		f, err := os.Open(path)
 		if err != nil {
 			continue
 		}
@@ -256,8 +260,10 @@ func (a *App) upgradeArgs() (map[string]string, error) {
 	if len(args) == 1 {
 		return nil, fmt.Errorf("aucun binaire d'agent publié dans %s (build-native-agent.sh)", filepath.Join(a.Cfg.DataDir, "dist"))
 	}
-	if v, err := os.ReadFile(filepath.Join(a.Cfg.DataDir, "dist", "sentinel-fim-agent-bin.version")); err == nil {
-		args["version"] = strings.TrimSpace(string(v))
+	if vp, ok := a.distPath("sentinel-fim-agent-bin.version"); ok {
+		if v, err := os.ReadFile(vp); err == nil {
+			args["version"] = strings.TrimSpace(string(v))
+		}
 	}
 	return args, nil
 }

@@ -4,3 +4,4 @@
 upstream/*.tar.gz
 *.log
 .DS_Store
+/build/

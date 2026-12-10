@@ -65,7 +65,7 @@ Sévérité : ≥ 80 critique, ≥ 60 élevée, ≥ 40 moyenne. Une modification
 - Journal d'audit chaîné : `data/audit.jsonl`.
 - Clés : `data/keys/signing-ed25519.pem` (signature), `data/tls/` (PKI interne des agents).
 
-**Sauvegarde** : copier le répertoire de données serveur arrêté, ou faire un instantané du volume. Protéger `data/keys` comme un secret de production (HSM recommandé à terme).
+**Sauvegarde** : `sentinel-fim-server-setup backup` (quotidienne par défaut : arrêt de quelques secondes, archive des données, des clés et de la configuration), ou instantané du volume. Protéger `data/keys` comme un secret de production (HSM recommandé à terme).
 
 ## Sécurité
 

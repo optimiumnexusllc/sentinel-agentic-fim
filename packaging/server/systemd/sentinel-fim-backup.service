@@ -1,0 +1,10 @@
+# SENTINEL-AGENTIC-FIM — sauvegarde cohérente des données du serveur.
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — sauvegarde des données du serveur
+After=sentinel-fim-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sentinel-fim-server-setup backup
+Nice=10
+IOSchedulingClass=idle

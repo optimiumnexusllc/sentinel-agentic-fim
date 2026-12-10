@@ -1,0 +1,89 @@
+# SENTINEL-AGENTIC-FIM — recette du déploiement serveur « tout-en-un ».
+# Paquet construit depuis les sources, installé par install.sh sur une vraie
+# machine systemd, puis : service durci actif, console saine, compte initial à
+# usage unique, agent natif déployé par la commande de la console et détection,
+# sauvegarde cohérente, mise à jour avec sauvegarde préalable, retour arrière,
+# restauration, désinstallation.
+name: e2e-server
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "47 3 * * 1" }]
+  push: { tags: ["v*"], branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_NEW_PASSWORD: "E2e-Password-2026!"
+  SAF_URL: "https://localhost:8443"
+
+jobs:
+  allinone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Paquet tout-en-un
+        run: |
+          sudo apt-get install -y -q rpm msitools wixl >/dev/null 2>&1 || sudo apt-get install -y -q rpm >/dev/null
+          ARCH=$(uname -m | sed 's/x86_64/amd64;s/aarch64/arm64/')
+          make bundle ARCH=$ARCH
+          echo "ARCH=$ARCH" >> "$GITHUB_ENV"
+          echo "VER=$(cat build/agents/sentinel-fim-agent-bin.version)" >> "$GITHUB_ENV"
+          ls -la dist
+      - name: Installation (install.sh, une commande)
+        run: |
+          mkdir -p /tmp/b && tar -C /tmp/b -xzf dist/sentinel-agentic-fim-server-$VER-linux-$ARCH.tar.gz
+          sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-$ARCH/install.sh --public-host localhost,127.0.0.1 -y | tee /tmp/install.log
+          systemctl is-active sentinel-fim-server
+          systemctl is-enabled sentinel-fim-backup.timer
+          systemd-analyze security sentinel-fim-server --no-pager | tail -1
+          sudo sentinel-fim-server-setup status
+      - name: Réinstallation idempotente
+        run: |
+          sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-$ARCH/install.sh -y | tee /tmp/reinstall.log
+          grep -q "inchangée" /tmp/reinstall.log
+      - name: Compte initial à usage unique, agent déployé par la console
+        run: |
+          export SAF_PASSWORD=$(sudo cat /etc/sentinel-fim/admin-initial-password)
+          CMD=$(python3 tools/e2e/safctl.py deploy linux)
+          bash -c "$CMD"
+          sleep 30
+          sudo python3 -c 'open("/etc/sudoers.d/zz-e2e-server","w").write("e2e ALL=(ALL) NOPASSWD: ALL\n")'
+          SAF_PASSWORD=$SAF_NEW_PASSWORD python3 tools/e2e/safctl.py wait-event --q zz-e2e-server --need-process --timeout 120
+      - name: Sauvegarde cohérente
+        run: |
+          sudo sentinel-fim-server-setup backup
+          sudo ls -la /var/backups/sentinel-fim
+          systemctl is-active sentinel-fim-server
+      - name: Mise à jour (sauvegarde préalable) puis retour arrière
+        run: |
+          N=/tmp/b/next; sudo cp -a /tmp/b/sentinel-agentic-fim-server-$VER-linux-$ARCH $N
+          echo "$VER-next" | sudo tee $N/VERSION >/dev/null
+          sudo bash -c "cd $N && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS"
+          sudo $N/install.sh -y | tee /tmp/upgrade.log
+          grep -q "sauvegarde préalable" /tmp/upgrade.log
+          test "$(readlink /opt/sentinel-fim-server/current)" = "/opt/sentinel-fim-server/releases/$VER-next"
+          sudo sentinel-fim-server-setup rollback
+          test "$(readlink /opt/sentinel-fim-server/current)" = "/opt/sentinel-fim-server/releases/$VER"
+          curl -fsk https://localhost:8443/healthz
+          SAF_PASSWORD=$SAF_NEW_PASSWORD python3 tools/e2e/safctl.py hosts
+      - name: Restauration
+        run: |
+          F=$(sudo bash -c 'ls -1t /var/backups/sentinel-fim/sentinel-fim-*.tar.gz | head -1')
+          sudo sentinel-fim-server-setup restore "$F" -y
+          curl -fsk https://localhost:8443/healthz
+      - name: Désinstallation
+        run: |
+          sudo sentinel-fim-server-setup uninstall --purge -y
+          if systemctl is-active -q sentinel-fim-server; then echo "service encore actif"; exit 1; fi
+          test ! -d /opt/sentinel-fim-server
+      - name: Journaux
+        if: failure()
+        run: |
+          sudo journalctl -u sentinel-fim-server --no-pager | tail -80
+          sudo tail -50 /var/log/sentinel-fim-server-setup.log || true

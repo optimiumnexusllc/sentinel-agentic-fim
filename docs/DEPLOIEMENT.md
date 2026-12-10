@@ -1,8 +1,113 @@
 # Déploiement
 
-## 1. Serveur
+## 1. Serveur tout-en-un
 
-Prérequis : Linux x86_64, 4 vCPU, 8 Go de RAM, 100 Go de disque pour ~2 000 agents (à ajuster selon le volume d'événements).
+Un seul paquet par architecture, `sentinel-agentic-fim-server-<version>-linux-<amd64|arm64>.tar.gz`, contient :
+- le serveur et la console ;
+- le collecteur DMZ et le simulateur ;
+- **tous les agents natifs** : Linux deb, rpm et tar.gz (amd64, arm64), Windows zip et MSI ;
+- l'installeur, les unités systemd et la documentation.
+
+Une fois le serveur installé, **Console → Déploiement** installe les agents sans aucun autre fichier. Aucun accès Internet n'est nécessaire.
+
+Prérequis :
+- Linux x86_64 ou arm64 avec systemd. La recette automatique couvre Ubuntu 22.04 et 24.04 (x64, arm64). L'installeur n'utilise que des commandes standard (useradd, systemctl, firewalld ou ufw) : il est conçu pour RHEL, Rocky, Alma, Debian et SUSE, mais doit être recetté sur les images de la banque ;
+- 4 vCPU, 8 Go de RAM et 100 Go de disque pour environ 2 000 agents (à ajuster selon le volume d'événements) ;
+- `curl`, `openssl`, `tar`, horloge synchronisée (NTP).
+
+### Installation en une commande
+
+```bash
+tar -xzf sentinel-agentic-fim-server-1.4.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.4.0-linux-amd64
+sudo ./install.sh --public-host fim.banque.local --open-firewall
+```
+
+L'installeur :
+1. vérifie l'intégrité du paquet (`SHA256SUMS`) ;
+2. lance les pré-contrôles : architecture, systemd, mémoire, disque, port libre, NTP, cohérence du certificat et de la clé ;
+3. crée le compte de service `sentinel-fim` ;
+4. installe la version dans `/opt/sentinel-fim-server/releases/<version>`, rendue active par un lien `current` ;
+5. écrit `/etc/sentinel-fim/server.env` ;
+6. installe le service durci `sentinel-fim-server` et la sauvegarde quotidienne (`sentinel-fim-backup.timer`) ;
+7. démarre le service, attend `/healthz`, puis affiche l'URL de la console, l'empreinte de l'autorité et le compte initial.
+
+Le **mot de passe initial** est généré et conservé dans `/etc/sentinel-fim/admin-initial-password` (lisible par root seulement). Il est à usage unique : son changement est exigé à la première connexion, suivi de l'activation du MFA. Supprimez ensuite le fichier ; `status` le signale tant qu'il existe.
+
+| Option | Variable | Défaut | Rôle |
+|---|---|---|---|
+| `--public-host` | `SAF_PUBLIC_HOST` | FQDN et IP de la machine | Nom(s) DNS ou IP utilisés par les agents (séparés par des virgules), inscrits dans le certificat |
+| `--port` / `--listen` | `SAF_PORT` / `SAF_LISTEN` | `8443` | Port HTTPS (un port < 1024 n'accorde que la capacité `CAP_NET_BIND_SERVICE`) |
+| `--tls-cert` / `--tls-key` | `SAF_TLS_CERT` / `SAF_TLS_KEY` | PKI interne générée | Certificat de la PKI de la banque (copié dans `/etc/sentinel-fim`) |
+| `--brand` | `SAF_BRAND` | charte par défaut | Marque blanche |
+| `--admin-password-file` | `SAF_ADMIN_PASSWORD_FILE` | généré | Mot de passe initial imposé (toujours à usage unique) |
+| `--data-dir` | `SAF_DATA` | `/var/lib/sentinel-fim` | Données |
+| `--backup-dir`, `--backup-keep` | `SAF_BACKUP_DIR`, `SAF_BACKUP_KEEP` | `/var/backups/sentinel-fim`, 14 | Sauvegardes et rétention |
+| `--backup-gpg` | `SAF_BACKUP_GPG_RECIPIENT` | — | Chiffre chaque sauvegarde pour ce destinataire GPG |
+| `--open-firewall` | `SAF_OPEN_FIREWALL=1` | non | Ouvre le port dans firewalld ou ufw |
+| `--with-browser` | `SAF_WITH_BROWSER=1` | non | Installe Chromium (client synthétique des pages de paiement) |
+| `-y` | `SAF_YES=1` | — | Sans question (automatisation) |
+
+**Idempotent** : relancer l'installeur ne modifie que ce qui diffère. Une option omise reprend la valeur en place.
+
+### Mise à jour et retour arrière
+
+Pour mettre à jour, il suffit d'exécuter le `install.sh` de la nouvelle version, sans option. L'installeur :
+1. fait une **sauvegarde préalable** `sentinel-fim-<date>-avant-<version>.tar.gz` ;
+2. installe la nouvelle version à côté des précédentes (trois sont conservées) et bascule le lien `current` ;
+3. redémarre le service et vérifie `/healthz`.
+
+Si la nouvelle version ne répond pas, il **revient automatiquement** à la version précédente et à ses données.
+
+Pour revenir en arrière manuellement : `sudo sentinel-fim-server-setup rollback`. La version précédente est réactivée et la sauvegarde préalable restaurée.
+
+Les agents se mettent à jour depuis la console (commande signée « Mettre à jour ») : les binaires livrés avec la nouvelle version sont servis automatiquement.
+
+### Exploitation
+
+```
+sudo sentinel-fim-server-setup status          version, service, santé, URL, empreinte de l'autorité, dernière sauvegarde (code retour ≠ 0 si le serveur ne répond pas)
+sudo sentinel-fim-server-setup backup          sauvegarde cohérente (arrêt de quelques secondes ; les agents conservent leurs événements)
+sudo sentinel-fim-server-setup restore FICHIER restauration (empreinte vérifiée ; anciennes données conservées à côté)
+sudo sentinel-fim-server-setup rollback        retour à la version précédente
+sudo sentinel-fim-server-setup check           pré-contrôles seuls, sans modification
+sudo sentinel-fim-server-setup uninstall [--purge]
+journalctl -u sentinel-fim-server              journaux du service ; installeur : /var/log/sentinel-fim-server-setup.log
+```
+
+**Sauvegardes** : elles sont quotidiennes, programmées à 02 h 30 avec un décalage aléatoire.
+- Chaque archive contient les données, les clés et la configuration (y compris le certificat de la banque), en droits 0600, avec un fichier `.sha256` à côté.
+- Elles peuvent être chiffrées par GPG avec `--backup-gpg`.
+- Les sauvegardes préalables aux mises à jour sont conservées en dehors de la rétention.
+- Externalisez le répertoire de sauvegarde, par exemple vers la sauvegarde d'entreprise ou un stockage immuable.
+
+**Service durci** :
+- `ProtectSystem=strict` (écriture limitée au répertoire de données), `NoNewPrivileges` ;
+- aucune capacité, noyau et cgroups protégés, familles d'adresses restreintes ;
+- le bac à sable de Chromium reste fonctionnel pour le client synthétique.
+
+`systemd-analyze security sentinel-fim-server` en donne l'évaluation.
+
+### Automatisation
+
+- **Ansible** : [`deploy/ansible`](../deploy/ansible). Le rôle `sentinel_fim_server` est idempotent : il n'exécute l'installeur que si la version ou la configuration change.
+
+  ```bash
+  make bundle
+  ansible-playbook -i deploy/ansible/inventaire.exemple.ini deploy/ansible/site.yml
+  ```
+
+  Ses variables reprennent les options de l'installeur. Le certificat, la clé et le mot de passe initial proviennent du contrôleur (Ansible Vault recommandé) et sont effacés du serveur après l'installation.
+- **Docker** : `make agents && docker compose --profile allinone up -d --build`. L'image `allinone` contient le serveur, Chromium et tous les agents. Le profil par défaut fournit le serveur seul.
+- **Paquets de livraison** : le workflow `release` produit les paquets tout-en-un amd64 et arm64 à chaque push sur `main` (artefacts), et les publie sur GitHub avec leurs empreintes à chaque étiquette `v*`.
+- **Recette** : le workflow `e2e-server` rejoue tout le cycle sur de vraies machines systemd (Ubuntu 22.04, 24.04, arm64) :
+  - installation, puis réinstallation idempotente ;
+  - compte initial à usage unique ;
+  - agent déployé par la console, avec détection attribuée ;
+  - sauvegarde, mise à jour, retour arrière et restauration ;
+  - désinstallation.
+
+### Installation manuelle (sans l'installeur)
 
 ```bash
 make build
@@ -10,29 +115,24 @@ sudo install -m 0755 bin/sentinel-fim-server /usr/local/bin/
 sudo useradd --system --home /var/lib/sentinel-fim sentinel-fim
 sudo install -d -o sentinel-fim -m 0700 /var/lib/sentinel-fim
 sudo -u sentinel-fim SAF_ADMIN_PASSWORD='…' sentinel-fim-server \
-  -data /var/lib/sentinel-fim -listen :8443 -public-host fim.banque.local
+  -data /var/lib/sentinel-fim -listen :8443 -public-host fim.banque.local -agents-dir /chemin/agents
 ```
 
-| Option | Variable | Défaut | Rôle |
-|---|---|---|---|
-| `-data` | `SAF_DATA` | `/var/lib/sentinel-fim` | Répertoire de données |
-| `-listen` | `SAF_LISTEN` | `:8443` | Écoute HTTPS |
-| `-public-host` | `SAF_PUBLIC_HOST` | `localhost` | Nom(s) DNS/IP des agents (séparés par des virgules) : inclus dans le certificat |
-| `-tls-cert` / `-tls-key` | `SAF_TLS_CERT` / `SAF_TLS_KEY` | PKI interne | Certificat de la PKI de la banque |
-| `-admin-password` | `SAF_ADMIN_PASSWORD` | généré et affiché | Mot de passe initial (premier démarrage) |
-| `-brand` | `SAF_BRAND` | charte par défaut | Marque blanche |
-
-Docker : `docker compose up -d` (voir `docker-compose.yml`).
+Options du binaire : `-data`, `-listen`, `-public-host`, `-tls-cert`/`-tls-key`, `-admin-password`, `-admin-password-file` (à usage unique), `-brand`, `-agents-dir` (paquets d'agents servis sous `/download/` ; `<données>/dist` est prioritaire), avec les variables `SAF_*` correspondantes.
 
 ## 2. Paquets agents
+
+Les agents natifs sont **inclus dans le paquet serveur**. Pour les reconstruire : `make agents` (sortie `build/agents`). Un paquet déposé dans `<données>/dist/` remplace celui qui est livré, par exemple un binaire signé par la banque.
+
+Édition osquery + Tetragon (facultative) :
 
 ```bash
 make agent-linux        # télécharge osquery 5.25.0 et Tetragon 1.8.0 officiels, produit dist/
 packaging/build-windows-agent.sh /chemin/osqueryd.exe dist
-sudo install -d /var/lib/sentinel-fim/dist && sudo cp dist/* /var/lib/sentinel-fim/dist/
+sudo cp dist/* /var/lib/sentinel-fim/dist/
 ```
 
-Les paquets sont alors servis par le serveur sous `/download/` (téléchargement authentifié par la CA épinglée). Pour les réseaux sans accès Internet, téléchargez les archives amont sur un poste de rebond et vérifiez leurs empreintes publiées par les projets.
+Les paquets sont servis sous `/download/` (téléchargement authentifié par l'autorité épinglée). Pour les réseaux sans accès Internet, téléchargez les archives amont sur un poste de rebond et vérifiez leurs empreintes publiées par les projets.
 
 ## 3. Agents
 
@@ -110,12 +210,13 @@ Références signées → ouvrir la version signée d'un hôte représentatif �
 ## 5. Recette
 
 - Hors ligne (chaque CI) : `python3 tools/check_osquery_flags.py` (options osqueryd ↔ sources épinglées), `tools/validate_tracingpolicy.py` (politiques ↔ schéma CRD Tetragon).
-- De bout en bout : workflows GitHub Actions `e2e-linux-ebpf` et `e2e-windows` (déclenchement manuel, hebdomadaire et à chaque étiquette de version). Ils installent les paquets officiels par la commande de la console, avec MFA réel, et vérifient la détection. `tools/e2e/safctl.py` permet de rejouer les mêmes étapes sur les images de la banque.
+- Serveur : workflow `e2e-server` (installation tout-en-un, mise à jour, retour arrière, sauvegarde et restauration sur machines systemd réelles).
+- De bout en bout : workflows GitHub Actions `e2e-native`, `e2e-linux-ebpf`, `e2e-windows` et `e2e-llm` (déclenchement manuel, hebdomadaire et à chaque étiquette de version). Ils installent les paquets officiels par la commande de la console, avec MFA réel, et vérifient la détection. `tools/e2e/safctl.py` permet de rejouer les mêmes étapes sur les images de la banque.
 - Windows sans modification : `SAF_DRY_RUN=1` exécute uniquement le contrôle des prérequis.
 
 ## 6. Exploitation
 
 - Santé : `GET /healthz`.
-- Sauvegarde : répertoire de données (voir ARCHITECTURE.md).
-- Mise à jour du serveur : remplacer le binaire et redémarrer ; le journal est rejoué et compacté au démarrage.
+- Sauvegarde : `sentinel-fim-server-setup backup` (quotidienne par défaut), restauration `restore`.
+- Mise à jour du serveur : `install.sh` de la nouvelle version (sauvegarde préalable, retour arrière automatique) ; le journal est rejoué et compacté au démarrage.
 - Rotation du secret d'un groupe : créer un nouveau secret, redéployer, révoquer l'ancien (les agents enrôlés ne sont pas affectés).

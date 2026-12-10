@@ -8,7 +8,8 @@ déploiement de la console, attente d'événements.
   safctl.py host-preflight
   safctl.py agent-command scan|diagnostics|restart|unprotect|restore_audit|upgrade
   safctl.py agent-status
-Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD."""
+Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD,
+SAF_NEW_PASSWORD (remplace le mot de passe initial à usage unique)."""
 import argparse, base64, hashlib, hmac, http.cookiejar, json, os, pathlib, ssl, struct, sys, time, urllib.request
 
 URL = os.environ.get("SAF_URL", "https://localhost:8443").rstrip("/")
@@ -67,6 +68,19 @@ def login():
         code, me = call("POST", "/api/auth/mfa", {"mfa_token": me["mfa_token"], "code": fresh_code(secret)})
         if code != 200:
             sys.exit(f"MFA refusée : {me}")
+    if me.get("must_change"):
+        # compte initial à usage unique (installeur) : nouveau mot de passe obligatoire
+        new = os.environ.get("SAF_NEW_PASSWORD")
+        if not new:
+            sys.exit("changement de mot de passe exigé : définir SAF_NEW_PASSWORD")
+        code, r = call("POST", "/api/auth/password", {"current": PASSWORD, "new": new})
+        if code != 200:
+            sys.exit(f"changement de mot de passe refusé : {r}")
+        print("mot de passe initial remplacé", file=sys.stderr)
+        globals()["PASSWORD"] = new
+        code, me = call("POST", "/api/auth/login", {"username": USER, "password": new})
+        if code != 200:
+            sys.exit(f"connexion refusée après changement : {me}")
     if me.get("mfa_setup_required"):
         _, s = call("POST", "/api/auth/mfa/setup")
         assert "qr_svg" in s, "le QR code d'enrôlement MFA doit être fourni"

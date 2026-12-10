@@ -1,0 +1,38 @@
+# SENTINEL-AGENTIC-FIM — paquets de livraison.
+# Chaque push sur main : paquets serveur tout-en-un (amd64, arm64) en artefacts.
+# Chaque étiquette v* : publication GitHub avec les paquets et leurs empreintes.
+name: release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Outils de paquetage (rpm, MSI)
+        run: sudo apt-get install -y -q rpm msitools wixl >/dev/null 2>&1 || sudo apt-get install -y -q rpm >/dev/null
+      - name: Paquets serveur tout-en-un et agents
+        run: |
+          make bundle
+          cp build/agents/* dist/ 2>/dev/null || true
+          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi 2>/dev/null > SHA256SUMS) || true
+          ls -la dist
+          bash tools/check_package_layout.sh dist/sentinel-fim-agent-linux-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-agentic-fim-${{ github.sha }}
+          path: dist/
+          retention-days: 30
+      - name: Publication
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "SENTINEL-AGENTIC-FIM ${GITHUB_REF_NAME#v}" \
+            --notes "Serveur tout-en-un : \`sudo ./install.sh --public-host fim.banque.local\` (voir docs/DEPLOIEMENT.md). Empreintes : SHA256SUMS."
