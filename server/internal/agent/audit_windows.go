@@ -105,7 +105,7 @@ func setSACL(path, sddl string) error {
 	s, _ := syscall.UTF16PtrFromString(sddl)
 	var sd uintptr
 	if r, _, err := pStringToSD.Call(uintptr(unsafe.Pointer(s)), sddlRevision1, uintptr(unsafe.Pointer(&sd)), 0); r == 0 {
-		return err
+		return fmt.Errorf("%v — SDDL %q", err, sddl)
 	}
 	defer pLocalFree.Call(sd)
 	var present, defaulted int32
