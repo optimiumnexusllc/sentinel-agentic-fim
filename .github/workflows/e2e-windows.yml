@@ -95,6 +95,21 @@ jobs:
           Set-Content $env:TEMP\u.ps1 $s -Encoding UTF8
           $env:SAF_UNINSTALL = '1'; & $env:TEMP\u.ps1
           if (Get-Service SentinelFimAgent -ErrorAction SilentlyContinue) { throw 'service encore présent' }
+      - name: Diagnostic osquery (en cas d'échec)
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Service SentinelFimAgent -ErrorAction SilentlyContinue | Format-List *
+          (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\SentinelFimAgent -ErrorAction SilentlyContinue).ImagePath
+          Get-ChildItem C:\ProgramData\SENTINEL-FIM -Recurse -File -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+          Get-WinEvent -LogName System -MaxEvents 30 | Where-Object { $_.Message -match 'Sentinel|osquery' } | Format-List TimeCreated, Id, Message
+          $exe = Get-ChildItem 'C:\Program Files\SENTINEL-FIM' -Filter *.exe -Recurse | Select-Object -First 1
+          if ($exe) {
+            Write-Host "== $($exe.FullName) au premier plan (20 s)"
+            $p = Start-Process $exe.FullName -ArgumentList '--flagfile=C:\ProgramData\SENTINEL-FIM\agent.flags', '--verbose' -RedirectStandardError $env:TEMP\osq.err -RedirectStandardOutput $env:TEMP\osq.out -PassThru
+            Start-Sleep 20; if (-not $p.HasExited) { Stop-Process $p -Force } else { "code de sortie $($p.ExitCode)" }
+            Get-Content $env:TEMP\osq.err, $env:TEMP\osq.out -Tail 60 -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
