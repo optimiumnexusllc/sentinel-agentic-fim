@@ -6,12 +6,12 @@ Deux éditions d'agent sont fournies. Elles parlent le même protocole et sont g
 
 | | **Agent natif SENTINEL** (édition par défaut) | Édition osquery + Tetragon |
 |---|---|---|
-| Code | 100 % Optimium Nexus, Go, bibliothèque standard uniquement | osquery 5.25 et Tetragon 1.8 renommés (Apache-2.0, GPL-2.0 pour le BPF) |
+| Code | 100 % Optimium Nexus, Go, bibliothèque standard uniquement | osquery 5.25 (Linux), 5.24.1 (Windows : la 5.25.0 n'est pas publiée pour Windows) et Tetragon 1.8 renommés (Apache-2.0, GPL-2.0 pour le BPF) |
 | Plateformes | Linux amd64 et arm64, Windows x64 | Linux amd64, Windows x64 |
 | Taille | un binaire de 6 à 7 Mo | environ 60 Mo (Linux) |
 | Détection temps réel | inotify (Linux), ReadDirectoryChangesW (Windows) | inotify / audit, journal USN NTFS |
 | Attribution du processus — Linux | **fanotify** (4.20+) : écritures, et depuis 5.1 **créations, suppressions, renommages et droits** (mode FID) ; exécutable et son empreinte SHA-256, PID, parent, ligne de commande, compte, compte humain derrière `sudo` (loginuid), conteneur | audit, ou eBPF via Tetragon |
-| Attribution du processus — Windows | **audit NTFS (événement 4663)** : programme, PID, parent, compte, type d'accès ; SACL fusionnée et réversible | audit, journal USN |
+| Attribution du processus — Windows | **audit NTFS (événement 4663)** : programme, PID, parent, compte, type d'accès ; SACL fusionnée et réversible | non : le journal USN signale le changement sans son auteur (vérifié en recette) |
 | Blocage des écritures | non | oui (eBPF, si le noyau le permet) |
 | État d'intégrité persistant | oui : empreinte précédente jointe à chaque événement | non |
 | Changements faits agent arrêté | **détectés au redémarrage** | seulement au prochain contrôle de dérive |
@@ -23,7 +23,7 @@ Deux éditions d'agent sont fournies. Elles parlent le même protocole et sont g
 | Politique centrale signée, commandes à distance, télémétrie | **oui** (Ed25519) | configuration osquery |
 | Protection contre l'arrêt (Windows) | **oui** | non |
 
-Recommandation : agent natif partout (seule édition validée sous Windows) ; édition osquery + Tetragon sur les serveurs Linux où le **blocage** temps réel est exigé.
+Recommandation : agent natif partout, en particulier sous Windows où lui seul dit quel programme a modifié un fichier ; édition osquery + Tetragon sur les serveurs Linux où le **blocage** temps réel est exigé. Les deux éditions passent leurs recettes de bout en bout sous Linux et Windows.
 
 ## Paquets
 
@@ -98,4 +98,5 @@ Impact : priorité CPU et E/S basses, plafond CPU 25 % et mémoire 512 Mo (syste
 - Windows : l'attribution repose sur le journal de sécurité ; s'il est saturé ou purgé, les événements restent détectés mais sans auteur. Dimensionner le journal Security (≥ 256 Mo recommandé). Recette `e2e-native` réussie sur Windows Server 2022 et 2025 (attribution, commandes signées, protection contre l'arrêt, nettoyage de l'audit).
 - Linux : un processus très bref peut se terminer avant d'être identifié ; l'agent rapporte alors son nom et son **parent**. Sur un noyau antérieur à 5.1, créations et suppressions ne sont pas attribuées.
 - Linux : root peut arrêter le service (alerte émise) ; seul un module de sécurité (SELinux/AppArmor) ou l'édition eBPF empêche cela.
+- Édition osquery sous Windows : le binaire renommé doit être lancé avec `-D` (mode démon), sinon osquery démarre en shell et plante en service ; l'installeur le fait et la CI le vérifie.
 - macOS : non couvert par l'agent natif (édition osquery disponible).

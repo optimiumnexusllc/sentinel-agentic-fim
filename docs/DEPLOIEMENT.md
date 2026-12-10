@@ -18,8 +18,8 @@ Prérequis :
 ### Installation en une commande
 
 ```bash
-tar -xzf sentinel-agentic-fim-server-1.4.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.4.0-linux-amd64
+tar -xzf sentinel-agentic-fim-server-1.4.1-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.4.1-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 
@@ -211,7 +211,7 @@ Références signées → ouvrir la version signée d'un hôte représentatif �
 
 - Hors ligne (chaque CI) : `python3 tools/check_osquery_flags.py` (options osqueryd ↔ sources épinglées), `tools/validate_tracingpolicy.py` (politiques ↔ schéma CRD Tetragon).
 - Serveur : workflow `e2e-server` (installation tout-en-un, mise à jour, retour arrière, sauvegarde et restauration sur machines systemd réelles).
-- De bout en bout : workflows GitHub Actions `e2e-native`, `e2e-linux-ebpf`, `e2e-windows` et `e2e-llm` (déclenchement manuel, hebdomadaire et à chaque étiquette de version). Ils installent les paquets officiels par la commande de la console, avec MFA réel, et vérifient la détection. `tools/e2e/safctl.py` permet de rejouer les mêmes étapes sur les images de la banque.
+- De bout en bout : workflows GitHub Actions `e2e-native`, `e2e-linux-ebpf`, `e2e-windows` et `e2e-llm` (déclenchement manuel, hebdomadaire, à chaque étiquette de version et à chaque push sur la branche `recette`). Ils installent les paquets officiels par la commande de la console, avec MFA réel, et vérifient la détection. `tools/e2e/safctl.py` permet de rejouer les mêmes étapes sur les images de la banque.
 - Windows sans modification : `SAF_DRY_RUN=1` exécute uniquement le contrôle des prérequis.
 
 ## 6. Exploitation
