@@ -168,11 +168,12 @@ if ($Edition -eq 'native') {
   sc.exe failure $Service reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null; Check-Native 'sc.exe failure'
   sc.exe failureflag $Service 1 | Out-Null   # restart also after a controlled exit (remote upgrade, restart command)
   sc.exe sidtype $Service unrestricted | Out-Null
-  Start-Service $Service
 
   Step 'Vérification'
+  # before the service starts: the check enrols the agent (secret then erased)
   & $bin selftest -config "$Data\agent.json"
   if ($LASTEXITCODE -ne 0) { throw "Contrôle de recette en échec : voir $Data\log\agent.log." }
+  Start-Service $Service
   for ($i = 0; $i -lt 30 -and (Get-Service $Service).Status -ne 'Running'; $i++) { Start-Sleep 2 }
   if ((Get-Service $Service).Status -ne 'Running') { Get-Content "$Data\log\agent.log" -Tail 30 -ErrorAction SilentlyContinue; throw "Le service $Service ne démarre pas." }
   Write-Host "==> {{AGENT}} (natif) installé et démarré. L'hôte apparaîtra dans la console sous une minute." -ForegroundColor Green

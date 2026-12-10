@@ -61,6 +61,7 @@ jobs:
         run: |
           sudo journalctl -u sentinel-fim-agent --no-pager | tail -100 > agent-journal.txt || true
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true; cp /tmp/server.log . || true
+          sudo chown "$(id -u):$(id -g)" agent.log agent-journal.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -93,7 +94,9 @@ jobs:
           Compress-Archive -Path w\sentinel-fim-agent.exe, w\LICENSE.txt -DestinationPath C:\saf\dist\sentinel-fim-agent-windows-amd64.zip
           $env:SAF_ADMIN_PASSWORD = $env:SAF_PASSWORD
           Start-Process w\sentinel-fim-server.exe -ArgumentList '-data','C:\saf','-listen',':8443','-public-host','localhost' -RedirectStandardError C:\saf\server.err -RedirectStandardOutput C:\saf\server.out
-          Start-Sleep 8
+          $up = $false
+          for ($i = 0; $i -lt 60 -and -not $up; $i++) { Start-Sleep 2; $up = Test-NetConnection localhost -Port 8443 -InformationLevel Quiet -WarningAction SilentlyContinue }
+          if (-not $up) { Get-Content C:\saf\server.err, C:\saf\server.out -ErrorAction SilentlyContinue; throw 'serveur non démarré' }
       - name: Installation par la commande de la console (Windows PowerShell 5.1)
         shell: powershell
         run: |

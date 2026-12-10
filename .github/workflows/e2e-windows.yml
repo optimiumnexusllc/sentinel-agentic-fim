@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
 env:
+  GH_TOKEN: ${{ github.token }}   # listing of upstream release assets on failure
   OSQUERY_VERSION: "5.25.0"
 jobs:
   e2e:
@@ -29,7 +30,12 @@ jobs:
       - name: Paquet agent depuis le MSI osquery officiel
         shell: pwsh
         run: |
-          Invoke-WebRequest "https://pkg.osquery.io/windows/osquery-$env:OSQUERY_VERSION.msi" -OutFile osq.msi
+          # official osquery release: GitHub release of osquery/osquery, else pkg.osquery.io
+          $v = $env:OSQUERY_VERSION; $got = $false
+          foreach ($u in @("https://github.com/osquery/osquery/releases/download/$v/osquery-$v.msi", "https://pkg.osquery.io/windows/osquery-$v.msi")) {
+            try { Invoke-WebRequest $u -OutFile osq.msi -ErrorAction Stop; Write-Host "osquery : $u"; $got = $true; break } catch { Write-Host "absent : $u ($($_.Exception.Response.StatusCode))" }
+          }
+          if (-not $got) { gh release view $v -R osquery/osquery --json assets --jq '.assets[].name'; throw "MSI osquery $v introuvable" }
           Start-Process msiexec -Wait -ArgumentList '/a', "$PWD\osq.msi", '/qn', "TARGETDIR=$PWD\osqx"
           $exe = Get-ChildItem osqx -Recurse -Filter osqueryd.exe | Select-Object -First 1
           (Get-AuthenticodeSignature $exe.FullName) | Format-List Status, SignerCertificate

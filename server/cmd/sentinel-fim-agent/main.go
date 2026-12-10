@@ -184,8 +184,17 @@ func selftest(cfg *agent.Config) int {
 	defer cancel()
 	_, err = a.FetchConfig(ctx)
 	if err != nil {
-		err = a.Enroll(ctx)
-		if err == nil {
+		if _, serr := os.Stat(cfg.SecretFile); serr != nil {
+			// the running service may be enrolling right now: wait for its identity
+			for i := 0; i < 6 && err != nil; i++ {
+				time.Sleep(5 * time.Second)
+				if b, e := agent.New(cfg); e == nil {
+					b.SetPassive()
+					a = b
+					_, err = a.FetchConfig(ctx)
+				}
+			}
+		} else if err = a.Enroll(ctx); err == nil {
 			_, err = a.FetchConfig(ctx)
 		}
 	}

@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
 env:
+  GH_TOKEN: ${{ github.token }}   # listing of upstream release assets on failure
   OSQUERY_VERSION: "5.25.0"
   TETRAGON_VERSION: "v1.8.0"
 jobs:
@@ -32,7 +33,16 @@ jobs:
           for c in sentinel-fim-server sentinel-fim-relay sentinel-fim-collector; do go build -trimpath -o ../dist/$c ./cmd/$c; done
       - name: Paquet agent (binaires amont officiels, non modifiés)
         run: |
-          curl -fsSLo /tmp/osq.tgz "https://pkg.osquery.io/linux/osquery-${OSQUERY_VERSION}_1.linux_x86_64.tar.gz"
+          # official osquery release: GitHub release of osquery/osquery, else pkg.osquery.io
+          ok=
+          for u in "https://github.com/osquery/osquery/releases/download/${OSQUERY_VERSION}/osquery-${OSQUERY_VERSION}_1.linux_x86_64.tar.gz" \
+                   "https://pkg.osquery.io/linux/osquery-${OSQUERY_VERSION}_1.linux_x86_64.tar.gz"; do
+            curl -fsSLo /tmp/osq.tgz "$u" && { echo "osquery : $u"; ok=1; break; }
+          done
+          if [ -z "$ok" ]; then
+            echo "Paquets publiés pour osquery ${OSQUERY_VERSION} :"; gh release view "${OSQUERY_VERSION}" -R osquery/osquery --json assets --jq '.assets[].name' || true
+            exit 1
+          fi
           curl -fsSLo /tmp/tet.tgz "https://github.com/cilium/tetragon/releases/download/${TETRAGON_VERSION}/tetragon-${TETRAGON_VERSION}-amd64.tar.gz"
           packaging/build-linux-agent.sh /tmp/osq.tgz /tmp/tet.tgz dist
       - name: Démarrer le serveur

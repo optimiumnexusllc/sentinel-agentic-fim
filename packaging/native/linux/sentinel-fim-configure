@@ -35,6 +35,14 @@ if [ "$cur" -lt 262144 ]; then
   sysctl -q -w fs.inotify.max_user_watches=262144 || true
 fi
 
+# acceptance check first: it enrols the agent (the enrolment secret is then
+# erased) so that the service starts with its own identity, without a race
+[ -d /run/systemd/system ] && systemctl stop sentinel-fim-agent >/dev/null 2>&1 || true
+echo "==> Contrôle de recette"
+if ! /opt/sentinel-fim/bin/sentinel-fim-agent selftest -config /etc/sentinel-fim/agent.json; then
+  echo "Le contrôle signale un problème : voir ci-dessus et /var/log/sentinel-fim/agent.log" >&2
+  exit 1
+fi
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   # osquery edition, if previously installed
@@ -43,10 +51,5 @@ if [ -d /run/systemd/system ]; then
   systemctl restart sentinel-fim-agent
 else
   echo "systemd absent : lancer « /opt/sentinel-fim/bin/sentinel-fim-agent run » par le superviseur du système" >&2
-fi
-echo "==> Contrôle de recette"
-if ! /opt/sentinel-fim/bin/sentinel-fim-agent selftest -config /etc/sentinel-fim/agent.json; then
-  echo "Le contrôle signale un problème : voir ci-dessus et /var/log/sentinel-fim/agent.log" >&2
-  exit 1
 fi
 echo "Agent natif configuré pour ${SERVER}"
