@@ -77,9 +77,11 @@ type User struct {
 	MFAPending        string    `json:"mfa_pending,omitempty"` // sealed secret awaiting confirmation
 	MFALastStep       int64     `json:"mfa_last_step,omitempty"`
 	DisabledReason    string    `json:"disabled_reason,omitempty"`
-	SSOSubject        string    `json:"sso_subject,omitempty"` // issuer|sub of the federated identity
-	SSOGroups         []string  `json:"sso_groups,omitempty"`  // groups seen at the last SSO login
-	BreakGlass        bool      `json:"break_glass,omitempty"` // password login kept when SSO is enforced
+	SSOSubject        string    `json:"sso_subject,omitempty"`   // issuer|sub of the federated identity
+	SSOGroups         []string  `json:"sso_groups,omitempty"`    // groups seen at the last SSO login
+	BreakGlass        bool      `json:"break_glass,omitempty"`   // password login kept when SSO is enforced
+	DirectoryDN       string    `json:"directory_dn,omitempty"`  // account of the corporate directory (AD/LDAP)
+	DirectorySID      string    `json:"directory_sid,omitempty"` // objectSid (AD)
 }
 
 type PathSpec struct {
@@ -158,47 +160,49 @@ type Change struct {
 }
 
 type Event struct {
-	ID          string    `json:"id"`
-	TS          time.Time `json:"ts"`
-	Received    time.Time `json:"received"`
-	HostID      string    `json:"host_id"`
-	Hostname    string    `json:"hostname"`
-	Group       string    `json:"group"`
-	Source      string    `json:"source"` // osquery | ntfs | audit | ebpf | registry | baseline
-	Path        string    `json:"path"`
-	OldPath     string    `json:"old_path,omitempty"`
-	Action      string    `json:"action"` // created|modified|deleted|attributes|moved|read|truncated
-	RawAction   string    `json:"raw_action,omitempty"`
-	Category    string    `json:"category"`
-	ProfileID   string    `json:"profile_id,omitempty"`
-	Criticality int       `json:"criticality"`
-	SHA256      string    `json:"sha256,omitempty"`
-	PrevSHA256  string    `json:"prev_sha256,omitempty"`
-	Size        int64     `json:"size,omitempty"`
-	Mode        string    `json:"mode,omitempty"`
-	UID         string    `json:"uid,omitempty"`
-	User        string    `json:"user,omitempty"`
-	Process     string    `json:"process,omitempty"`
-	PID         int64     `json:"pid,omitempty"`
-	ParentProc  string    `json:"parent_process,omitempty"`
-	Cmdline     string    `json:"cmdline,omitempty"`
-	Container   string    `json:"container,omitempty"`
-	ProcessSHA  string    `json:"process_sha256,omitempty"` // fingerprint of the writing executable
-	Blocked     bool      `json:"blocked,omitempty"`
-	Authorized  bool      `json:"authorized"`
-	ChangeRef   string    `json:"change_ref,omitempty"`
-	OffHours    bool      `json:"off_hours"`
-	Risk        int       `json:"risk"`
-	Severity    string    `json:"severity"`
-	Rules       []string  `json:"rules,omitempty"`
-	Mitre       []string  `json:"mitre,omitempty"`
-	AlertID     string    `json:"alert_id,omitempty"`
-	Suppressed  bool      `json:"suppressed,omitempty"`
-	Reasons     []string  `json:"reasons,omitempty"`
-	Reputation  string    `json:"reputation,omitempty"` // trusted | malicious
-	VersionID   string    `json:"version_id,omitempty"` // captured content version
-	DiffSummary string    `json:"diff_summary,omitempty"`
-	Inode       int64     `json:"inode,omitempty"`
+	ID          string             `json:"id"`
+	TS          time.Time          `json:"ts"`
+	Received    time.Time          `json:"received"`
+	HostID      string             `json:"host_id"`
+	Hostname    string             `json:"hostname"`
+	Group       string             `json:"group"`
+	Source      string             `json:"source"` // osquery | ntfs | audit | ebpf | registry | baseline
+	Path        string             `json:"path"`
+	OldPath     string             `json:"old_path,omitempty"`
+	Action      string             `json:"action"` // created|modified|deleted|attributes|moved|read|truncated
+	RawAction   string             `json:"raw_action,omitempty"`
+	Category    string             `json:"category"`
+	ProfileID   string             `json:"profile_id,omitempty"`
+	Criticality int                `json:"criticality"`
+	SHA256      string             `json:"sha256,omitempty"`
+	PrevSHA256  string             `json:"prev_sha256,omitempty"`
+	Size        int64              `json:"size,omitempty"`
+	Mode        string             `json:"mode,omitempty"`
+	UID         string             `json:"uid,omitempty"`
+	User        string             `json:"user,omitempty"`
+	Process     string             `json:"process,omitempty"`
+	PID         int64              `json:"pid,omitempty"`
+	ParentProc  string             `json:"parent_process,omitempty"`
+	Cmdline     string             `json:"cmdline,omitempty"`
+	Container   string             `json:"container,omitempty"`
+	ProcessSHA  string             `json:"process_sha256,omitempty"` // fingerprint of the writing executable
+	Identity    *UserIdentity      `json:"identity,omitempty"`       // account and logon session of the author (native agent)
+	Directory   *DirectoryIdentity `json:"directory,omitempty"`      // what the corporate directory says about the author
+	Blocked     bool               `json:"blocked,omitempty"`
+	Authorized  bool               `json:"authorized"`
+	ChangeRef   string             `json:"change_ref,omitempty"`
+	OffHours    bool               `json:"off_hours"`
+	Risk        int                `json:"risk"`
+	Severity    string             `json:"severity"`
+	Rules       []string           `json:"rules,omitempty"`
+	Mitre       []string           `json:"mitre,omitempty"`
+	AlertID     string             `json:"alert_id,omitempty"`
+	Suppressed  bool               `json:"suppressed,omitempty"`
+	Reasons     []string           `json:"reasons,omitempty"`
+	Reputation  string             `json:"reputation,omitempty"` // trusted | malicious
+	VersionID   string             `json:"version_id,omitempty"` // captured content version
+	DiffSummary string             `json:"diff_summary,omitempty"`
+	Inode       int64              `json:"inode,omitempty"`
 }
 
 type Note struct {
@@ -535,6 +539,7 @@ type Settings struct {
 	KeepSuppressed  bool                   `json:"keep_suppressed"`
 	SSO             SSOSettings            `json:"sso"`
 	AgentPolicies   map[string]AgentPolicy `json:"agent_policies,omitempty"` // native agents, per group ("*" = default)
+	Directory       DirectorySettings      `json:"directory"`                // Active Directory / LDAP / LDAPS
 	AutoBaseline    bool                   `json:"auto_baseline"`            // signed baseline at first enrolment
 	BrowserPath     string                 `json:"browser_path"`             // Chromium for runtime page analysis
 	BrowserProxy    string                 `json:"browser_proxy"`            // egress proxy used by that browser
@@ -559,4 +564,26 @@ type AgentLogLine struct {
 	Severity int       `json:"severity"` // 1 warning, 2 error, 3 fatal
 	Message  string    `json:"message"`
 	Where    string    `json:"where,omitempty"`
+}
+
+// UserIdentity is the account and logon session behind a change, as the
+// native agent reports it (see agent.Identity).
+type UserIdentity struct {
+	Account    string `json:"account,omitempty"`
+	ID         string `json:"id,omitempty"`
+	Kind       string `json:"kind,omitempty"` // local | domain | directory | entra | system | service | unknown
+	Domain     string `json:"domain,omitempty"`
+	UPN        string `json:"upn,omitempty"`
+	Human      string `json:"human,omitempty"`
+	HumanKind  string `json:"human_kind,omitempty"`
+	Elevation  string `json:"elevation,omitempty"`
+	Logon      string `json:"logon,omitempty"`
+	Session    string `json:"session,omitempty"`
+	Remote     string `json:"remote,omitempty"`
+	RemoteHost string `json:"remote_host,omitempty"`
+	TTY        string `json:"tty,omitempty"`
+	Service    string `json:"service,omitempty"`
+	LogonTime  int64  `json:"logon_time,omitempty"`
+	Auth       string `json:"auth,omitempty"`
+	LogonSrv   string `json:"logon_server,omitempty"`
 }

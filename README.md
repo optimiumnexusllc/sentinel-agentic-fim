@@ -59,6 +59,11 @@ Chaque changement est rattaché à son auteur : programme, empreinte SHA-256 du 
 - **Linux** : fanotify attribue les écritures, et aussi les **créations, suppressions, renommages et changements de droits**. Même un processus déjà terminé est identifié par son nom et son parent.
 - **Windows** : l'agent s'appuie sur l'audit NTFS (événement 4663). Il **ajoute** sa règle d'audit sans jamais remplacer celles de la banque, et la retire à la désinstallation.
 - L'empreinte du programme auteur est comparée au catalogue de réputation : un outil malveillant connu fait monter l'alerte.
+- **Identité précise de l'auteur** : compte local, compte de domaine Active Directory, compte d'annuaire LDAP (SSSD, winbind, nslcd), compte Microsoft Entra ID, compte de service ou système, chacun reconnu comme tel. Pour chaque changement : la **session d'ouverture** (console, SSH, Bureau à distance, accès réseau SMB, tâche planifiée, service), **l'adresse et le poste d'origine** d'une session distante, le protocole d'authentification (Kerberos, NTLM), le contrôleur de domaine et **la personne réelle derrière `sudo`, `su`, `pkexec`, `doas` ou `run0`**.
+- **L'annuaire de la banque complète le tableau** : nom, fonction, service, groupes (imbriqués), groupes privilégiés. Un changement fait par un compte **désactivé, verrouillé ou expiré** dans l'annuaire, un compte de service utilisé en session interactive ou un accès réseau à un fichier critique font monter le risque.
+
+### Connexion à la console par Active Directory, LDAP et LDAPS
+Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit pour le produit, **sans dépendance** : LDAPS et StartTLS (LDAP en clair refusé), autorité de certification de la banque, bascule entre plusieurs contrôleurs, **groupes imbriqués Active Directory**, correspondance groupe → rôle, création du compte à la première connexion, raisons de refus précises (compte désactivé, verrouillé, expiré, mot de passe à changer…). Un compte désactivé ou retiré de ses groupes dans l'annuaire **perd ses sessions ouvertes en moins de 10 minutes**. Le mot de passe du compte de service est chiffré au repos et toute modification qui affaiblit la configuration passe par les quatre yeux.
 
 
 <p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte : tâche cron créée par bash puis supprimée par rm, auteur identifié, lignes ajoutées analysées, hypothèses et actions recommandées" width="100%"></p>
@@ -165,7 +170,7 @@ Les pages de paiement sont surveillées sous trois angles :
 | **Investigation live** | Requêtes SQL en direct sur le parc, collecte de fichiers, chronologie. |
 | **Pages de paiement** | Inventaire des scripts, destinations réseau, en-têtes, client synthétique, navigateurs des clients. |
 | **Gouvernance** | Approbations (quatre yeux), changements ITSM, références signées, réputation des empreintes, conformité, journal d'audit chaîné. |
-| **Configuration** | Profils FIM, règles de détection, déploiement en une commande, politiques des agents, IA, SSO, utilisateurs. |
+| **Configuration** | Profils FIM, règles de détection, déploiement en une commande, politiques des agents, IA, SSO, annuaire AD / LDAP, utilisateurs. |
 
 <sub>Captures réelles de la console 1.3.1. Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 15 hôtes), plus un agent natif réel (<code>vm</code>) et une page de paiement de démonstration servie en local.</sub>
 
@@ -182,6 +187,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
+| `e2e-directory` | Ubuntu 24.04 | **Annuaires réels** : OpenLDAP (LDAPS, StartTLS, LDAP en clair refusé) et **contrôleur de domaine Active Directory** (Samba AD DC) : groupes imbriqués, administrateurs du domaine, comptes désactivés, mauvais mot de passe, injection de filtre ; hôte rattaché par SSSD, changement fait par un compte de l'annuaire via `sudo` attribué à la personne réelle et enrichi par l'annuaire | ⏳ |
 | `e2e-windows` | Windows Server 2022, 2025 | Édition osquery sous Windows : MSI officiel, installation sous Windows PowerShell 5.1, service stable, détection NTFS, désinstallation | ✅ |
 
 Également vérifié pendant le développement :
@@ -200,6 +206,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 Documentation :
 - [Architecture](docs/ARCHITECTURE.md)
 - [Agents : attribution, gestion centrale, sécurité](docs/AGENTS.md)
+- [Annuaires (AD, LDAP, LDAPS) et identification des utilisateurs](docs/ANNUAIRE-IDENTITES.md)
 - [IA on-premise](docs/IA.md)
 - [Déploiement](docs/DEPLOIEMENT.md)
 - [Conformité et comparatif avec les solutions du marché](docs/CONFORMITE.md)
@@ -216,8 +223,8 @@ Un seul paquet contient le serveur, la console et **tous les agents** (Linux deb
 
 ```bash
 make bundle                     # ou le paquet de la publication GitHub
-tar -xzf dist/sentinel-agentic-fim-server-1.4.1-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.4.1-linux-amd64
+tar -xzf dist/sentinel-agentic-fim-server-1.5.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.5.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 

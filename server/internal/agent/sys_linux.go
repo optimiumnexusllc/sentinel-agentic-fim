@@ -88,13 +88,6 @@ func osVersion() map[string]any {
 		"platform": kv["ID"], "platform_like": nzs(kv["ID_LIKE"], "linux"), "kernel": readTrim("/proc/sys/kernel/osrelease")}
 }
 
-func nzs(s, d string) string {
-	if s == "" {
-		return d
-	}
-	return s
-}
-
 func platformFileState(fs *FileState, fi os.FileInfo) {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		fs.UID, fs.GID, fs.Inode = strconv.Itoa(int(st.Uid)), strconv.Itoa(int(st.Gid)), st.Ino
@@ -231,6 +224,10 @@ func describeProcess(pid int64) *procInfo {
 	if ps, err := readProc(pid); err == nil {
 		pi.ppid = ps.ppid
 		pi.user = userName(ps.uid)
+		pi.id = linuxIdentity(pid, ps.uid)
+		if pi.id.Account != "" && !strings.HasPrefix(pi.id.Account, "uid ") {
+			pi.user = pi.id.Account // directory accounts resolved through NSS (SSSD, winbind)
+		}
 		if pi.ppid > 0 {
 			pi.parent = exePath(pi.ppid)
 			if pc := cmdline(pi.ppid); pc != "" && pi.cmdline == "" {
@@ -247,6 +244,9 @@ func describeProcess(pid int64) *procInfo {
 	// loginuid: the human account behind sudo/su
 	if au := readTrim(fmt.Sprintf("/proc/%d/loginuid", pid)); au != "" && au != "4294967295" {
 		pi.auid = userName(au)
+		if pi.id != nil && pi.id.Human != "" {
+			pi.auid = pi.id.Human
+		}
 		if pi.auid != pi.user && pi.auid != "" {
 			pi.user = pi.auid + " → " + pi.user
 		}

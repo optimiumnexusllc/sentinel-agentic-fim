@@ -210,6 +210,7 @@ type procInfo struct {
 	pid, ppid                        int64
 	exe, parent, cmdline, user, auid string
 	exeSHA, container, op            string
+	id                               *Identity
 	at                               time.Time
 }
 

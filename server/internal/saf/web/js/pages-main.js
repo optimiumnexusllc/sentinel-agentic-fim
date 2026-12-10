@@ -182,7 +182,7 @@
           ${(() => { const ve = d.events.find((e) => e.version_id); return ve ? `<div class="panel mt"><div class="hd"><h3>Différence de contenu</h3><div class="sp"><button class="btn sm" id="fullv">${icon.diff} Ouvrir le visualiseur</button></div></div><div class="bd" id="vdiff" data-v="${esc(ve.version_id)}"><span class="spin"></span></div></div>` : ""; })()}
           <div id="incp"></div>
           <div class="panel mt"><div class="hd"><h3>Chronologie des événements</h3></div><div class="bd"><div class="tl">${d.events.map((e) => `<div class="e" data-ev="${esc(e.id)}" style="cursor:pointer"><div class="row" style="gap:8px">${SAF.act(e.action)} <span class="mono muted">${SAF.fmtDate(e.ts, true)}</span> ${SAF.src(e.source)} ${e.blocked ? '<span class="chip" style="color:var(--ok)">bloqué</span>' : ""}</div>
-            <div class="dim" style="margin-top:4px">${e.process ? `Processus <span class="mono">${esc(e.process)}</span>${e.pid ? ` (pid ${e.pid})` : ""} · ` : ""}${e.user ? `compte ${esc(e.user)} · ` : ""}${e.sha256 ? `SHA-256 <span class="mono">${esc(e.sha256.slice(0, 16))}…</span>` : ""}</div></div>`).join("")}</div></div></div>
+            <div class="dim" style="margin-top:4px">${e.process ? `Processus <span class="mono">${esc(e.process)}</span>${e.pid ? ` (pid ${e.pid})` : ""} · ` : ""}${e.identity ? `${SAF.whoShort(e)} · ` : e.user ? `compte ${esc(e.user)} · ` : ""}${e.sha256 ? `SHA-256 <span class="mono">${esc(e.sha256.slice(0, 16))}…</span>` : ""}</div></div>`).join("")}</div></div></div>
         </div>
         <div>
           <div class="panel"><div class="hd"><h3>Actif</h3><div class="sp"><a class="btn sm ghost" href="#/parc/${esc(h.id || "")}">Fiche</a></div></div><div class="bd"><dl class="kv">
@@ -287,7 +287,7 @@
           { h: "Action", f: (e) => SAF.act(e.action) + (e.blocked ? ` <span class="chip" style="color:var(--ok)">bloqué</span>` : "") },
           { h: "Chemin", f: (e) => `<div class="path trunc" style="max-width:440px" title="${esc(e.path)}">${esc(e.path)}</div><div class="muted" style="font-size:11.5px">${esc(e.category)}${e.diff_summary ? ` · <span style="color:var(--sec)">${esc(e.diff_summary)}</span>` : ""}${e.reputation === "malicious" ? ` · <b style="color:var(--crit)">IOC</b>` : ""}</div>` },
           { h: "Actif", f: (e) => esc(e.hostname) },
-          { h: "Auteur", f: (e) => (e.process ? `<span class="mono">${esc(e.process.split(/[\\/]/).pop())}</span>${e.user ? `<div class="muted" style="font-size:11.5px">${esc(e.user)}</div>` : ""}` : `<span class="muted">—</span>`) },
+          { h: "Auteur", f: (e) => (e.process ? `<span class="mono">${esc(e.process.split(/[\\/]/).pop())}</span>${e.identity ? `<div class="muted" style="font-size:11.5px">${SAF.whoShort(e)}</div>` : e.user ? `<div class="muted" style="font-size:11.5px">${esc(e.user)}</div>` : ""}` : `<span class="muted">—</span>`) },
           { h: "Changement", f: (e) => (e.authorized ? `<span class="chip" style="color:var(--pri)">${esc(e.change_ref)}</span>` : `<span class="muted">non autorisé</span>`) },
           { h: "Risque", f: (e) => SAF.risk(e.risk) },
           { h: "Sources", f: (e) => SAF.src(e.source) },
@@ -314,6 +314,51 @@
     });
   };
 
+  const KIND_FR = { local: "Compte local", domain: "Compte de domaine Active Directory", directory: "Compte d'annuaire LDAP (SSSD / winbind / nslcd)", entra: "Compte Microsoft Entra ID", system: "Compte système", service: "Compte de service", unknown: "Compte inconnu" };
+  const LOGON_FR = { console: "Console locale", graphical: "Session graphique", ssh: "SSH", rdp: "Bureau à distance (RDP)", network: "Accès réseau (partage SMB, WinRM…)", service: "Service", batch: "Tâche planifiée", cron: "Tâche cron", runas: "Exécuter en tant que (RunAs)", unlock: "Déverrouillage", cached: "Identifiants en cache" };
+  // Who made the change: account, logon session, origin and directory facts.
+  // One line: who (real user → account), how and from where.
+  SAF.whoShort = function (e) {
+    const id = e.identity || {};
+    const who = id.human ? `${esc(id.human)} → ${esc(id.account)}` : esc(id.account || e.user || "");
+    const how = [LOGON_FR[id.logon] ? esc(LOGON_FR[id.logon].split(" (")[0]) : "", id.remote ? `depuis <span class="mono">${esc(id.remote)}</span>` : ""].filter(Boolean).join(" ");
+    const flag = e.directory && (e.directory.disabled || e.directory.locked) ? ` <span class="sev critical">compte ${e.directory.disabled ? "désactivé" : "verrouillé"}</span>` : "";
+    return `compte <b>${who}</b>${how ? " · " + how : ""}${flag}`;
+  };
+  SAF.identityPanel = function (e) {
+    const id = e.identity, d = e.directory;
+    if (!id && !d) return "";
+    const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : "");
+    let h = `<div class="agent mt"><div class="tt">${icon.users || ""} Identité de l'auteur</div><dl class="kv" style="margin-top:8px">`;
+    if (id) {
+      h += row("Compte", `<b>${esc(id.account || "—")}</b> <span class="chip">${esc(KIND_FR[id.kind] || id.kind || "")}</span>`);
+      h += row("Identifiant", id.id ? `<span class="mono">${esc(id.id)}</span>` : "");
+      h += row("Domaine", esc(id.domain || ""));
+      h += row("UPN", esc(id.upn || ""));
+      if (id.human) h += row("Utilisateur réel", `<b>${esc(id.human)}</b> ${id.human_kind ? `<span class="chip">${esc(KIND_FR[id.human_kind] || id.human_kind)}</span>` : ""}${id.elevation ? ` <span class="sev high">élévation ${esc(id.elevation)}</span>` : ""}`);
+      else if (id.elevation) h += row("Élévation", `<span class="sev high">${esc(id.elevation)}</span>`);
+      h += row("Session", [LOGON_FR[id.logon] || id.logon, id.session ? `<span class="mono">${esc(id.session)}</span>` : "", id.tty ? `<span class="mono">${esc(id.tty)}</span>` : ""].filter(Boolean).map((x) => (x.startsWith("<") ? x : esc(x))).join(" · "));
+      if (id.remote || id.remote_host) h += row("Origine distante", `<span class="mono">${esc(id.remote || "")}</span>${id.remote_host ? " · " + esc(id.remote_host) : ""}`);
+      h += row("Authentification", esc([id.auth, id.logon_server ? "contrôleur " + id.logon_server : ""].filter(Boolean).join(" · ")));
+      h += row("Ouverture de session", id.logon_time ? SAF.fmtDate(new Date(id.logon_time * 1000).toISOString(), true) : "");
+      h += row("Service", id.service ? `<span class="mono">${esc(id.service)}</span>` : "");
+    }
+    if (d) {
+      if (d.lookup_error) h += row("Annuaire", `<span class="muted">indisponible : ${esc(d.lookup_error)}</span>`);
+      else if (!d.found) h += row("Annuaire", `<span class="sev high">compte introuvable</span>`);
+      else {
+        const st = d.disabled ? `<span class="sev critical">désactivé</span>` : d.locked ? `<span class="sev high">verrouillé</span>` : d.expired ? `<span class="sev high">expiré</span>` : `<span class="st resolved">actif</span>`;
+        h += row("Annuaire", `${esc(d.name || d.login)} ${st}`);
+        h += row("Fonction", esc([d.title, d.department].filter(Boolean).join(" · ")));
+        h += row("Messagerie", esc(d.mail || ""));
+        h += row("Nom distinctif", d.dn ? `<span class="mono" style="font-size:11px">${esc(d.dn)}</span>` : "");
+        if ((d.privileged || []).length) h += row("Groupes privilégiés", d.privileged.map((g) => `<span class="sev high">${esc(g)}</span>`).join(" "));
+        if ((d.groups || []).length) h += row("Groupes", d.groups.slice(0, 25).map((g) => `<span class="chip">${esc(g)}</span>`).join(" ") + (d.groups.length > 25 ? ` <span class="muted">+${d.groups.length - 25}</span>` : ""));
+      }
+    }
+    return h + "</dl></div>";
+  };
+
   SAF.showEvent = async function (id, ev) {
     const e = ev || (await SAF.get(`/api/events/${encodeURIComponent(id)}`));
     SAF.drawer(`Événement · ${SAF.ACT_FR[e.action] || esc(e.action)}`, `
@@ -327,14 +372,13 @@
         <dt>Processus</dt><dd class="mono">${esc(e.process || "—")}${e.pid ? " (pid " + e.pid + ")" : ""}</dd>
         ${e.cmdline ? `<dt>Ligne de commande</dt><dd class="mono">${esc(e.cmdline)}</dd>` : ""}${e.parent_process ? `<dt>Processus parent</dt><dd class="mono">${esc(e.parent_process)}</dd>` : ""}${e.process_sha256 ? `<dt>Empreinte du programme</dt><dd class="mono" style="font-size:11px">${esc(e.process_sha256)}</dd>` : ""}${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
         <dt>Compte</dt><dd>${esc(e.user || "—")} ${e.uid ? `<span class="muted mono">uid ${esc(e.uid)}</span>` : ""}</dd>
-        ${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
         <dt>SHA-256</dt><dd class="mono">${esc(e.sha256 || "—")}${e.reputation ? ` <span class="${e.reputation === "malicious" ? "sev critical" : "st resolved"}">${e.reputation === "malicious" ? "IOC connu" : "empreinte de confiance"}</span>` : ""}</dd>
         ${e.version_id ? `<dt>Contenu</dt><dd><a href="#" data-ver="${esc(e.version_id)}">${icon.diff.replace("<svg", '<svg width="14" height="14" style="vertical-align:-2px"')} ${esc(e.diff_summary || "voir la version")}</a></dd>` : ""}${e.prev_sha256 ? `<dt>SHA-256 de référence</dt><dd class="mono">${esc(e.prev_sha256)}</dd>` : ""}
         <dt>Taille / mode</dt><dd class="mono">${e.size || "—"} o · ${esc(e.mode || "—")}</dd>
         <dt>Autorisation</dt><dd>${e.authorized ? `Couvert par <b>${esc(e.change_ref)}</b>` : "Aucun changement approuvé"}</dd>
         <dt>Hors heures</dt><dd>${e.off_hours ? "Oui" : "Non"}</dd>
         ${e.alert_id ? `<dt>Alerte</dt><dd><a href="#/alertes/${esc(e.alert_id)}">Ouvrir l'alerte</a></dd>` : ""}
-      </dl>`);
+      </dl>${SAF.identityPanel(e)}`);
     $$(".drawer a[href^='#/']").forEach((a) => a.addEventListener("click", () => SAF.closeOverlay()));
     $(".drawer [data-ver]")?.addEventListener("click", (ev) => { ev.preventDefault(); SAF.showVersion(ev.currentTarget.dataset.ver); });
   };

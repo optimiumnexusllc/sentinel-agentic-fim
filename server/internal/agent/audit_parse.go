@@ -52,6 +52,10 @@ type auditAccess struct {
 	PID        int64
 	User       string
 	AccessMask uint64
+	SID        string // SubjectUserSid
+	Name       string // SubjectUserName
+	Domain     string // SubjectDomainName
+	LogonID    uint64 // SubjectLogonId
 }
 
 type evtXML struct {
@@ -95,10 +99,15 @@ func parseAuditEvent(x string) (auditAccess, bool) {
 			usr = v
 		case "SubjectDomainName":
 			dom = v
+		case "SubjectUserSid":
+			a.SID = v
+		case "SubjectLogonId":
+			a.LogonID = parseHexOrDec(v)
 		case "AccessMask":
 			a.AccessMask = parseHexOrDec(v)
 		}
 	}
+	a.Name, a.Domain = usr, dom
 	if usr != "" {
 		a.User = usr
 		if dom != "" && dom != "-" {
@@ -121,4 +130,96 @@ func accessOperation(mask uint64) string {
 		return "attributs"
 	}
 	return ""
+}
+
+// ---------------------------------------------------------------- Windows identity (pure functions)
+
+// windowsAccountKind classifies a Windows account from its SID and domain.
+// computer is the NetBIOS name of the machine (local accounts' domain).
+func windowsAccountKind(sid, domain, computer string) string {
+	d := strings.ToUpper(strings.TrimSpace(domain))
+	switch {
+	case sid == "S-1-5-18" || sid == "S-1-5-19" || sid == "S-1-5-20" || d == "NT AUTHORITY":
+		if sid == "S-1-5-18" {
+			return "system"
+		}
+		return "service"
+	case strings.HasPrefix(sid, "S-1-5-80-") || strings.HasPrefix(sid, "S-1-5-82-") || d == "NT SERVICE" || d == "IIS APPPOOL" ||
+		d == "WINDOW MANAGER" || d == "FONT DRIVER HOST" || d == "NT VIRTUAL MACHINE":
+		return "service"
+	case strings.HasPrefix(sid, "S-1-12-1-") || d == "AZUREAD":
+		return "entra"
+	case strings.HasPrefix(sid, "S-1-5-21-"):
+		if d != "" && strings.EqualFold(d, strings.TrimSpace(computer)) {
+			return "local"
+		}
+		if d == "" || d == "-" {
+			return "unknown"
+		}
+		return "domain"
+	case sid == "" && d == "":
+		return "unknown"
+	}
+	return "unknown"
+}
+
+// windowsLogonType names a Windows logon type (4624 LogonType / LSA).
+func windowsLogonType(n uint32) string {
+	return map[uint32]string{2: "console", 3: "network", 4: "batch", 5: "service", 7: "unlock", 8: "network",
+		9: "runas", 10: "rdp", 11: "cached", 12: "rdp", 13: "unlock"}[n]
+}
+
+// logon4624 is what a successful logon event says about a session.
+type logon4624 struct {
+	LogonType   uint32
+	IP          string
+	Port        string
+	Workstation string
+	Process     string // LogonProcessName (User32, NtLmSsp, Kerberos, Advapi…)
+	Package     string // AuthenticationPackageName
+	LogonID     uint64
+	Account     string
+	Domain      string
+	Elevated    bool
+}
+
+// parse4624 decodes the XML rendering of a 4624 (successful logon) event.
+func parse4624(x string) (logon4624, bool) {
+	var e evtXML
+	if xml.Unmarshal([]byte(x), &e) != nil || e.System.EventID != 4624 {
+		return logon4624{}, false
+	}
+	var l logon4624
+	for _, d := range e.Data {
+		v := strings.TrimSpace(d.Value)
+		switch d.Name {
+		case "LogonType":
+			l.LogonType = uint32(parseHexOrDec(v))
+		case "IpAddress":
+			if v != "-" && v != "::1" && v != "127.0.0.1" {
+				l.IP = v
+			}
+		case "IpPort":
+			if v != "-" && v != "0" {
+				l.Port = v
+			}
+		case "WorkstationName":
+			if v != "-" {
+				l.Workstation = v
+			}
+		case "LogonProcessName":
+			l.Process = v
+		case "AuthenticationPackageName":
+			l.Package = v
+		case "TargetLogonId":
+			l.LogonID = parseHexOrDec(v)
+		case "TargetUserName":
+			l.Account = v
+		case "TargetDomainName":
+			l.Domain = v
+		case "ElevatedToken":
+			l.Elevated = strings.Contains(v, "1842") // %%1842 = Yes
+		}
+	}
+	return l, l.LogonID != 0
 }

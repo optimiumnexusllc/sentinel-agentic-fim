@@ -122,6 +122,11 @@ jobs:
             if (-not $LASTEXITCODE) { break }
           }
           if ($LASTEXITCODE) { python tools\e2e\safctl.py agent-status; auditpol /get /subcategory:'{0CCE921D-69AE-11D9-BED3-505054503030}'; (Get-Acl -Audit C:\Windows\System32\drivers\etc).Sddl; Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Écriture non attribuée au programme' }
+          # identity of the author (4663 subject + LSA logon session): account, SID, kind, logon type
+          python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source 'ntfs+audit' --need-identity --timeout 60 > ident.json
+          if ($LASTEXITCODE) { throw 'Auteur non identifié (compte, SID, session)' }
+          python -c "import json; b=open('ident.json','rb').read(); t=b.decode('utf-16') if b[:2]==b'\xff\xfe' else b.decode('utf-8-sig'); e=json.loads(t.splitlines()[0]); i=e['identity']; print(json.dumps(i)); assert i['id'].startswith('S-1-5-') and i['account'] and i['kind'] in ('local','domain','system','service') and i.get('logon') and i.get('session'), i"
+          if ($LASTEXITCODE) { throw 'Identité de l auteur incomplète' }
           New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'SafE2E' -Value 'C:\Temp\evil.exe' -Force | Out-Null
           python tools\e2e\safctl.py wait-event --q 'SafE2E' --timeout 180
           if ($LASTEXITCODE) { throw 'Aucun événement registre' }

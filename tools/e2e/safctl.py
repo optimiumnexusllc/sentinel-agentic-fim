@@ -8,6 +8,9 @@ déploiement de la console, attente d'événements.
   safctl.py host-preflight
   safctl.py agent-command scan|diagnostics|restart|unprotect|restore_audit|upgrade
   safctl.py agent-status
+  safctl.py directory-setup FICHIER.json        (annuaire AD/LDAP : réglages fusionnés puis test)
+  safctl.py directory-test [--login U --password P]
+  safctl.py directory-login U P [--role analyst | --refused]
 Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD,
 SAF_NEW_PASSWORD (remplace le mot de passe initial à usage unique)."""
 import argparse, base64, hashlib, hmac, http.cookiejar, json, os, pathlib, ssl, struct, sys, time, urllib.request
@@ -102,7 +105,27 @@ def main():
     c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
     sub.add_parser("agent-status")
     sub.add_parser("hosts")
+    w.add_argument("--need-identity", action="store_true")
+    ds = sub.add_parser("directory-setup"); ds.add_argument("file")
+    dt = sub.add_parser("directory-test"); dt.add_argument("--login", default=""); dt.add_argument("--password", default="")
+    dl = sub.add_parser("directory-login"); dl.add_argument("user"); dl.add_argument("pw")
+    dl.add_argument("--role", default=""); dl.add_argument("--refused", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "directory-login":
+        # a directory account signs in on its own (fresh cookie jar, no MFA enrolment)
+        code, me = call("POST", "/api/auth/login", {"username": a.user, "password": a.pw})
+        print(json.dumps({"status": code, **{k: me.get(k) for k in ("username", "role", "directory", "directory_dn", "auth_method", "error")}}, ensure_ascii=False))
+        if a.refused:
+            if code == 200:
+                sys.exit(f"{a.user} : connexion acceptée alors qu'elle doit être refusée")
+            return
+        if code != 200:
+            sys.exit(f"{a.user} : connexion refusée")
+        if a.role and me.get("role") != a.role:
+            sys.exit(f"{a.user} : rôle {me.get('role')}, attendu {a.role}")
+        if not me.get("directory"):
+            sys.exit(f"{a.user} : compte non rattaché à l'annuaire")
+        return
     login()
     if a.cmd == "deploy":
         _, dep = call("GET", "/api/deploy")
@@ -111,10 +134,10 @@ def main():
         end = time.time() + a.timeout
         while time.time() < end:
             _, evs = call("GET", "/api/events?limit=100&q=" + urllib.request.quote(a.q))
-            hits = [e for e in evs if a.source in e.get("source", "") and (e.get("process") or not a.need_process)]
+            hits = [e for e in evs if a.source in e.get("source", "") and (e.get("process") or not a.need_process) and (e.get("identity") or not a.need_identity)]
             if hits:
                 for e in hits[:5]:
-                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk")}, ensure_ascii=False))
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "identity", "directory", "reasons")}))  # ASCII: safe on any console
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
@@ -141,6 +164,21 @@ def main():
             print(json.dumps({"host": hid, **(c or {"status": "sans réponse"})}, ensure_ascii=False))
         if any(c is None or c["status"] != "done" for c in ids.values()):
             sys.exit(1)
+    elif a.cmd in ("directory-setup", "directory-test"):
+        _, st = call("GET", "/api/settings")
+        d = st.get("directory") or {}
+        login_, pw = getattr(a, "login", ""), getattr(a, "password", "")
+        if a.cmd == "directory-setup":
+            d.update(json.loads(pathlib.Path(a.file).read_text()))
+            st["directory"] = d
+            code, r = call("PUT", "/api/settings", st)
+            if code != 200:
+                sys.exit(f"réglages de l'annuaire refusés ({code}) : {r}")
+        code, r = call("POST", "/api/settings/directory/test", {"directory": d, "login": login_, "password": pw})
+        for step in r.get("steps", []):
+            print(json.dumps(step, ensure_ascii=False))
+        if code != 200 or not r.get("ok"):
+            sys.exit(f"test de l'annuaire en échec : {r.get('error', '')}")
     elif a.cmd == "agent-status":
         _, fleet = call("GET", "/api/agents")
         for h in fleet or []:

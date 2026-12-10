@@ -1,0 +1,125 @@
+# SENTINEL-AGENTIC-FIM — recette de l'intégration aux annuaires d'entreprise.
+# Annuaire réel à chaque fois, jamais un simulateur :
+#   - OpenLDAP (slapd) en LDAPS puis StartTLS, LDAP en clair refusé ; SSSD sur
+#     l'hôte, agent natif installé : un changement fait par un compte de
+#     l'annuaire via sudo est attribué à la personne réelle, enrichi par l'annuaire ;
+#   - Samba AD DC (contrôleur de domaine Active Directory) en LDAPS puis StartTLS :
+#     groupe imbriqué, administrateur du domaine, compte désactivé, mauvais mot de passe.
+name: e2e-directory
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 4 * * 1" }]
+  push: { tags: ["v*"], branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  openldap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Annuaire OpenLDAP réel (LDAPS, StartTLS) et SSSD
+        run: tools/e2e/lab-openldap.sh
+      - name: Serveur et agent natif
+        run: |
+          sudo apt-get install -y -q rpm >/dev/null
+          packaging/native/build-native-agent.sh dist
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-linux-*.tar.gz /var/lib/saf/dist/
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+          bash -c "$(python3 tools/e2e/safctl.py deploy linux)"
+      - name: LDAP en clair refusé par la console
+        run: |
+          if python3 tools/e2e/safctl.py directory-setup /tmp/lab/ldap-plain.json; then
+            echo "::error::ldap:// sans StartTLS ne doit pas être accepté"; exit 1; fi
+      - name: StartTLS — compte de service, recherche, groupes, rôle
+        run: python3 tools/e2e/safctl.py directory-setup /tmp/lab/ldap-starttls.json
+      - name: LDAPS — connexion à la console par l'annuaire
+        run: |
+          python3 tools/e2e/safctl.py directory-setup /tmp/lab/ldap.json
+          python3 tools/e2e/safctl.py directory-test --login dave --password 'Dave-Pass-2026!'
+          SAF_E2E_STATE=/tmp/dave.json python3 tools/e2e/safctl.py directory-login dave 'Dave-Pass-2026!' --role auditor
+          SAF_E2E_STATE=/tmp/x.json python3 tools/e2e/safctl.py directory-login dave 'mauvais' --refused
+          SAF_E2E_STATE=/tmp/x.json python3 tools/e2e/safctl.py directory-login erin 'Dave-Pass-2026!' --refused   # aucun groupe autorisé
+          SAF_E2E_STATE=/tmp/x.json python3 tools/e2e/safctl.py directory-login 'dave)(uid=*' 'x' --refused       # injection de filtre
+      - name: Identité sur l'hôte — compte d'annuaire (SSSD) élevé par sudo
+        run: |
+          sleep 20
+          sudo -u dave -H bash -c 'cd /tmp && sudo -n tee /etc/sudoers.d/zz-e2e-identity >/dev/null <<< "# identité $(date +%s)"'
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-identity --need-identity --timeout 120 | tee /tmp/ev.json
+          python3 - <<'EOF'
+          import json
+          ev = json.loads(open("/tmp/ev.json").readline())
+          id = ev["identity"]
+          assert id.get("account") == "root", id
+          assert id.get("human") == "dave" and id.get("human_kind") == "directory", f"utilisateur réel : {id}"
+          assert id.get("elevation") == "sudo", f"élévation : {id}"
+          d = ev.get("directory") or {}
+          assert d.get("found") and d.get("login") == "dave" and "FIM-Auditeurs" in d.get("groups", []), f"annuaire : {d}"
+          print("identité :", json.dumps(id, ensure_ascii=False))
+          EOF
+      - name: Journaux
+        if: always()
+        run: |
+          cp /tmp/server.log . || true
+          sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true
+          sudo journalctl -u sssd -u slapd --no-pager | tail -100 > annuaire.txt || true
+          sudo chown "$(id -u):$(id -g)" agent.log 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-openldap
+          path: |
+            server.log
+            agent.log
+            annuaire.txt
+
+  samba-ad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Contrôleur de domaine Active Directory réel (Samba AD DC)
+        run: tools/e2e/lab-samba-ad.sh
+      - name: Serveur
+        run: |
+          (cd server && go build -o ../sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup ./sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+      - name: StartTLS vers le contrôleur de domaine
+        run: python3 tools/e2e/safctl.py directory-setup /tmp/lab/ad-starttls.json
+      - name: LDAPS — groupes imbriqués, administrateurs, comptes désactivés
+        run: |
+          set -x
+          python3 tools/e2e/safctl.py directory-setup /tmp/lab/ad.json
+          python3 tools/e2e/safctl.py directory-test --login alice --password 'Alice-Pass-2026!'
+          S() { SAF_E2E_STATE=/tmp/$1.json python3 tools/e2e/safctl.py directory-login "${@:2}"; }
+          S a alice 'Alice-Pass-2026!' --role analyst                 # par « SOC Niveau 1 » ⊂ FIM-Analystes
+          S b 'CORP\alice' 'Alice-Pass-2026!' --role analyst          # forme DOMAINE\compte
+          S c alice@corp.test 'Alice-Pass-2026!' --role analyst       # UPN
+          S d carol 'Alice-Pass-2026!' --role admin                   # Domain Admins
+          S x bob 'Alice-Pass-2026!' --refused                        # désactivé
+          S x eve 'Alice-Pass-2026!' --refused                        # aucun groupe autorisé
+          S x alice 'mauvais' --refused                               # mauvais mot de passe
+          sudo samba-tool user disable alice >/dev/null
+          S x alice 'Alice-Pass-2026!' --refused                      # désactivé après coup
+      - name: Journaux
+        if: always()
+        run: |
+          cp /tmp/server.log . || true
+          sudo journalctl -u samba-ad-dc --no-pager | tail -150 > samba.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-samba-ad
+          path: |
+            server.log
+            samba.txt

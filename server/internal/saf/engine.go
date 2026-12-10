@@ -502,6 +502,7 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	}
 
 	minSev := ""
+	identityRisk(e, &risk, &minSev, &reasons)
 	for _, r := range a.Store.Rules {
 		if !r.Enabled || !ruleMatches(r, e) {
 			continue

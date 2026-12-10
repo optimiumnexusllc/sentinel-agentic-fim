@@ -372,6 +372,7 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	a.enrichIdentities(evs) // directory lookups: network I/O, never under the store lock
 	a.processEvents(h, evs)
 	writeJSON(w, 200, map[string]any{"node_invalid": false})
 }
@@ -418,7 +419,21 @@ func normNative(c map[string]any) *Event {
 	return &Event{Source: src, Path: p, OldPath: str(c["old_path"]), Action: act, RawAction: raw, SHA256: str(c["sha256"]), PrevSHA256: str(c["prev_sha256"]),
 		Size: atoi64(c["size"]), Mode: str(c["mode"]), UID: str(c["uid"]), Process: str(c["process"]), PID: atoi64(c["pid"]),
 		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"]),
-		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"]))}
+		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"])), Identity: identityFrom(c["identity"])}
+}
+
+// identityFrom decodes the identity object of a native agent event.
+func identityFrom(v any) *UserIdentity {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(m)
+	var id UserIdentity
+	if json.Unmarshal(b, &id) != nil || (id.Account == "" && id.ID == "") {
+		return nil
+	}
+	return &id
 }
 
 func normProcFileEvent(c map[string]any) *Event {

@@ -75,6 +75,32 @@ func (s *Sessions) DeleteUser(uid string) {
 	s.mu.Unlock()
 }
 
+// HasUser reports whether the user has an open session.
+func (s *Sessions) HasUser(uid string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range s.m {
+		if v.UserID == uid && time.Since(v.Created) <= sessionTTL && time.Since(v.LastSeen) <= sessionIdle {
+			return true
+		}
+	}
+	return false
+}
+
+// RevokeUser closes every session of the user and returns how many.
+func (s *Sessions) RevokeUser(uid string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for k, v := range s.m {
+		if v.UserID == uid {
+			delete(s.m, k)
+			n++
+		}
+	}
+	return n
+}
+
 type ctxKey struct{}
 type approvedKey struct{}
 
@@ -200,12 +226,19 @@ func passwordPolicy(pw string) string {
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User, how string) {
 	a.Store.mu.Lock()
 	u.FailCount, u.LastLogin = 0, time.Now().UTC()
-	if passwordExpired(u) {
+	if u.DirectoryDN == "" && passwordExpired(u) { // directory passwords expire in the directory
 		u.MustChange = true
 	}
 	a.Store.Put("users", u.ID, u)
 	a.Store.mu.Unlock()
-	tok := a.sessions.CreateWith(u.ID, clientIP(r), how != "mot de passe", "password")
+	method := "password"
+	if u.DirectoryDN != "" {
+		method = "directory"
+		if !strings.Contains(how, "annuaire") {
+			how = "annuaire + " + strings.TrimPrefix(how, "mot de passe + ")
+		}
+	}
+	tok := a.sessions.CreateWith(u.ID, clientIP(r), strings.Contains(how, "TOTP"), method)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: !a.Cfg.DevInsecure, SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
 	a.Audit(u.Username, clientIP(r), "auth.login", "", how)
 	writeJSON(w, 200, a.publicMe(u))
@@ -248,6 +281,25 @@ func (a *App) apiLogin(w http.ResponseWriter, r *http.Request) {
 	if sc := a.Settings().SSO; sc.Enabled && sc.Enforce && u != nil && !u.BreakGlass {
 		a.loginFailure(nil, req.Username, ip, "connexion par mot de passe refusée : SSO obligatoire")
 		writeJSON(w, 403, map[string]any{"error": "utilisez la connexion d'entreprise (SSO)", "sso_required": true})
+		return
+	}
+	// Directory account (AD / LDAP / LDAPS): unknown login, or an account
+	// provisioned from the directory. A local account keeps its own password.
+	if dir := a.Settings().Directory; dir.Enabled && (u == nil || u.DirectoryDN != "") {
+		if sc := a.Settings().SSO; sc.Enabled && sc.Enforce {
+			a.loginFailure(u, req.Username, ip, "annuaire : SSO obligatoire")
+			writeJSON(w, 403, map[string]any{"error": "utilisez la connexion d'entreprise (SSO)", "sso_required": true})
+			return
+		}
+		du := a.dirLogin(w, r, req.Username, req.Password, u)
+		if du == nil {
+			return
+		}
+		if du.MFAEnabled {
+			writeJSON(w, 200, map[string]any{"mfa_required": true, "mfa_token": pendingMFA.create(du.ID, ip)})
+			return
+		}
+		a.startSession(w, r, du, "annuaire")
 		return
 	}
 	if u == nil || u.Disabled || !checkPassword(u.PassHash, req.Password) {
@@ -373,6 +425,10 @@ func (a *App) apiPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "compte fédéré : le mot de passe se gère chez le fournisseur d'identité"})
 		return
 	}
+	if u.DirectoryDN != "" {
+		writeJSON(w, 400, map[string]any{"error": "compte de l'annuaire d'entreprise : le mot de passe se change dans l'annuaire (Active Directory / LDAP)"})
+		return
+	}
 	if !checkPassword(u.PassHash, req.Current) {
 		writeJSON(w, 400, map[string]any{"error": "mot de passe actuel incorrect"})
 		return
@@ -398,7 +454,7 @@ func publicUser(u *User) map[string]any {
 	return map[string]any{"id": u.ID, "username": u.Username, "name": u.Name, "email": u.Email, "role": u.Role,
 		"created_at": u.CreatedAt, "last_login": u.LastLogin, "disabled": u.Disabled, "must_change": u.MustChange,
 		"mfa_enabled": u.MFAEnabled, "password_changed_at": u.PasswordChangedAt, "disabled_reason": u.DisabledReason,
-		"locked": time.Now().Before(u.LockedTill), "sso": u.SSOSubject != "", "sso_groups": u.SSOGroups, "break_glass": u.BreakGlass}
+		"locked": time.Now().Before(u.LockedTill), "sso": u.SSOSubject != "", "sso_groups": u.SSOGroups, "break_glass": u.BreakGlass, "directory": u.DirectoryDN != "", "directory_dn": u.DirectoryDN}
 }
 
 func (a *App) publicMe(u *User) map[string]any {

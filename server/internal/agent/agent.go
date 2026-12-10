@@ -42,7 +42,7 @@ import (
 	"time"
 )
 
-var Version = "1.4.1"
+var Version = "1.5.0"
 
 // Config is the local agent configuration (agent.json).
 type Config struct {
@@ -77,28 +77,29 @@ func LoadConfig(path string) (*Config, error) {
 
 // Event is a file or registry change detected locally.
 type Event struct {
-	Time      int64  `json:"time"`
-	Path      string `json:"path"`
-	OldPath   string `json:"old_path,omitempty"`
-	Action    string `json:"action"` // created|modified|deleted|attributes|moved|truncated
-	SHA256    string `json:"sha256,omitempty"`
-	PrevSHA   string `json:"prev_sha256,omitempty"`
-	Size      int64  `json:"size"`
-	Mode      string `json:"mode,omitempty"`
-	UID       string `json:"uid,omitempty"`
-	GID       string `json:"gid,omitempty"`
-	Process   string `json:"process,omitempty"`
-	PID       int64  `json:"pid,omitempty"`
-	PPID      int64  `json:"ppid,omitempty"`
-	Parent    string `json:"parent,omitempty"`
-	Cmdline   string `json:"cmdline,omitempty"`
-	User      string `json:"user,omitempty"`
-	AUID      string `json:"auid,omitempty"`
-	ProcSHA   string `json:"process_sha256,omitempty"` // fingerprint of the writing executable
-	Container string `json:"container,omitempty"`
-	Operation string `json:"operation,omitempty"` // syscall family seen by the kernel
-	Source    string `json:"source"`              // inotify|fanotify|rdcw|scan|start
-	Category  string `json:"category,omitempty"`
+	Time      int64     `json:"time"`
+	Path      string    `json:"path"`
+	OldPath   string    `json:"old_path,omitempty"`
+	Action    string    `json:"action"` // created|modified|deleted|attributes|moved|truncated
+	SHA256    string    `json:"sha256,omitempty"`
+	PrevSHA   string    `json:"prev_sha256,omitempty"`
+	Size      int64     `json:"size"`
+	Mode      string    `json:"mode,omitempty"`
+	UID       string    `json:"uid,omitempty"`
+	GID       string    `json:"gid,omitempty"`
+	Process   string    `json:"process,omitempty"`
+	PID       int64     `json:"pid,omitempty"`
+	PPID      int64     `json:"ppid,omitempty"`
+	Parent    string    `json:"parent,omitempty"`
+	Cmdline   string    `json:"cmdline,omitempty"`
+	User      string    `json:"user,omitempty"`
+	AUID      string    `json:"auid,omitempty"`
+	ProcSHA   string    `json:"process_sha256,omitempty"` // fingerprint of the writing executable
+	Container string    `json:"container,omitempty"`
+	Operation string    `json:"operation,omitempty"` // syscall family seen by the kernel
+	Source    string    `json:"source"`              // inotify|fanotify|rdcw|scan|start
+	Category  string    `json:"category,omitempty"`
+	Identity  *Identity `json:"identity,omitempty"` // account and logon session of the author
 }
 
 // Agent is the running instance.
@@ -470,6 +471,7 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 	}
 	if pi := a.attr.lookup(p, hint.at); pi != nil {
 		ev.Process, ev.PID, ev.PPID, ev.Parent, ev.Cmdline, ev.User, ev.AUID = pi.exe, pi.pid, pi.ppid, pi.parent, pi.cmdline, pi.user, pi.auid
+		ev.Identity = pi.id
 		ev.ProcSHA, ev.Container, ev.Operation = pi.exeSHA, pi.container, pi.op
 		switch ev.Source {
 		case "inotify":

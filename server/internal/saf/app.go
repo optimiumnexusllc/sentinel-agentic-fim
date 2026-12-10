@@ -591,6 +591,7 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 				a.Audit("system", "", "seals.created", "events", fmt.Sprintf("%d segment(s) scellé(s)", n))
 			}
 			a.disableInactiveAccounts()
+			go a.dirRevalidate() // directory accounts disabled or removed from groups lose their sessions
 		}
 	}
 }

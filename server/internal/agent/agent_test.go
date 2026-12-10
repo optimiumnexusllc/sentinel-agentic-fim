@@ -244,3 +244,42 @@ func TestMergeSACLNullACL(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsAccountKind(t *testing.T) {
+	cases := []struct{ sid, dom, want string }{
+		{"S-1-5-18", "NT AUTHORITY", "system"},
+		{"S-1-5-20", "NT AUTHORITY", "service"},
+		{"S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420", "NT SERVICE", "service"},
+		{"S-1-5-21-111-222-333-500", "SRV-PAY-01", "local"},
+		{"S-1-5-21-444-555-666-1105", "CORP", "domain"},
+		{"S-1-12-1-1111-2222-3333-4444", "AzureAD", "entra"},
+		{"S-1-5-82-1", "IIS APPPOOL", "service"},
+	}
+	for _, c := range cases {
+		if got := windowsAccountKind(c.sid, c.dom, "SRV-PAY-01"); got != c.want {
+			t.Errorf("%s %s : %s, attendu %s", c.sid, c.dom, got, c.want)
+		}
+	}
+	if windowsLogonType(10) != "rdp" || windowsLogonType(3) != "network" || windowsLogonType(2) != "console" {
+		t.Fatal("types d'ouverture de session")
+	}
+}
+
+func TestParse4624(t *testing.T) {
+	x := `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><System><EventID>4624</EventID></System><EventData>
+<Data Name="TargetUserName">jdupont</Data><Data Name="TargetDomainName">CORP</Data><Data Name="TargetLogonId">0x3e7a1f</Data>
+<Data Name="LogonType">10</Data><Data Name="LogonProcessName">User32 </Data><Data Name="AuthenticationPackageName">Negotiate</Data>
+<Data Name="WorkstationName">PC-COMPTA-12</Data><Data Name="IpAddress">10.20.30.40</Data><Data Name="IpPort">51234</Data>
+<Data Name="ElevatedToken">%%1842</Data></EventData></Event>`
+	l, ok := parse4624(x)
+	if !ok || l.LogonID != 0x3e7a1f || l.LogonType != 10 || l.IP != "10.20.30.40" || l.Workstation != "PC-COMPTA-12" || !l.Elevated || l.Account != "jdupont" {
+		t.Fatalf("4624 : %+v", l)
+	}
+	a, ok := parseAuditEvent(`<Event><System><EventID>4663</EventID></System><EventData><Data Name="SubjectUserSid">S-1-5-21-1-2-3-1105</Data>
+<Data Name="SubjectUserName">jdupont</Data><Data Name="SubjectDomainName">CORP</Data><Data Name="SubjectLogonId">0x3e7a1f</Data>
+<Data Name="ObjectName">C:\Windows\System32\drivers\etc\hosts</Data><Data Name="AccessMask">0x2</Data><Data Name="ProcessId">0x1f4</Data>
+<Data Name="ProcessName">C:\Windows\System32\notepad.exe</Data></EventData></Event>`)
+	if !ok || a.SID != "S-1-5-21-1-2-3-1105" || a.LogonID != 0x3e7a1f || a.Domain != "CORP" || a.Name != "jdupont" {
+		t.Fatalf("4663 : %+v", a)
+	}
+}

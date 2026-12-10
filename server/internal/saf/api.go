@@ -147,6 +147,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/alerts/{id}/ai", a.auth(A, a.apiAlertAI))
 	mux.HandleFunc("POST /api/alerts/{id}/ask", a.auth(A, a.apiAlertAsk))
 	mux.HandleFunc("POST /api/settings/sso/test", a.auth(D, a.apiSSOTest))
+	mux.HandleFunc("POST /api/settings/directory/test", a.auth(D, a.apiDirectoryTest))
 	mux.HandleFunc("POST /api/users", a.auth(D, a.apiUserSave))
 	mux.HandleFunc("PUT /api/users/{id}", a.auth(D, a.apiUserSave))
 	mux.HandleFunc("DELETE /api/users/{id}", a.auth(D, a.apiUserDelete))
@@ -1704,6 +1705,9 @@ func (a *App) apiSettings(w http.ResponseWriter, r *http.Request) {
 	if st.SSO.ClientSecret != "" {
 		st.SSO.ClientSecret = "••••••••"
 	}
+	if st.Directory.BindPassword != "" {
+		st.Directory.BindPassword = "••••••••"
+	}
 	st.Collectors = append([]Collector(nil), st.Collectors...)
 	for i := range st.Collectors {
 		st.Collectors[i].Token = "••••••••"
@@ -1785,6 +1789,15 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		bad(w, msg)
 		return
 	}
+	if msg := a.validateDirectory(&st.Directory); msg != "" {
+		bad(w, msg)
+		return
+	}
+	if st.Directory.BindPassword == "••••••••" {
+		st.Directory.BindPassword = cur.Directory.BindPassword
+	} else if st.Directory.BindPassword != "" {
+		st.Directory.BindPassword = a.seal(st.Directory.BindPassword)
+	}
 	st.SchemaVersion = cur.SchemaVersion
 	if st.HealthMinutes == 0 {
 		st.HealthMinutes = 15
@@ -1814,6 +1827,7 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		weak = append(weak, "arrêt des références automatiques à l'enrôlement")
 	}
 	weak = append(weak, ssoWeakening(cur.SSO, st.SSO)...)
+	weak = append(weak, directoryWeakening(cur.Directory, st.Directory)...)
 	if len(weak) > 0 && a.needsFourEyes(r) {
 		a.fileApproval(w, r, "settings.weaken", "Paramètres : "+strings.Join(weak, ", "), st)
 		return

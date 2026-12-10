@@ -317,7 +317,7 @@ SAF.userMenu = function () {
   const me = SAF.state.me;
   SAF.modal({
     title: "Mon compte",
-    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd><dt>Connexion</dt><dd>${me.auth_method === "sso" ? `SSO OIDC${me.session_mfa ? " · MFA attesté par le fournisseur" : ""}` : "Mot de passe"}</dd>${me.sso ? `<dt>Groupes</dt><dd>${(me.sso_groups || []).map((g) => `<span class="chip">${esc(g)}</span>`).join(" ") || "—"}</dd>` : `<dt>Double authentification</dt><dd>${me.mfa_enabled ? "Active (TOTP)" : "Inactive"}</dd><dt>Mot de passe changé</dt><dd>${fmtDate(me.password_changed_at)}</dd>`}</dl>`,
+    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd><dt>Connexion</dt><dd>${me.auth_method === "sso" ? `SSO OIDC${me.session_mfa ? " · MFA attesté par le fournisseur" : ""}` : me.auth_method === "directory" ? `Annuaire AD / LDAP${me.session_mfa ? " + TOTP" : ""}` : "Mot de passe"}</dd>${me.sso ? `<dt>Groupes</dt><dd>${(me.sso_groups || []).map((g) => `<span class="chip">${esc(g)}</span>`).join(" ") || "—"}</dd>` : `<dt>Double authentification</dt><dd>${me.mfa_enabled ? "Active (TOTP)" : "Inactive"}</dd><dt>Mot de passe changé</dt><dd>${fmtDate(me.password_changed_at)}</dd>`}</dl>`,
     actions: [
       ...(me.mfa_enabled ? [] : [{ label: `${SAF.icon.shield} Activer le MFA`, run: () => (SAF.mfaSetup(false), false) }]),
       { label: "Changer le mot de passe", run: () => (SAF.mustChange(true), false) },

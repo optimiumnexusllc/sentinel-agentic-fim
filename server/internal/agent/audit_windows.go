@@ -310,7 +310,7 @@ func (w *winAuditor) handle(x string) {
 	if _, ok := w.a.Patterns().Category(ev.Object); !ok {
 		return
 	}
-	pi := &procInfo{pid: ev.PID, exe: ev.Process, user: ev.User, at: time.Now(), op: accessOperation(ev.AccessMask)}
+	pi := &procInfo{pid: ev.PID, exe: ev.Process, user: ev.User, at: time.Now(), op: accessOperation(ev.AccessMask), id: windowsIdentity(ev)}
 	pi.exeSHA = exeSHA(ev.Process)
 	if ppid, pimg := parentOf(uint32(ev.PID)); ppid > 0 {
 		pi.ppid, pi.parent = int64(ppid), pimg
