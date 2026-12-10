@@ -231,3 +231,16 @@ func TestPolicySignature(t *testing.T) {
 		t.Fatal("policy signed by another key accepted")
 	}
 }
+
+func TestMergeSACLNullACL(t *testing.T) {
+	// system folders on Windows Server 2022 / 2025 report a NULL SACL
+	for in, want := range map[string]string{
+		"S:AINO_ACCESS_CONTROL": "S:AI" + sentinelACE,
+		"S:NO_ACCESS_CONTROL":   "S:" + sentinelACE,
+		"":                      "S:" + sentinelACE,
+	} {
+		if got, ok := mergeSACL(in); !ok || got != want {
+			t.Fatalf("mergeSACL(%q) = %q, attendu %q", in, got, want)
+		}
+	}
+}

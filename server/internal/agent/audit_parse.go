@@ -25,6 +25,9 @@ func mergeSACL(sddl string) (string, bool) {
 	if !strings.HasPrefix(s, "S:") {
 		return "S:" + sentinelACE, true
 	}
+	// a NULL SACL is written "S:NO_ACCESS_CONTROL" (often with flags, e.g.
+	// "S:AINO_ACCESS_CONTROL" on system folders): it holds no entry to keep
+	s = strings.Replace(s, "NO_ACCESS_CONTROL", "", 1)
 	return s + sentinelACE, true
 }
 
