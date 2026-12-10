@@ -115,8 +115,12 @@ jobs:
           python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source agent --timeout 180
           if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Aucun événement fichier' }
           # attribution by NTFS audit (event 4663): the writing program must be known
-          Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e-attrib $(Get-Date -Format o)"
-          python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source 'ntfs+audit' --need-process --timeout 180
+          # the audit entries propagate in the background (large folders): write again until attributed
+          for ($k = 0; $k -lt 14; $k++) {
+            Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e-attrib $(Get-Date -Format o)"
+            python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source 'ntfs+audit' --need-process --timeout 30
+            if (-not $LASTEXITCODE) { break }
+          }
           if ($LASTEXITCODE) { python tools\e2e\safctl.py agent-status; auditpol /get /subcategory:'{0CCE921D-69AE-11D9-BED3-505054503030}'; (Get-Acl -Audit C:\Windows\System32\drivers\etc).Sddl; Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Écriture non attribuée au programme' }
           New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'SafE2E' -Value 'C:\Temp\evil.exe' -Force | Out-Null
           python tools\e2e\safctl.py wait-event --q 'SafE2E' --timeout 180

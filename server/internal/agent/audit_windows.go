@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -39,6 +40,7 @@ var (
 	pEvtClose              = wevtapi.NewProc("EvtClose")
 	pGetNamedSecurityInfoW = advapi32.NewProc("GetNamedSecurityInfoW")
 	pSetNamedSecurityInfoW = advapi32.NewProc("SetNamedSecurityInfoW")
+	pTreeSetNamedSecInfoW  = advapi32.NewProc("TreeSetNamedSecurityInfoW")
 	pSDToString            = advapi32.NewProc("ConvertSecurityDescriptorToStringSecurityDescriptorW")
 	pStringToSD            = advapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
 	pGetSDSacl             = advapi32.NewProc("GetSecurityDescriptorSacl")
@@ -112,11 +114,40 @@ func setSACL(path, sddl string) error {
 		return err
 	}
 	p, _ := syscall.UTF16PtrFromString(path)
-	if r, _, _ := pSetNamedSecurityInfoW.Call(uintptr(unsafe.Pointer(p)), seFileObject, saclSecurityInfo, 0, 0, 0, acl); r != 0 {
-		return syscall.Errno(r)
+	r, _, _ := pSetNamedSecurityInfoW.Call(uintptr(unsafe.Pointer(p)), seFileObject, saclSecurityInfo, 0, 0, 0, acl)
+	if r == 0 {
+		return nil
+	}
+	// SetNamedSecurityInfo stops at the first child it cannot update (system
+	// folders hold such files); the tree variant skips them and goes on
+	first := syscall.Errno(r)
+	treeSkipped.Store(0)
+	r, _, _ = pTreeSetNamedSecInfoW.Call(uintptr(unsafe.Pointer(p)), seFileObject, saclSecurityInfo, 0, 0, 0, acl,
+		treeSecInfoSet, treeProgress, progressInvokeOnError, 0)
+	if r != 0 {
+		return fmt.Errorf("%v (puis arborescence : %v) — SDDL %s", first, syscall.Errno(r), sddl)
+	}
+	if n := treeSkipped.Load(); n > 0 {
+		log.Printf("SACL de %s : %d élément(s) non modifiables ignorés (%v)", path, n, first)
 	}
 	return nil
 }
+
+const (
+	treeSecInfoSet        = 1 // TREE_SEC_INFO_SET
+	progressInvokeOnError = 3 // ProgressInvokeOnError
+)
+
+var treeSkipped atomic.Int64
+
+// treeProgress is called for each child that could not be updated: it is
+// counted and the propagation continues (*pInvokeSetting left unchanged).
+var treeProgress = syscall.NewCallback(func(name *uint16, status uint32, invoke *uint32, args uintptr, set *int32) uintptr {
+	if status != 0 {
+		treeSkipped.Add(1)
+	}
+	return 0
+})
 
 type auditState struct {
 	Roots         []string `json:"roots"`          // SACLs the agent modified
@@ -178,7 +209,7 @@ func startWinAudit(a *Agent, roots []string) (*winAuditor, error) {
 		log.Printf("audit « Système de fichiers » activé (succès) pour l'attribution")
 	}
 	w := &winAuditor{a: a, state: st, stop: make(chan struct{})}
-	w.applyRoots(roots)
+	go w.applyRoots(roots) // propagation over large folders can take minutes
 	if err := w.subscribe(); err != nil {
 		return nil, err
 	}
@@ -205,9 +236,11 @@ func (w *winAuditor) applyRoots(roots []string) {
 			log.Printf("SACL de %s : %v", r, err)
 			continue
 		}
+		log.Printf("audit des écritures posé sur %s", r)
 		if !contains(w.state.Roots, r) {
 			w.state.Roots = append(w.state.Roots, r)
 		}
+		w.state.save(w.a.cfg.DataDir) // after each root: an interruption leaves nothing unrecorded
 	}
 	w.state.save(w.a.cfg.DataDir)
 }

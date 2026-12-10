@@ -44,7 +44,7 @@ func (w *winWatcher) startAudit(roots []string) {
 		return
 	}
 	if w.audit != nil {
-		w.audit.applyRoots(roots)
+		go w.audit.applyRoots(roots)
 		return
 	}
 	au, err := startWinAudit(w.a, roots)
