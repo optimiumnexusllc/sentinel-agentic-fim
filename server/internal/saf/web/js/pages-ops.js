@@ -51,7 +51,7 @@
       <div class="panel"><div class="bd row" style="gap:18px"><div class="avatar" style="width:54px;height:54px;font-size:20px">${h.platform === "windows" ? icon.windows : icon.linux}</div>
         <div><h2 style="margin:0">${esc(h.hostname)}</h2><div class="muted">${esc(h.os_name)} ${esc(h.os_version)} · ${esc(h.hardware_model || "")} · ${esc(h.cpu || "")}</div></div>
         <div class="row" style="margin-left:auto"><span class="chip"><span class="dot ${d.online ? "on" : ""}"></span>${d.online ? "En ligne" : "Hors ligne"}</span>${h.realtime_sensor ? `<span class="chip" style="color:var(--sec)">${icon.bolt.replace("<svg", '<svg width="13" height="13"')} eBPF ${esc(h.realtime_version || "")}</span>` : ""}</div></div></div>
-      <div class="tabs mt" id="tabs"><button class="on" data-t="ov">Vue d'ensemble</button><button data-t="ev">Événements (${evs.length})</button><button data-t="al">Alertes (${alerts.length})</button>${h.platform === "linux" ? `<button data-t="pf">Capteur noyau${h.preflight && h.preflight.monitoring !== "ok" ? " ⚠" : ""}</button>` : ""}<button data-t="cfg">Configuration agent</button><button data-t="pol">Politique noyau</button></div>
+      <div class="tabs mt" id="tabs"><button class="on" data-t="ov">Vue d'ensemble</button><button data-t="ev">Événements (${evs.length})</button><button data-t="al">Alertes (${alerts.length})</button>${h.agent_kind === "native" ? `<button data-t="ag">Agent${h.agent_status && h.agent_status.state_tampered ? " ⚠" : ""}</button>` : ""}${h.platform === "linux" ? `<button data-t="pf">Capteur noyau${h.preflight && h.preflight.monitoring !== "ok" ? " ⚠" : ""}</button>` : ""}<button data-t="cfg">Configuration agent</button><button data-t="pol">Politique noyau</button></div>
       <div id="tab"></div></div>`;
     const tabs = {
       ov: () => `<div class="grid g2"><div class="panel"><div class="hd"><h3>Identification</h3></div><div class="bd"><dl class="kv">
@@ -68,6 +68,24 @@
       ev: () => `<div class="panel"><div class="bd">${SAF.table([{ h: "Horodatage", f: (e) => `<span class="mono">${SAF.fmtDate(e.ts, true)}</span>` }, { h: "Sév.", f: (e) => SAF.sev(e.severity) }, { h: "Action", f: (e) => SAF.act(e.action) }, { h: "Chemin", f: (e) => `<span class="path">${esc(e.path)}</span>` }, { h: "Auteur", f: (e) => `<span class="mono">${esc((e.process || "—").split("/").pop())}</span>` }, { h: "Risque", f: (e) => SAF.risk(e.risk) }], evs, { click: true })}</div></div>`,
       al: () => `<div class="panel"><div class="bd">${SAF.table([{ h: "Sév.", f: (a) => SAF.sev(a.severity) }, { h: "Alerte", f: (a) => `<b>#${a.seq}</b> ${esc(a.title)}<div class="path">${esc(a.path)}</div>` }, { h: "Statut", f: (a) => SAF.st(a.status) }, { h: "MAJ", f: (a) => SAF.ago(a.updated_at) }], alerts, { click: true })}</div></div>`,
       cfg: () => `<div class="panel"><div class="hd"><h3>Configuration poussée à l'agent d'inventaire</h3></div><div class="bd"><pre class="code">${esc(JSON.stringify(d.agent_config, null, 2))}</pre></div></div>`,
+      ag: () => {
+        const st = h.agent_status || {};
+        const ago = h.agent_status_at && !h.agent_status_at.startsWith("0001") ? SAF.ago(h.agent_status_at) : "jamais";
+        const mb = (b) => (b ? (b / 1048576).toFixed(0) + " Mo" : "—");
+        const CMD = { scan: ["Analyse d'intégrité complète", "analyst"], diagnostics: ["Diagnostic", "analyst"], restart: ["Redémarrer l'agent", "admin"], upgrade: ["Mettre à jour (binaire signé)", "admin"], unprotect: ["Lever la protection contre l'arrêt", "admin"], restore_audit: ["Retirer l'audit Windows ajouté", "admin"] };
+        const cmds = (h.agent_commands || []).slice().reverse();
+        return `<div class="grid g2"><div class="panel"><div class="hd"><h3>Agent natif SENTINEL</h3><span class="chip" style="margin-left:auto">télémétrie ${ago}</span></div><div class="bd"><dl class="kv">
+          <dt>État</dt><dd>${st.state === "running" ? `<span class="st resolved">En fonctionnement</span>` : st.state === "stopping" ? `<span class="st new">Arrêté</span>` : esc(st.state || "—")}${st.paused ? ` <span class="st acknowledged">Surveillance suspendue</span>` : ""}${st.state_tampered ? ` <span class="st new">Altération détectée</span>` : ""}</dd>
+          <dt>Version</dt><dd>${esc(st.version || "—")} · ${esc(st.platform || "")}</dd><dt>Empreinte du binaire</dt><dd class="mono" style="font-size:11px">${esc((st.binary_sha256 || "").slice(0, 32))}…</dd>
+          <dt>Attribution</dt><dd>${esc(st.attribution || "—")}</dd><dt>Fichiers suivis</dt><dd>${st.files ?? "—"} · ${st.watches ?? "—"} répertoire(s) surveillé(s)</dd>
+          <dt>Événements</dt><dd>${st.events ?? 0} détecté(s), ${st.sent ?? 0} transmis, file ${st.queue ?? 0}${st.spool_bytes ? `, tampon disque ${mb(st.spool_bytes)}` : ""}</dd>
+          <dt>Analyses</dt><dd>${st.scans ?? 0}${st.last_scan > 0 ? " · dernière " + SAF.ago(new Date(st.last_scan * 1000).toISOString()) : ""}</dd>
+          <dt>Mémoire</dt><dd>${mb(st.mem_bytes)} · en service depuis ${Math.round((st.uptime || 0) / 3600)} h</dd>
+          <dt>Protection contre l'arrêt</dt><dd>${st.tamper_protection ? "active" : "inactive"}${h.platform === "windows" ? "" : " (Windows)"}</dd><dt>Politique</dt><dd>v${st.policy_version || "—"} (groupe ${esc(h.group)})</dd></dl>${st.watch_error ? `<div class="callout bad mt">${esc(st.watch_error)}</div>` : ""}</div></div>
+          <div class="panel"><div class="hd"><h3>Commandes à distance (signées)</h3></div><div class="bd"><div class="row" style="flex-wrap:wrap;gap:8px">${Object.entries(CMD).filter(([k, v]) => SAF.can(v[1]) && (k !== "restore_audit" || h.platform === "windows")).map(([k, v]) => `<button class="btn sm" data-cmd="${k}">${esc(v[0])}</button>`).join("")}</div>
+            <p class="hint">Chaque commande est signée par la plateforme (Ed25519) et vérifiée par l'agent avec la clé épinglée à l'enrôlement ; elle expire après 24 h. Lever une protection est soumis au principe des quatre yeux.</p>
+            ${SAF.table([{ h: "Commande", f: (c) => `<b>${esc((CMD[c.kind] || [c.kind])[0])}</b><div class="muted" style="font-size:11.5px">${esc(c.by)} · ${SAF.fmtDate(new Date(c.issued * 1000).toISOString())}</div>` }, { h: "Statut", f: (c) => (c.status === "done" ? `<span class="st resolved">Exécutée</span>` : c.status === "pending" ? `<span class="st acknowledged">En attente</span>` : `<span class="st new">${esc(c.status)}</span>`) }, { h: "Résultat", f: (c) => `<span style="font-size:12px">${esc(c.detail || "")}</span>` }], cmds, { empty: "Aucune commande." })}</div></div></div>`;
+      },
       pf: () => {
         const p = h.preflight;
         if (!p) return `<div class="panel"><div class="empty">${icon.bolt}<div>Aucun pré-contrôle reçu : le relais eBPF n'est pas installé sur cet hôte, ou pas encore connecté.<div class="hint mt">Sur l'hôte : <span class="mono">sudo /opt/sentinel-fim/bin/sentinel-fim-relay -preflight</span></div></div></div></div>`;
@@ -82,6 +100,10 @@
     const show = async (t) => {
       $$("#tabs button", c).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
       $("#tab", c).innerHTML = tabs[t]();
+      $$("[data-cmd]", c).forEach((b) => b.addEventListener("click", async () => {
+        if (!(await SAF.confirm("Commande à distance", `Envoyer « ${b.textContent} » à l'agent de ${h.hostname} ?`, "Envoyer"))) return;
+        try { await SAF.post(`/api/hosts/${encodeURIComponent(id)}/agent-command`, { kind: b.dataset.cmd }); SAF.toast("Commande signée et mise en file", "Exécutée à la prochaine synchronisation de l'agent (≤ 60 s).", "ok"); } catch (e) { SAF.err(e); }
+      }));
       if (t === "ev") SAF.bindRows($("#tab", c), evs, (e) => SAF.showEvent(e.id, e));
       if (t === "al") SAF.bindRows($("#tab", c), alerts, (a) => SAF.go(`#/alertes/${a.id}`));
       if (t === "pol") $("#pol", c).textContent = await fetch(`/api/hosts/${encodeURIComponent(id)}/policy`).then((r) => r.text());

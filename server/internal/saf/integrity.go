@@ -36,6 +36,15 @@ var sha256Re = regexp.MustCompile(`(?i)\b[a-f0-9]{64}\b`)
 
 // applyReputation adjusts an event from the hash catalogue. Caller holds s.mu.
 func (a *App) applyReputation(e *Event, risk *int, minSev *string, reasons *[]string) {
+	// the program that wrote the file is checked too
+	if e.ProcessSHA != "" {
+		if he := a.Store.Hashes[e.ProcessSHA]; he != nil && he.Verdict == "malicious" {
+			e.Reputation, *risk, *minSev = "malicious", 100, "critical"
+			e.Mitre = append(e.Mitre, "T1204.002")
+			*reasons = append(*reasons, "Programme auteur malveillant connu : "+nz(he.Label, he.SHA256[:12])+" ("+he.Source+")")
+			return
+		}
+	}
 	if e.SHA256 == "" {
 		return
 	}

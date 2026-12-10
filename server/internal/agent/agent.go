@@ -22,6 +22,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -40,7 +41,7 @@ import (
 	"time"
 )
 
-var Version = "1.2.0"
+var Version = "1.3.0"
 
 // Config is the local agent configuration (agent.json).
 type Config struct {
@@ -53,6 +54,7 @@ type Config struct {
 	ScanMBps     int    `json:"scan_mbps"`    // hashing throughput cap during scans
 	ProxyURL     string `json:"proxy,omitempty"`
 	LogFile      string `json:"log_file,omitempty"`
+	KeepSecret   bool   `json:"keep_secret,omitempty"` // keep the enrolment secret after enrolment (default: erased)
 	HostIDFile   string `json:"-"`
 	InsecureTest bool   `json:"-"` // tests only: plain HTTP server
 }
@@ -74,25 +76,28 @@ func LoadConfig(path string) (*Config, error) {
 
 // Event is a file or registry change detected locally.
 type Event struct {
-	Time     int64  `json:"time"`
-	Path     string `json:"path"`
-	OldPath  string `json:"old_path,omitempty"`
-	Action   string `json:"action"` // created|modified|deleted|attributes|moved|truncated
-	SHA256   string `json:"sha256,omitempty"`
-	PrevSHA  string `json:"prev_sha256,omitempty"`
-	Size     int64  `json:"size"`
-	Mode     string `json:"mode,omitempty"`
-	UID      string `json:"uid,omitempty"`
-	GID      string `json:"gid,omitempty"`
-	Process  string `json:"process,omitempty"`
-	PID      int64  `json:"pid,omitempty"`
-	PPID     int64  `json:"ppid,omitempty"`
-	Parent   string `json:"parent,omitempty"`
-	Cmdline  string `json:"cmdline,omitempty"`
-	User     string `json:"user,omitempty"`
-	AUID     string `json:"auid,omitempty"`
-	Source   string `json:"source"` // inotify|fanotify|rdcw|scan|start
-	Category string `json:"category,omitempty"`
+	Time      int64  `json:"time"`
+	Path      string `json:"path"`
+	OldPath   string `json:"old_path,omitempty"`
+	Action    string `json:"action"` // created|modified|deleted|attributes|moved|truncated
+	SHA256    string `json:"sha256,omitempty"`
+	PrevSHA   string `json:"prev_sha256,omitempty"`
+	Size      int64  `json:"size"`
+	Mode      string `json:"mode,omitempty"`
+	UID       string `json:"uid,omitempty"`
+	GID       string `json:"gid,omitempty"`
+	Process   string `json:"process,omitempty"`
+	PID       int64  `json:"pid,omitempty"`
+	PPID      int64  `json:"ppid,omitempty"`
+	Parent    string `json:"parent,omitempty"`
+	Cmdline   string `json:"cmdline,omitempty"`
+	User      string `json:"user,omitempty"`
+	AUID      string `json:"auid,omitempty"`
+	ProcSHA   string `json:"process_sha256,omitempty"` // fingerprint of the writing executable
+	Container string `json:"container,omitempty"`
+	Operation string `json:"operation,omitempty"` // syscall family seen by the kernel
+	Source    string `json:"source"`              // inotify|fanotify|rdcw|scan|start
+	Category  string `json:"category,omitempty"`
 }
 
 // Agent is the running instance.
@@ -110,13 +115,18 @@ type Agent struct {
 	etag      string
 	scanEvery time.Duration
 
-	state   *State
-	queue   []Event
-	qmu     sync.Mutex
-	deb     *debouncer
-	attr    *attribution
-	watcher watcher
-	kick    chan struct{} // configuration changed
+	policy   Policy
+	tampered bool
+
+	state    *State
+	queue    []Event
+	qmu      sync.Mutex
+	deb      *debouncer
+	attr     *attribution
+	watcher  watcher
+	kick     chan struct{} // configuration changed
+	scopeSig string        // monitored perimeter last applied
+	passive  bool          // selftest / one-shot scan: no remote commands
 
 	Stats struct {
 		sync.Mutex
@@ -138,7 +148,7 @@ func New(cfg *Config) (*Agent, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour}
+	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy()}
 	if cfg.HashMaxMB == 0 {
 		cfg.HashMaxMB = 256
 	}
@@ -173,10 +183,15 @@ func New(cfg *Config) (*Agent, error) {
 	}
 	a.client = &http.Client{Transport: tr, Timeout: 60 * time.Second}
 	a.hostID = hostIdentifier(cfg.DataDir)
-	if b, err := os.ReadFile(filepath.Join(cfg.DataDir, "node_key")); err == nil {
+	if b, err := a.readSecret("node_key"); err == nil {
 		a.nodeKey = strings.TrimSpace(string(b))
 	}
-	a.state = LoadState(filepath.Join(cfg.DataDir, "state.json"))
+	var terr error
+	a.state, terr = LoadState(filepath.Join(cfg.DataDir, "state.json"), a.stateKey())
+	if terr != nil {
+		a.tampered = true
+		log.Printf("ALERTE : %v — l'état est réappris et l'incident est signalé au serveur", terr)
+	}
 	a.attr = newAttribution()
 	a.deb = newDebouncer(1500*time.Millisecond, a.settle)
 	return a, nil
@@ -230,6 +245,7 @@ func (a *Agent) Enroll(ctx context.Context) error {
 	var out struct {
 		NodeKey     string `json:"node_key"`
 		NodeInvalid bool   `json:"node_invalid"`
+		SigningKey  string `json:"sentinel_signing_key"`
 	}
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", a.base+"/api/v1/osquery/enroll", bytes.NewReader(b))
@@ -246,7 +262,21 @@ func (a *Agent) Enroll(ctx context.Context) error {
 		return errors.New("enrôlement refusé (secret invalide ou révoqué)")
 	}
 	a.nodeKey = out.NodeKey
-	return writeFileAtomic(filepath.Join(a.cfg.DataDir, "node_key"), []byte(out.NodeKey), 0o600)
+	if err := a.writeSecret("node_key", []byte(out.NodeKey)); err != nil {
+		return err
+	}
+	if k, err := base64.StdEncoding.DecodeString(out.SigningKey); err == nil && len(k) == 32 {
+		a.writeSecret("server_key", k) // pinned for policy and command signatures
+	}
+	a.state.setKey(a.stateKey()) // the integrity state is resealed with the new identity
+	a.state.Save()
+	if !a.cfg.KeepSecret {
+		// one-time secret: a stolen copy of the disk cannot enrol a rogue agent
+		if err := os.WriteFile(a.cfg.SecretFile, []byte{}, 0o600); err == nil {
+			os.Remove(a.cfg.SecretFile)
+		}
+	}
+	return nil
 }
 
 // call wraps post with re-enrolment when the node key is rejected.
@@ -277,6 +307,9 @@ type serverConfig struct {
 		Registry    []string `json:"registry"`
 		LogPaths    []string `json:"log_paths"`
 		ScanMinutes int      `json:"scan_minutes"`
+		Policy      string   `json:"policy"`      // JSON, signed
+		PolicySig   string   `json:"policy_sig"`  // Ed25519 (base64)
+		SigningKey  string   `json:"signing_key"` // for agents enrolled before key pinning
 	} `json:"sentinel"`
 }
 
@@ -291,6 +324,21 @@ func (a *Agent) FetchConfig(ctx context.Context) (bool, error) {
 	}
 	if sc.Etag == "ok" {
 		return false, nil
+	}
+	if a.serverKey() == nil {
+		if k, err := base64.StdEncoding.DecodeString(sc.Sentinel.SigningKey); err == nil && len(k) == 32 {
+			a.writeSecret("server_key", k)
+		}
+	}
+	var pol *Policy
+	if sc.Sentinel.Policy != "" {
+		p, err := a.verifyPolicy(sc.Sentinel.Policy, sc.Sentinel.PolicySig)
+		if err != nil {
+			a.tampered = true
+			log.Printf("ALERTE : politique rejetée (%v) — politique précédente conservée", err)
+		} else {
+			pol = p
+		}
 	}
 	win := runtime.GOOS == "windows"
 	ps := &PatternSet{}
@@ -307,7 +355,19 @@ func (a *Agent) FetchConfig(ctx context.Context) (bool, error) {
 			ps.Exclude = append(ps.Exclude, NewPattern(x, c, win))
 		}
 	}
+	extra := a.Policy().ExtraExcludes
+	if pol != nil {
+		extra = pol.ExtraExcludes
+	}
+	for _, x := range extra {
+		ps.Exclude = append(ps.Exclude, NewPattern(x, "", win))
+	}
+	// only a change of the monitored perimeter triggers a rescan (not a new
+	// command or a telemetry setting carried by the same configuration)
+	sigB, _ := json.Marshal([]any{sc.FilePaths, sc.ExcludePaths, extra})
 	a.mu.Lock()
+	scope := string(sigB) != a.scopeSig
+	a.scopeSig = string(sigB)
 	a.patterns, a.logs, a.registry, a.etag = ps, sc.Sentinel.LogPaths, sc.Sentinel.Registry, sc.Etag
 	if m := sc.Sentinel.ScanMinutes; m > 0 && a.cfg.ScanMinutes == 0 {
 		a.scanEvery = time.Duration(m) * time.Minute
@@ -315,7 +375,10 @@ func (a *Agent) FetchConfig(ctx context.Context) (bool, error) {
 		a.scanEvery = time.Duration(a.cfg.ScanMinutes) * time.Minute
 	}
 	a.mu.Unlock()
-	return true, nil
+	if pol != nil {
+		a.applyPolicy(ctx, pol)
+	}
+	return scope, nil
 }
 
 func (a *Agent) Patterns() *PatternSet {
@@ -329,6 +392,9 @@ func (a *Agent) Patterns() *PatternSet {
 func (a *Agent) emit(e Event) {
 	if e.Time == 0 {
 		e.Time = time.Now().Unix()
+	}
+	if a.Paused() && e.Source != "agent" {
+		return // maintenance: the integrity state still follows the changes
 	}
 	a.qmu.Lock()
 	a.queue = append(a.queue, e)
@@ -384,8 +450,12 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 	}
 	if pi := a.attr.lookup(p, hint.at); pi != nil {
 		ev.Process, ev.PID, ev.PPID, ev.Parent, ev.Cmdline, ev.User, ev.AUID = pi.exe, pi.pid, pi.ppid, pi.parent, pi.cmdline, pi.user, pi.auid
-		if ev.Source == "inotify" {
+		ev.ProcSHA, ev.Container, ev.Operation = pi.exeSHA, pi.container, pi.op
+		switch ev.Source {
+		case "inotify":
 			ev.Source = "inotify+fanotify"
+		case "rdcw":
+			ev.Source = "rdcw+audit"
 		}
 	}
 	a.emit(ev)
@@ -716,6 +786,14 @@ func (a *Agent) Run(ctx context.Context) error {
 	log.Printf("état d'intégrité : %d fichier(s) %s", a.state.Len(), map[bool]string{true: "appris", false: fmt.Sprintf("vérifié(s), %d changement(s) pendant l'arrêt", n)}[first])
 	a.sendInventory(ctx)
 	a.sendLogSnapshot(ctx)
+	if a.tampered {
+		a.emit(Event{Path: filepath.Join(a.cfg.DataDir, "state.json"), Action: "modified", Source: "agent", Category: "Intégrité de l'agent",
+			Operation: "état d'intégrité local ou politique altéré hors de l'agent"})
+	}
+	a.sendStatus(ctx, "running")
+	period := time.Duration(clampI(nzI(a.Policy().StatusSeconds, 60), 15, 3600)) * time.Second
+	tStatus := time.NewTicker(period)
+	defer tStatus.Stop()
 
 	tFlush := time.NewTicker(5 * time.Second)
 	tDist := time.NewTicker(10 * time.Second)
@@ -740,6 +818,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			fctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			a.Flush(fctx)
+			a.sendStatus(fctx, "stopping") // a stop is reported, never silent
 			cancel()
 			a.state.Save()
 			return nil
@@ -773,6 +852,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			a.sendInventory(ctx)
 		case <-tSave.C:
 			a.state.Save()
+		case <-tStatus.C:
+			a.sendStatus(ctx, "running")
+			a.writeLocalStatus()
 		}
 	}
 }
@@ -831,4 +913,11 @@ func walkEntries(root string, fn func(string, os.FileInfo) bool) {
 		}
 		return nil
 	})
+}
+
+func nzI(v, d int) int {
+	if v == 0 {
+		return d
+	}
+	return v
 }

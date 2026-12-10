@@ -4,6 +4,8 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -133,9 +135,22 @@ func TestScanAndSettle(t *testing.T) {
 	}
 	// persistence across restarts
 	a.state.Save()
-	b := LoadState(filepath.Join(a.cfg.DataDir, "state.json"))
-	if b.Len() != a.state.Len() || b.Len() == 0 {
-		t.Fatal("state not persisted")
+	b, err := LoadState(filepath.Join(a.cfg.DataDir, "state.json"), a.stateKey())
+	if err != nil || b.Len() != a.state.Len() || b.Len() == 0 {
+		t.Fatalf("state not persisted: %v", err)
+	}
+	// an attacker edits the state to hide a change: the seal breaks
+	raw, _ := os.ReadFile(filepath.Join(a.cfg.DataDir, "state.json"))
+	forged := strings.Replace(string(raw), `"z":4`, `"z":5`, 1)
+	if forged == string(raw) {
+		forged = strings.Replace(string(raw), `"s":"`, `"s":"0`, 1)
+	}
+	os.WriteFile(filepath.Join(a.cfg.DataDir, "state.json"), []byte(forged), 0o600)
+	if _, err := LoadState(filepath.Join(a.cfg.DataDir, "state.json"), a.stateKey()); err != errStateTampered {
+		t.Fatalf("forged state accepted: %v", err)
+	}
+	if _, err := LoadState(filepath.Join(a.cfg.DataDir, "state.json"), []byte("other-key")); err != errStateTampered {
+		t.Fatal("state accepted with another key")
 	}
 }
 
@@ -167,5 +182,52 @@ func TestQueryEngine(t *testing.T) {
 	}
 	if _, err := a.Query(ctx, "q6", "SELECT * FROM file;"); err == nil {
 		t.Fatal("unbounded file query accepted")
+	}
+}
+
+func TestAuditHelpers(t *testing.T) {
+	out, ch := mergeSACL("S:AI(AU;OICIFA;FA;;;WD)")
+	if !ch || out != "S:AI(AU;OICIFA;FA;;;WD)"+sentinelACE {
+		t.Fatal(out)
+	}
+	if _, ch := mergeSACL(out); ch {
+		t.Fatal("ACE added twice")
+	}
+	if o, _ := mergeSACL(""); o != "S:"+sentinelACE {
+		t.Fatal(o)
+	}
+	back, ch := removeSACL(out)
+	if !ch || back != "S:AI(AU;OICIFA;FA;;;WD)" {
+		t.Fatalf("bank SACL must be restored exactly: %s", back)
+	}
+	x := `<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><EventID>4663</EventID></System><EventData>
+<Data Name='SubjectUserSid'>S-1-5-21-1</Data><Data Name='SubjectUserName'>j.dupont</Data><Data Name='SubjectDomainName'>BANQUE</Data>
+<Data Name='ObjectType'>File</Data><Data Name='ObjectName'>C:\Windows\System32\drivers\etc\hosts</Data><Data Name='AccessList'>%%4417</Data>
+<Data Name='AccessMask'>0x2</Data><Data Name='ProcessId'>0x1a2c</Data><Data Name='ProcessName'>C:\Windows\System32\notepad.exe</Data></EventData></Event>`
+	ev, ok := parseAuditEvent(x)
+	if !ok || ev.PID != 0x1a2c || ev.User != `BANQUE\j.dupont` || ev.Process != `C:\Windows\System32\notepad.exe` || accessOperation(ev.AccessMask) != "écriture" {
+		t.Fatalf("%+v", ev)
+	}
+	if accessOperation(0x10000) != "suppression" || accessOperation(0x40000) != "droits/propriétaire" {
+		t.Fatal("access names")
+	}
+}
+
+func TestPolicySignature(t *testing.T) {
+	a := testAgent(t, t.TempDir())
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	a.writeSecret("server_key", pub)
+	raw := `{"version":7,"scan_mbps":10,"commands":[{"id":"c1","kind":"diagnostics","issued":1}]}`
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(raw)))
+	p, err := a.verifyPolicy(raw, sig)
+	if err != nil || p.Version != 7 || p.ScanMBps != 10 || p.HashMaxMB != 256 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := a.verifyPolicy(strings.Replace(raw, `"scan_mbps":10`, `"scan_mbps":2000`, 1), sig); err == nil {
+		t.Fatal("altered policy accepted")
+	}
+	_, other, _ := ed25519.GenerateKey(nil)
+	if _, err := a.verifyPolicy(raw, base64.StdEncoding.EncodeToString(ed25519.Sign(other, []byte(raw)))); err == nil {
+		t.Fatal("policy signed by another key accepted")
 	}
 }

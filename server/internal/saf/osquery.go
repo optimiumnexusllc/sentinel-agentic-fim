@@ -144,7 +144,7 @@ func (a *App) osqEnroll(w http.ResponseWriter, r *http.Request) {
 		go a.autoBaseline(h.ID)
 	}
 	a.hub.Publish("host", h)
-	writeJSON(w, 200, map[string]any{"node_key": key, "node_invalid": false})
+	writeJSON(w, 200, map[string]any{"node_key": key, "node_invalid": false, "sentinel_signing_key": a.signingKeyB64()})
 }
 
 func catKey(label string) string {
@@ -213,7 +213,9 @@ func (a *App) osqueryConfig(h *Host) map[string]any {
 	}
 	if h.AgentKind == "native" {
 		// the native agent reads its scope directly (sent only to it)
-		cfg["sentinel"] = map[string]any{"registry": uniq(registry), "log_paths": uniq(logs), "scan_minutes": 60}
+		pol, sig := a.signedPolicy(h)
+		cfg["sentinel"] = map[string]any{"registry": uniq(registry), "log_paths": uniq(logs), "scan_minutes": a.policyFor(h).ScanMinutes,
+			"policy": pol, "policy_sig": sig, "signing_key": a.signingKeyB64()}
 	}
 	return cfg
 }
@@ -319,6 +321,23 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 						evs = append(evs, e)
 					}
 				}
+			case strings.HasSuffix(res.Name, "saf_agent_status"):
+				a.Store.mu.Lock()
+				created := a.onAgentStatus(h, rw.cols)
+				a.Store.Put("hosts", h.ID, h)
+				a.Store.mu.Unlock()
+				if len(created) > 0 {
+					for _, al := range created {
+						a.Audit("agent", h.IP, "agent.alert", h.Hostname, al.Title)
+					}
+					a.afterAlerts(created, a.Settings())
+				}
+			case strings.HasSuffix(res.Name, "saf_agent_cmd"):
+				a.Store.mu.Lock()
+				a.onAgentAck(h, rw.cols)
+				a.Store.Put("hosts", h.ID, h)
+				a.Store.mu.Unlock()
+				a.Audit("agent", h.IP, "agent.command.result", h.Hostname, str(rw.cols["kind"])+" : "+str(rw.cols["status"])+" — "+str(rw.cols["detail"]))
 			case strings.HasSuffix(res.Name, "saf_native"):
 				if e := normNative(rw.cols); e != nil {
 					evs = append(evs, e)
@@ -381,14 +400,20 @@ func normNative(c map[string]any) *Event {
 		src = "agent:fanotify"
 	case s == "rdcw":
 		src = "agent:ntfs"
+	case s == "rdcw+audit":
+		src = "agent:ntfs+audit"
 	case s == "start":
 		src, raw = "agent:scan", "constaté au démarrage de l'agent (modification faite pendant son arrêt)"
 	case s == "scan":
 		src, raw = "agent:scan", "constaté par l'analyse périodique d'intégrité"
 	}
+	if op := str(c["operation"]); op != "" {
+		raw = strings.TrimSpace(raw + " · " + op)
+	}
 	return &Event{Source: src, Path: p, OldPath: str(c["old_path"]), Action: act, RawAction: raw, SHA256: str(c["sha256"]), PrevSHA256: str(c["prev_sha256"]),
 		Size: atoi64(c["size"]), Mode: str(c["mode"]), UID: str(c["uid"]), Process: str(c["process"]), PID: atoi64(c["pid"]),
-		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"])}
+		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"]),
+		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"]))}
 }
 
 func normProcFileEvent(c map[string]any) *Event {

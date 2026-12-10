@@ -5,10 +5,11 @@ package agent
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -28,16 +29,32 @@ type FileState struct {
 type State struct {
 	mu    sync.Mutex
 	path  string
+	key   []byte
 	m     map[string]FileState
 	dirty bool
 }
 
-func LoadState(p string) *State {
-	s := &State{path: p, m: map[string]FileState{}}
-	if b, err := os.ReadFile(p); err == nil {
-		json.Unmarshal(b, &s.m)
+// LoadState opens the sealed state; a broken seal returns an empty state
+// (relearned) and errStateTampered.
+func LoadState(p string, key []byte) (*State, error) {
+	s := &State{path: p, key: key, m: map[string]FileState{}}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return s, nil
 	}
-	return s
+	files, err := openState(key, b)
+	if err != nil {
+		s.dirty = true
+		return s, err
+	}
+	s.m = files
+	return s, nil
+}
+
+func (s *State) setKey(k []byte) {
+	s.mu.Lock()
+	s.key, s.dirty = k, true
+	s.mu.Unlock()
 }
 
 func (s *State) Get(p string) (FileState, bool) {
@@ -85,7 +102,7 @@ func (s *State) Save() error {
 		s.mu.Unlock()
 		return nil
 	}
-	b, err := json.Marshal(s.m)
+	b, err := sealState(s.key, s.m)
 	s.dirty = false
 	s.mu.Unlock()
 	if err != nil {
@@ -139,6 +156,12 @@ func newDebouncer(d time.Duration, fn func(string, pendingInfo)) *debouncer {
 	return &debouncer{delay: d, m: map[string]*pendingItem{}, settle: fn}
 }
 
+func (d *debouncer) setDelay(v time.Duration) {
+	d.mu.Lock()
+	d.delay = v
+	d.mu.Unlock()
+}
+
 func (d *debouncer) touch(p string, info pendingInfo) {
 	d.mu.Lock()
 	if it, ok := d.m[p]; ok {
@@ -164,8 +187,9 @@ func (d *debouncer) run(ctx interface{ Done() <-chan struct{} }) {
 		var due []string
 		infos := map[string]pendingInfo{}
 		d.mu.Lock()
+		delay := d.delay
 		for p, it := range d.m {
-			if time.Since(it.last) >= d.delay {
+			if time.Since(it.last) >= delay {
 				due = append(due, p)
 				infos[p] = it.info
 				delete(d.m, p)
@@ -185,6 +209,7 @@ func (d *debouncer) run(ctx interface{ Done() <-chan struct{} }) {
 type procInfo struct {
 	pid, ppid                        int64
 	exe, parent, cmdline, user, auid string
+	exeSHA, container, op            string
 	at                               time.Time
 }
 
@@ -196,6 +221,7 @@ type attribution struct {
 func newAttribution() *attribution { return &attribution{m: map[string]*procInfo{}} }
 
 func (a *attribution) record(p string, pi *procInfo) {
+	p = attrKey(p)
 	a.mu.Lock()
 	a.m[p] = pi
 	if len(a.m) > 20000 {
@@ -210,6 +236,7 @@ func (a *attribution) record(p string, pi *procInfo) {
 
 // lookup returns the writer recorded for p around the time of the change.
 func (a *attribution) lookup(p string, at time.Time) *procInfo {
+	p = attrKey(p)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	pi := a.m[p]
@@ -217,4 +244,32 @@ func (a *attribution) lookup(p string, at time.Time) *procInfo {
 		return nil
 	}
 	return pi
+}
+
+// attrKey normalises paths for attribution lookups (case-insensitive on Windows).
+func attrKey(p string) string {
+	if len(p) > 2 && p[1] == ':' {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+// exeHashes caches executable fingerprints (path + size + mtime).
+var exeHashes sync.Map
+
+func exeSHA(p string) string {
+	if p == "" {
+		return ""
+	}
+	fi, err := os.Stat(p)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 512<<20 {
+		return ""
+	}
+	k := fmt.Sprintf("%s|%d|%d", p, fi.Size(), fi.ModTime().UnixNano())
+	if v, ok := exeHashes.Load(k); ok {
+		return v.(string)
+	}
+	h := hashFile(p, 0)
+	exeHashes.Store(k, h)
+	return h
 }

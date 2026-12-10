@@ -37,14 +37,16 @@ sign_win() {
 for ARCH in amd64 arm64; do
   echo "==> Linux $ARCH"
   S="$WORK/linux-$ARCH"
-  install -d "$S/opt/sentinel-fim/bin" "$S/opt/sentinel-fim/sbin" "$S/opt/sentinel-fim/LICENSES" "$S/lib/systemd/system" "$S/etc/sentinel-fim"
+  install -d "$S/opt/sentinel-fim/bin" "$S/opt/sentinel-fim/sbin" "$S/opt/sentinel-fim/LICENSES" "$S/usr/lib/systemd/system" "$S/etc/sentinel-fim"
   build linux "$ARCH" "$S/opt/sentinel-fim/bin/sentinel-fim-agent"
   install -m 0755 "$ROOT/packaging/native/linux/sentinel-fim-configure" "$S/opt/sentinel-fim/sbin/sentinel-fim-configure"
-  install -m 0644 "$ROOT/packaging/native/linux/sentinel-fim-agent.service" "$S/lib/systemd/system/"
+  install -m 0644 "$ROOT/packaging/native/linux/sentinel-fim-agent.service" "$S/usr/lib/systemd/system/"
   cp "$ROOT/LICENSE" "$S/opt/sentinel-fim/LICENSES/LICENSE"
   echo "$VER" > "$S/opt/sentinel-fim/VERSION"
   echo "native" > "$S/opt/sentinel-fim/EDITION"
   tar --owner=0 --group=0 -czf "$OUT/sentinel-fim-agent-linux-$ARCH.tar.gz" -C "$S" .
+  # raw binary for remote upgrades (SHA-256 carried by the signed command)
+  cp "$S/opt/sentinel-fim/bin/sentinel-fim-agent" "$OUT/sentinel-fim-agent-bin-linux-$ARCH"
 
   if command -v dpkg-deb >/dev/null; then
     D="$WORK/deb-$ARCH"
@@ -101,7 +103,7 @@ cp -a $S/. %{buildroot}/
 /opt/sentinel-fim/LICENSES
 /opt/sentinel-fim/VERSION
 /opt/sentinel-fim/EDITION
-/lib/systemd/system/sentinel-fim-agent.service
+/usr/lib/systemd/system/sentinel-fim-agent.service
 %dir /etc/sentinel-fim
 SPEC
     rpmbuild -bb --quiet --define "_topdir $R" --target "$RARCH" "$R/SPECS/agent.spec" >/dev/null 2>&1 || {
@@ -117,6 +119,8 @@ install -d "$W"
 build windows amd64 "$W/sentinel-fim-agent.exe"
 sign_win "$W/sentinel-fim-agent.exe"
 cp "$ROOT/LICENSE" "$W/LICENSE.txt"
+cp "$W/sentinel-fim-agent.exe" "$OUT/sentinel-fim-agent-bin-windows-amd64.exe"
+echo "$VER" > "$OUT/sentinel-fim-agent-bin.version"
 ( cd "$W" && python3 -c "import shutil; shutil.make_archive('../agent-win','zip','.')" )
 cp "$WORK/agent-win.zip" "$OUT/sentinel-fim-agent-windows-amd64.zip"
 if command -v wixl >/dev/null; then

@@ -84,8 +84,14 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 
 if ($env:SAF_UNINSTALL) {
   Step 'Désinstallation'
+  $native = Join-Path $Root 'sentinel-fim-agent.exe'
+  if (Test-Path $native) {
+    # removes only the audit entries the agent added, restores the audit policy
+    & $native audit-restore -config "$Data\agent.json" 2>&1 | Out-Host
+  }
   if (Get-Service $Service -ErrorAction SilentlyContinue) {
-    Stop-Service $Service -Force -ErrorAction SilentlyContinue
+    try { Stop-Service $Service -Force -ErrorAction Stop }
+    catch { throw "Le service est protégé contre l'arrêt : levez la protection depuis la console (Parc → hôte → Agent → Lever la protection), puis relancez la désinstallation." }
     sc.exe delete $Service | Out-Null; Check-Native 'sc.exe delete'
   }
   Remove-Item -Recurse -Force $Root, $Data -ErrorAction SilentlyContinue
@@ -132,7 +138,10 @@ if ($env:SAF_PACKAGE_SHA256) {
   $zh = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
   if ($zh -ne $env:SAF_PACKAGE_SHA256.Trim().ToLower()) { throw "ÉCHEC : empreinte du paquet inattendue ($zh)." }
 }
-if (Get-Service $Service -ErrorAction SilentlyContinue) { Stop-Service $Service -Force }
+if (Get-Service $Service -ErrorAction SilentlyContinue) {
+  try { Stop-Service $Service -Force -ErrorAction Stop }
+  catch { throw "Le service $Service est protégé contre l'arrêt : mettez l'agent à jour depuis la console (commande « Mettre à jour »), ou levez la protection (Parc → hôte → Agent) avant de réinstaller." }
+}
 Expand-Archive -Path $zip -DestinationPath $Root -Force
 Remove-Item $zip -Force
 icacls $Root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null; Check-Native 'icacls (binaires)'
@@ -156,6 +165,7 @@ if ($Edition -eq 'native') {
     New-Service -Name $Service -DisplayName '{{BRAND}} Agent' -Description 'Surveillance de l''intégrité des fichiers et du registre' -BinaryPathName $cmd -StartupType Automatic | Out-Null
   }
   sc.exe failure $Service reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null; Check-Native 'sc.exe failure'
+  sc.exe failureflag $Service 1 | Out-Null   # restart also after a controlled exit (remote upgrade, restart command)
   sc.exe sidtype $Service unrestricted | Out-Null
   Start-Service $Service
 

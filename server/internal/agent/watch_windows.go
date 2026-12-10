@@ -25,6 +25,7 @@ type winWatcher struct {
 	a     *Agent
 	mu    sync.Mutex
 	roots map[string]syscall.Handle
+	audit *winAuditor
 }
 
 func newWatcher() (watcher, error) { return &winWatcher{roots: map[string]syscall.Handle{}}, nil }
@@ -32,9 +33,32 @@ func newWatcher() (watcher, error) { return &winWatcher{roots: map[string]syscal
 func (w *winWatcher) Start(a *Agent) error {
 	w.a = a
 	a.Stats.Lock()
-	a.Stats.AttrMode = "sans attribution de processus (ReadDirectoryChangesW)"
+	a.Stats.AttrMode = "sans attribution de processus (audit désactivé)"
 	a.Stats.Unlock()
 	return nil
+}
+
+// startAudit enables the attribution once the monitored roots are known.
+func (w *winWatcher) startAudit(roots []string) {
+	if w.a.Policy().WindowsAudit == "off" {
+		return
+	}
+	if w.audit != nil {
+		w.audit.applyRoots(roots)
+		return
+	}
+	au, err := startWinAudit(w.a, roots)
+	if err != nil {
+		log.Printf("attribution des processus indisponible : %v", err)
+		w.a.Stats.Lock()
+		w.a.Stats.AttrMode = "sans attribution (" + err.Error() + ")"
+		w.a.Stats.Unlock()
+		return
+	}
+	w.audit = au
+	w.a.Stats.Lock()
+	w.a.Stats.AttrMode = "audit d'accès Windows (événements 4663)"
+	w.a.Stats.Unlock()
 }
 
 func (w *winWatcher) Update(roots []string) {
@@ -55,10 +79,15 @@ func (w *winWatcher) Update(roots []string) {
 		}
 	}
 	n := len(w.roots)
+	var dirs []string
+	for r := range w.roots {
+		dirs = append(dirs, r)
+	}
 	w.mu.Unlock()
 	w.a.Stats.Lock()
 	w.a.Stats.Watches = n
 	w.a.Stats.Unlock()
+	w.startAudit(dirs)
 }
 
 func (w *winWatcher) watch(root string) {
@@ -123,6 +152,9 @@ func (w *winWatcher) loop(root string, h syscall.Handle) {
 }
 
 func (w *winWatcher) Close() {
+	if w.audit != nil {
+		w.audit.Close()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for r, h := range w.roots {

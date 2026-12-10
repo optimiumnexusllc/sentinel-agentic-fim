@@ -45,6 +45,7 @@ func upgradeProfile(p *Profile) {
 		p.CaptureContent = true
 		addPath(PathSpec{"/opt/sentinel-fim/bin/%%", "Intégrité de l'agent", 4})
 		addPath(PathSpec{"/etc/sentinel-fim/%%", "Intégrité de l'agent", 4})
+		addPath(PathSpec{"/usr/lib/systemd/system/sentinel-fim-%", "Intégrité de l'agent", 4})
 		addPath(PathSpec{"/lib/systemd/system/sentinel-fim-%", "Intégrité de l'agent", 4})
 		addExcl("/etc/sentinel-fim/policies/%%")
 		if len(p.LogPaths) == 0 {
@@ -72,7 +73,7 @@ func v2Rules() []*Rule {
 	}
 	return []*Rule{
 		r("rul_agent_tamper", "Altération de l'agent d'intégrité", "Tentative de neutralisation du contrôle FIM (PCI DSS 10.7.2).",
-			RuleMatch{Path: `{/opt/sentinel-fim/**,/etc/sentinel-fim/**,/lib/systemd/system/sentinel-fim-*,**\SENTINEL-FIM\**}`}, "escalate", "critical", 40, "T1562.001"),
+			RuleMatch{Path: `{/opt/sentinel-fim/**,/etc/sentinel-fim/**,/lib/systemd/system/sentinel-fim-*,/usr/lib/systemd/system/sentinel-fim-*,**\SENTINEL-FIM\**}`}, "escalate", "critical", 40, "T1562.001"),
 		r("rul_log_truncate", "Journal d'audit tronqué ou réécrit", "Les données existantes d'un journal ont été modifiées (PCI DSS 10.3.4).",
 			RuleMatch{Path: "/var/log/**", Action: "truncated"}, "escalate", "critical", 35, "T1070.002"),
 		r("rul_log_attrs", "Droits d'un journal d'audit modifiés", "Changement de propriétaire ou de permissions d'un journal protégé.",

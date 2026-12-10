@@ -32,6 +32,7 @@ type linuxWatcher struct {
 	wd     map[int]string // watch descriptor → directory
 	dirs   map[string]int
 	fan    int
+	fid    *fidWatcher
 	marked map[string]bool
 	closed bool
 }
@@ -60,6 +61,15 @@ func (w *linuxWatcher) Start(a *Agent) error {
 		a.Stats.AttrMode = "fanotify"
 		a.Stats.Unlock()
 		go w.readFanotify()
+	}
+	if fw, err := newFidWatcher(a); err == nil {
+		w.fid = fw
+		go fw.run()
+		a.Stats.Lock()
+		a.Stats.AttrMode += " + créations/suppressions/droits (FID)"
+		a.Stats.Unlock()
+	} else {
+		log.Printf("attribution des créations et suppressions indisponible : %v", err)
 	}
 	return nil
 }
@@ -250,10 +260,13 @@ func (w *linuxWatcher) initFanotify() error {
 
 // mark subscribes to close-after-write events on the mount holding root.
 func (w *linuxWatcher) mark(root string) {
+	mnt := mountOf(root)
+	if w.fid != nil {
+		w.fid.mark(mnt)
+	}
 	if w.fan < 0 {
 		return
 	}
-	mnt := mountOf(root)
 	w.mu.Lock()
 	done := w.marked[mnt]
 	w.marked[mnt] = true

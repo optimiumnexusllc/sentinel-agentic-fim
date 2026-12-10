@@ -28,6 +28,11 @@ jobs:
           mkdir -p /tmp/pol
           (cd server && POLICY_OUT=/tmp/pol go test -count=1 -run TestPolicyExport ./internal/saf/)
           python3 tools/validate_tracingpolicy.py /tmp/pol/*.yaml
+      - name: Paquets agents natifs (disposition compatible merged-/usr)
+        run: |
+          sudo apt-get install -y -q rpm >/dev/null
+          packaging/native/build-native-agent.sh /tmp/dist
+          tools/check_package_layout.sh /tmp/dist/*.tar.gz
       - name: Scripts shell
         run: |
           bash -n packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh

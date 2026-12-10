@@ -6,6 +6,8 @@ déploiement de la console, attente d'événements.
   safctl.py deploy linux|windows
   safctl.py wait-event --q PATTERN [--source ebpf] [--need-process] [--timeout 180]
   safctl.py host-preflight
+  safctl.py agent-command scan|diagnostics|restart|unprotect|restore_audit|upgrade
+  safctl.py agent-status
 Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD."""
 import argparse, base64, hashlib, hmac, http.cookiejar, json, os, pathlib, ssl, struct, sys, time, urllib.request
 
@@ -83,6 +85,8 @@ def main():
     w.add_argument("--q", required=True); w.add_argument("--source", default="")
     w.add_argument("--need-process", action="store_true"); w.add_argument("--timeout", type=int, default=180)
     sub.add_parser("host-preflight")
+    c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
+    sub.add_parser("agent-status")
     a = ap.parse_args()
     login()
     if a.cmd == "deploy":
@@ -99,6 +103,33 @@ def main():
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
+    elif a.cmd == "agent-command":
+        # signed remote command to every native agent, then wait for the acknowledgement
+        _, fleet = call("GET", "/api/agents")
+        if not fleet:
+            sys.exit("aucun agent natif")
+        ids = {}
+        for h in fleet:
+            st, r = call("POST", f"/api/hosts/{h['id']}/agent-command", {"kind": a.kind})
+            if st != 200:
+                sys.exit(f"commande refusée ({st}) : {r}")
+            ids[h["id"]] = None
+        end = time.time() + a.timeout
+        while time.time() < end and any(v is None for v in ids.values()):
+            for hid in ids:
+                _, d = call("GET", f"/api/hosts/{hid}")
+                cmds = [c for c in d["host"].get("agent_commands", []) if c["kind"] == a.kind]
+                if cmds and cmds[-1]["status"] != "pending":
+                    ids[hid] = cmds[-1]
+            time.sleep(4)
+        for hid, c in ids.items():
+            print(json.dumps({"host": hid, **(c or {"status": "sans réponse"})}, ensure_ascii=False))
+        if any(c is None or c["status"] != "done" for c in ids.values()):
+            sys.exit(1)
+    elif a.cmd == "agent-status":
+        _, fleet = call("GET", "/api/agents")
+        for h in fleet or []:
+            print(json.dumps({"host": h["hostname"], **(h.get("status") or {})}, ensure_ascii=False))
     elif a.cmd == "host-preflight":
         _, hosts = call("GET", "/api/hosts")
         for h in hosts if isinstance(hosts, list) else hosts.get("hosts", []):

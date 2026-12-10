@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -231,6 +232,8 @@ func describeProcess(pid int64) *procInfo {
 			pi.exe = ps.name + " (terminé)"
 		}
 	}
+	pi.exeSHA = exeSHA(pi.exe)
+	pi.container = containerOf(pid)
 	// loginuid: the human account behind sudo/su
 	if au := readTrim(fmt.Sprintf("/proc/%d/loginuid", pid)); au != "" && au != "4294967295" {
 		pi.auid = userName(au)
@@ -400,4 +403,21 @@ func localUsers() ([]map[string]any, error) {
 
 func registryRows([]pathCond) ([]map[string]any, error) {
 	return nil, errors.New("registre : Windows uniquement")
+}
+
+var reContainer = regexp.MustCompile(`(?:docker|cri-containerd|crio|libpod|containerd)[-/:]([0-9a-f]{64})|/([0-9a-f]{64})(?:\.scope)?$`)
+
+// containerOf returns the container id (Docker, containerd, CRI-O, Podman).
+func containerOf(pid int64) string {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+	if err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if m := reContainer.FindStringSubmatch(l); m != nil {
+			id := m[1] + m[2]
+			return id[:12]
+		}
+	}
+	return ""
 }

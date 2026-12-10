@@ -5,7 +5,7 @@
 services:
   sentinel-fim:
     build: { context: ., target: server }
-    image: sentinel-agentic-fim:1.2.0
+    image: sentinel-agentic-fim:1.3.0
     restart: unless-stopped
     ports:
       - "8443:8443"
@@ -26,7 +26,7 @@ services:
   #   docker compose --profile demo up -d
   simulator:
     profiles: ["demo"]
-    image: sentinel-agentic-fim:1.2.0
+    image: sentinel-agentic-fim:1.3.0
     entrypoint: ["/usr/local/bin/sentinel-fim-sim"]
     command: ["-server", "https://sentinel-fim:8443", "-secret", "${SAF_DEMO_SECRET:-}", "-hosts", "16"]
     depends_on: [sentinel-fim]
@@ -55,7 +55,7 @@ services:
   sentinel-fim-browser:
     profiles: ["paiement"]
     build: { context: ., target: server-browser }
-    image: sentinel-agentic-fim-browser:1.2.0
+    image: sentinel-agentic-fim-browser:1.3.0
     restart: unless-stopped
     ports:
       - "8443:8443"

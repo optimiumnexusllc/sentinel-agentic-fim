@@ -176,7 +176,7 @@
     const [s, users, secrets] = await Promise.all([SAF.get("/api/settings"), SAF.get("/api/users"), SAF.get("/api/secrets")]);
     const st = s.settings;
     const days = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
-    c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="sso">Connexion unique</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button></div><div id="tab"></div></div>`;
+    c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="sso">Connexion unique</button><button data-t="agt">Agents</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button></div><div id="tab"></div></div>`;
     const T = {
       gen: () => `<div class="panel"><div class="bd form c2">
         <label class="f">Organisation<input class="input" id="org" value="${esc(st.org_name)}"></label>
@@ -240,6 +240,7 @@
         <label class="sw full"><input type="checkbox" id="sso_en" ${o.enforce ? "checked" : ""}> SSO obligatoire : mot de passe local réservé aux comptes de secours (« break-glass »)</label>
         <div class="full" id="ssor"></div>
         <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`; },
+      agt: () => `<div class="panel"><div class="hd"><h3>Politiques des agents natifs</h3><div class="sp"><select class="input" id="pg" style="width:220px"></select></div></div><div class="bd form c2" id="pform"><span class="spin"></span></div></div>`,
       usr: () => `<div class="panel"><div class="hd"><h3>Utilisateurs</h3><div class="sp"><button class="btn pri" id="addu">${icon.plus} Nouvel utilisateur</button></div></div><div class="bd" id="ul">${SAF.table([{ h: "Identifiant", f: (u) => `<b>${esc(u.username)}</b><div class="muted" style="font-size:12px">${esc(u.name)} ${esc(u.email)}</div>` }, { h: "Rôle", f: (u) => `<span class="chip">${esc(SAF.ROLE_FR[u.role])}</span>` }, { h: "Dernière connexion", f: (u) => SAF.ago(u.last_login) }, { h: "Authentification", f: (u) => (u.sso ? `<span class="st resolved">SSO</span>` : u.mfa_enabled ? `<span class="st resolved">TOTP</span>` : `<span class="st acknowledged">MFA non activé</span>`) + (u.break_glass ? ` <span class="chip" title="Mot de passe conservé si le SSO est obligatoire">secours</span>` : "") }, { h: "État", f: (u) => (u.disabled ? `<span class="st new" title="${esc(u.disabled_reason || "")}">Désactivé</span>` : u.locked ? `<span class="st new">Verrouillé</span>` : u.must_change ? `<span class="st acknowledged">Mot de passe à changer</span>` : `<span class="st resolved">Actif</span>`) }], users, { click: true })}</div></div>`,
       sec: () => `<div class="panel"><div class="hd"><h3>Secrets d'enrôlement par groupe</h3><div class="sp"><button class="btn pri" id="adds">${icon.plus} Nouveau groupe</button></div></div><div class="bd">${SAF.table([{ h: "Groupe", f: (x) => `<b>${esc(x.group)}</b>` }, { h: "Nom", f: (x) => esc(x.name) }, { h: "Secret", f: (x) => (x.revoked ? `<span class="muted">révoqué</span>` : `<span class="mono" style="font-size:11.5px">${esc(x.secret.slice(0, 6))}••••••••</span> <button class="icon-btn" style="display:inline-grid" data-copy="${esc(x.secret)}">${icon.copy}</button>`) }, { h: "Créé", f: (x) => `${SAF.fmtDate(x.created_at)} · ${esc(x.created_by)}` }, { h: "", f: (x) => (x.revoked ? "" : `<button class="btn sm danger" data-rv="${esc(x.id)}">Révoquer</button>`) }], secrets)}</div></div>`,
     };
@@ -286,6 +287,36 @@
         $("#addw", c).addEventListener("click", () => { collectWh(); webhooks.push({ name: "", kind: "teams", url: "", min_severity: "high", enabled: true }); drawWh(); });
         $("#testw", c).addEventListener("click", async () => { try { await SAF.post("/api/settings/test-webhook"); SAF.toast("Test envoyé", "Enregistrez d'abord vos webhooks.", "ok"); } catch (e) { SAF.err(e); } });
       }
+      if (t === "agt") SAF.get("/api/agent-policies").then((d) => {
+        const sel = $("#pg", c);
+        sel.innerHTML = d.groups.map((g) => `<option value="${esc(g)}">${g === "*" ? "Tous les groupes (défaut)" : "Groupe " + esc(g)}</option>`).join("");
+        const draw = () => {
+          const g = sel.value, p = d.policies[g] || d.policies["*"];
+          const until = p.paused_until > Date.now() / 1000 ? new Date(p.paused_until * 1000).toISOString().slice(0, 16) : "";
+          $("#pform", c).innerHTML = `<p class="hint full" style="margin:0">${d.policies[g] ? "" : "Ce groupe hérite de la politique par défaut : enregistrer crée une politique propre au groupe. "}Signée par la plateforme et vérifiée par chaque agent ; toute réduction de la surveillance est soumise au principe des quatre yeux.${p.updated_by ? ` Dernière modification : ${esc(p.updated_by)}, ${SAF.fmtDate(p.updated_at)}.` : ""}</p>
+            <label class="f">Analyse d'intégrité de rattrapage (minutes)<input class="input" type="number" id="psm" min="5" max="10080" value="${p.scan_minutes}"></label>
+            <label class="f">Débit maximal de hachage (Mo/s)<input class="input" type="number" id="psb" min="1" max="2000" value="${p.scan_mbps}"></label>
+            <label class="f">Taille maximale hachée (Mo)<input class="input" type="number" id="phm" min="1" max="4096" value="${p.hash_max_mb}"></label>
+            <label class="f">Regroupement des rafales (ms)<input class="input" type="number" id="pdb" min="100" max="60000" value="${p.debounce_ms}"></label>
+            <label class="f">Télémétrie (secondes)<input class="input" type="number" id="pss" min="15" max="3600" value="${p.status_seconds}"></label>
+            <label class="f">Attribution Windows (audit 4663)<select class="input" id="pwa"><option value="auto" ${p.windows_audit !== "off" ? "selected" : ""}>Activée (SACL fusionnée, réversible)</option><option value="off" ${p.windows_audit === "off" ? "selected" : ""}>Désactivée</option></select></label>
+            <label class="sw full"><input type="checkbox" id="ptp" ${p.tamper_protection ? "checked" : ""}> Protection contre l'arrêt (Windows : les administrateurs locaux ne peuvent ni arrêter ni reconfigurer le service)</label>
+            <label class="f">Suspendre la surveillance jusqu'au (maintenance, 72 h max)<input class="input" type="datetime-local" id="ppu" value="${until}"></label>
+            <label class="f full">Exclusions supplémentaires (un motif par ligne, notation %/%%)<textarea class="input mono" id="pex" placeholder="/var/lib/app/cache/%%">${esc((p.extra_excludes || []).join("\n"))}</textarea></label>
+            <div class="full row"><button class="btn pri" id="psave">Enregistrer et signer</button>${sel.value !== "*" ? `<button class="btn" id="pscan">Analyse complète sur le groupe</button><button class="btn" id="pupg">Mettre à jour les agents du groupe</button>` : ""}</div>`;
+          $("#psave", c).addEventListener("click", async () => {
+            const pu = $("#ppu", c).value;
+            const body = { group: g, policy: { scan_minutes: +$("#psm", c).value, scan_mbps: +$("#psb", c).value, hash_max_mb: +$("#phm", c).value, debounce_ms: +$("#pdb", c).value, status_seconds: +$("#pss", c).value,
+              windows_audit: $("#pwa", c).value, tamper_protection: $("#ptp", c).checked, paused_until: pu ? Math.floor(new Date(pu).getTime() / 1000) : 0, extra_excludes: $("#pex", c).value.split("\n") } };
+            try { const r = await SAF.put("/api/agent-policies", body); if (r && r.approval) { SAF.toast("Soumis à approbation", "Un second administrateur doit valider.", "info"); } else { d.policies[g] = r; SAF.toast("Politique signée et publiée", "Appliquée par les agents sous 60 s.", "ok"); draw(); } } catch (e) { SAF.err(e); }
+          });
+          const bulk = async (kind) => { try { const r = await SAF.post("/api/agents/command", { kind, group: g }); SAF.toast(`${r.queued} agent(s) ciblé(s)`, "Commande signée en file.", "ok"); } catch (e) { SAF.err(e); } };
+          $("#pscan", c)?.addEventListener("click", () => bulk("scan"));
+          $("#pupg", c)?.addEventListener("click", () => bulk("upgrade"));
+        };
+        sel.addEventListener("change", draw);
+        draw();
+      });
       if (t === "ia") $("#aitest", c).addEventListener("click", async () => {
         const out = $("#aires", c);
         out.innerHTML = `<div class="row"><span class="spin"></span><span class="hint">Interrogation du modèle (enregistrez d'abord vos réglages)…</span></div>`;

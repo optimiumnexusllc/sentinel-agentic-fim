@@ -325,7 +325,7 @@
         <dt>Actif</dt><dd>${esc(e.hostname)} (${esc(e.group)})</dd><dt>Catégorie</dt><dd>${esc(e.category)} — criticité ${e.criticality}/4</dd>
         <dt>Action brute</dt><dd class="mono">${esc(e.raw_action || "—")}</dd>${e.old_path ? `<dt>Ancien chemin</dt><dd class="path">${esc(e.old_path)}</dd>` : ""}
         <dt>Processus</dt><dd class="mono">${esc(e.process || "—")}${e.pid ? " (pid " + e.pid + ")" : ""}</dd>
-        ${e.cmdline ? `<dt>Ligne de commande</dt><dd class="mono">${esc(e.cmdline)}</dd>` : ""}${e.parent_process ? `<dt>Processus parent</dt><dd class="mono">${esc(e.parent_process)}</dd>` : ""}
+        ${e.cmdline ? `<dt>Ligne de commande</dt><dd class="mono">${esc(e.cmdline)}</dd>` : ""}${e.parent_process ? `<dt>Processus parent</dt><dd class="mono">${esc(e.parent_process)}</dd>` : ""}${e.process_sha256 ? `<dt>Empreinte du programme</dt><dd class="mono" style="font-size:11px">${esc(e.process_sha256)}</dd>` : ""}${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
         <dt>Compte</dt><dd>${esc(e.user || "—")} ${e.uid ? `<span class="muted mono">uid ${esc(e.uid)}</span>` : ""}</dd>
         ${e.container ? `<dt>Conteneur</dt><dd class="mono">${esc(e.container)}</dd>` : ""}
         <dt>SHA-256</dt><dd class="mono">${esc(e.sha256 || "—")}${e.reputation ? ` <span class="${e.reputation === "malicious" ? "sev critical" : "st resolved"}">${e.reputation === "malicious" ? "IOC connu" : "empreinte de confiance"}</span>` : ""}</dd>

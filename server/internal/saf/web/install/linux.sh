@@ -49,7 +49,8 @@ if [ -n "${SAF_PACKAGE:-}" ]; then
 else
   curl -fsS --cacert /etc/sentinel-fim/ca.pem "${BASE}/download/${PKG}" -o "$TMP/agent.tgz"
 fi
-tar -xzf "$TMP/agent.tgz" -C /
+# --keep-directory-symlink: never replace /lib, /bin… symlinks of merged-/usr systems
+tar --keep-directory-symlink --no-overwrite-dir -xzf "$TMP/agent.tgz" -C /
 echo "    version $(cat /opt/sentinel-fim/VERSION)"
 
 echo "==> Configuration"

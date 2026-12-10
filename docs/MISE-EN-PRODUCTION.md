@@ -8,11 +8,13 @@ Le produit est complet fonctionnellement et testé dans l'environnement de déve
 | Domaine | Preuve |
 |---|---|
 | Serveur, console, moteur, agents, IA, conformité | 32 suites de tests automatisés (détecteur de concurrence actif), parc simulé de 16 hôtes |
-| Agent natif Linux | exécuté réellement contre le serveur : enrôlement, détection temps réel attribuée au processus, changement fait agent arrêté, référence signée automatique de 1 400 fichiers, capture de contenu, investigations ; installation par la commande de la console avec TLS épinglé |
+| Agent natif Linux | exécuté réellement contre le serveur : enrôlement, détection temps réel attribuée au processus (écritures, **créations et suppressions** avec empreinte du programme), changement fait agent arrêté, référence signée automatique de 1 400 fichiers, capture de contenu, investigations ; installation par la commande de la console avec TLS épinglé |
+| Gestion des agents | exécutée réellement sur l'agent Linux : politique signée appliquée, commandes signées (diagnostic, analyse, **mise à jour à distance 1.2.0 → 1.2.1** avec vérification d'empreinte), télémétrie, alerte d'arrêt du service, alerte d'altération de l'état scellé, effacement du secret d'enrôlement |
+| Agent natif Windows | compilé et testé unitairement (fusion SACL, lecture des événements 4663, chiffrement des secrets) ; **non exécuté sur un vrai Windows** dans l'environnement de développement : recette `e2e-native` (attribution, commandes, protection contre l'arrêt, nettoyage de l'audit) |
 | Agent osquery réel | enrôlement, détection, référence de 6 646 fichiers vérifiée avec OpenSSL, dérive |
 | SSO OIDC, MFA QR code | parcours complet et 9 attaques refusées ; QR code décodé par deux lecteurs indépendants |
 | Pages de paiement | client synthétique Chromium réel, sentinelle dans trois navigateurs réels via le collecteur DMZ |
-| IA on-premise | boucle d'outils complète contre un serveur simulé et sur un agent réel |
+| IA on-premise | boucle d'outils complète contre un serveur d'inférence simulé et sur un agent réel ; **pas encore contre un vrai modèle** (téléchargement des poids bloqué dans l'environnement de développement) : workflow `e2e-llm` |
 | Conformité des politiques | options osqueryd et TracingPolicy Tetragon validées contre les sources épinglées |
 
 ## 2. Bloquant avant production

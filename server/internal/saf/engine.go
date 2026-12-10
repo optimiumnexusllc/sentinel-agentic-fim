@@ -595,7 +595,11 @@ func (a *App) upsertAlert(h *Host, e *Event, st *Settings) (*Alert, bool) {
 		if verb == "" {
 			verb = "modification"
 		}
-		title = strings.ToUpper(verb[:1]) + verb[1:] + " non autorisée — " + e.Category
+		adj := " non autorisée — "
+		if verb == "déplacement" || verb == "changement d'attributs" {
+			adj = " non autorisé — " // masculine nouns
+		}
+		title = strings.ToUpper(verb[:1]) + verb[1:] + adj + e.Category
 	}
 	now := time.Now().UTC()
 	al := &Alert{

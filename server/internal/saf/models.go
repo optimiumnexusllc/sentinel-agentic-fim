@@ -11,34 +11,38 @@ import (
 )
 
 type Host struct {
-	ID               string            `json:"id"`
-	NodeKeyHash      string            `json:"node_key_hash,omitempty"`
-	RelayTokenHash   string            `json:"relay_token_hash,omitempty"`
-	HostIdentifier   string            `json:"host_identifier"`
-	Hostname         string            `json:"hostname"`
-	Platform         string            `json:"platform"` // linux | windows | darwin
-	OSName           string            `json:"os_name"`
-	OSVersion        string            `json:"os_version"`
-	AgentVersion     string            `json:"agent_version"`
-	HardwareModel    string            `json:"hardware_model,omitempty"`
-	CPU              string            `json:"cpu,omitempty"`
-	MemoryBytes      int64             `json:"memory_bytes,omitempty"`
-	Group            string            `json:"group"`
-	Tags             []string          `json:"tags"`
-	IP               string            `json:"ip"`
-	EnrolledAt       time.Time         `json:"enrolled_at"`
-	LastSeen         time.Time         `json:"last_seen"`
-	LastConfigAt     time.Time         `json:"last_config_at"`
-	RealtimeSensor   bool              `json:"realtime_sensor"`      // Tetragon relay attached
-	AgentKind        string            `json:"agent_kind,omitempty"` // native (SENTINEL agent) | osquery
-	Preflight        *preflight.Report `json:"preflight,omitempty"`  // eBPF sensor readiness (relay)
-	RealtimeLastSeen time.Time         `json:"realtime_last_seen"`
-	RealtimeVersion  string            `json:"realtime_version,omitempty"`
-	Criticality      int               `json:"criticality"` // 1..4 business criticality of the asset
-	Owner            string            `json:"owner,omitempty"`
-	Meta             map[string]string `json:"meta,omitempty"`
-	HealthAlertID    string            `json:"health_alert_id,omitempty"` // open "agent silent" alert (PCI 10.7.2)
-	Virtual          bool              `json:"virtual,omitempty"`         // e.g. monitored payment page
+	ID                 string            `json:"id"`
+	NodeKeyHash        string            `json:"node_key_hash,omitempty"`
+	RelayTokenHash     string            `json:"relay_token_hash,omitempty"`
+	HostIdentifier     string            `json:"host_identifier"`
+	Hostname           string            `json:"hostname"`
+	Platform           string            `json:"platform"` // linux | windows | darwin
+	OSName             string            `json:"os_name"`
+	OSVersion          string            `json:"os_version"`
+	AgentVersion       string            `json:"agent_version"`
+	HardwareModel      string            `json:"hardware_model,omitempty"`
+	CPU                string            `json:"cpu,omitempty"`
+	MemoryBytes        int64             `json:"memory_bytes,omitempty"`
+	Group              string            `json:"group"`
+	Tags               []string          `json:"tags"`
+	IP                 string            `json:"ip"`
+	EnrolledAt         time.Time         `json:"enrolled_at"`
+	LastSeen           time.Time         `json:"last_seen"`
+	LastConfigAt       time.Time         `json:"last_config_at"`
+	RealtimeSensor     bool              `json:"realtime_sensor"`        // Tetragon relay attached
+	AgentKind          string            `json:"agent_kind,omitempty"`   // native (SENTINEL agent) | osquery
+	AgentStatus        map[string]any    `json:"agent_status,omitempty"` // native agent telemetry
+	AgentStatusAt      time.Time         `json:"agent_status_at,omitempty"`
+	AgentCommands      []AgentCommand    `json:"agent_commands,omitempty"`
+	AgentTamperAlerted bool              `json:"agent_tamper_alerted,omitempty"`
+	Preflight          *preflight.Report `json:"preflight,omitempty"` // eBPF sensor readiness (relay)
+	RealtimeLastSeen   time.Time         `json:"realtime_last_seen"`
+	RealtimeVersion    string            `json:"realtime_version,omitempty"`
+	Criticality        int               `json:"criticality"` // 1..4 business criticality of the asset
+	Owner              string            `json:"owner,omitempty"`
+	Meta               map[string]string `json:"meta,omitempty"`
+	HealthAlertID      string            `json:"health_alert_id,omitempty"` // open "agent silent" alert (PCI 10.7.2)
+	Virtual            bool              `json:"virtual,omitempty"`         // e.g. monitored payment page
 }
 
 type EnrollSecret struct {
@@ -178,6 +182,7 @@ type Event struct {
 	ParentProc  string    `json:"parent_process,omitempty"`
 	Cmdline     string    `json:"cmdline,omitempty"`
 	Container   string    `json:"container,omitempty"`
+	ProcessSHA  string    `json:"process_sha256,omitempty"` // fingerprint of the writing executable
 	Blocked     bool      `json:"blocked,omitempty"`
 	Authorized  bool      `json:"authorized"`
 	ChangeRef   string    `json:"change_ref,omitempty"`
@@ -493,45 +498,46 @@ type Webhook struct {
 }
 
 type Settings struct {
-	OrgName         string      `json:"org_name"`
-	RiskThreshold   int         `json:"risk_threshold"`
-	BusinessStart   int         `json:"business_start"` // hour, local
-	BusinessEnd     int         `json:"business_end"`
-	BusinessDays    []int       `json:"business_days"` // 1=Mon..7=Sun
-	Timezone        string      `json:"timezone"`
-	AggregateMins   int         `json:"aggregate_minutes"`
-	RetentionDays   int         `json:"retention_days"`
-	Webhooks        []Webhook   `json:"webhooks"`
-	SyslogAddr      string      `json:"syslog_addr"`  // host:port
-	SyslogProto     string      `json:"syslog_proto"` // udp | tcp
-	ITSMToken       string      `json:"itsm_token"`
-	AutoInvestigate bool        `json:"auto_investigate"`
-	LLMEndpoint     string      `json:"llm_endpoint"` // OpenAI-compatible, on-premise
-	LLMModel        string      `json:"llm_model"`
-	LLMKey          string      `json:"llm_key"`          // sealed at rest
-	LLMProvider     string      `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
-	LLMCA           string      `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
-	LLMTimeoutSec   int         `json:"llm_timeout_sec"`
-	LLMMaxSteps     int         `json:"llm_max_steps"`
-	LLMConcurrency  int         `json:"llm_concurrency"`
-	LLMMinSeverity  string      `json:"llm_min_severity"` // automatic investigation threshold
-	LLMHostChecks   bool        `json:"llm_host_checks"`  // allow read-only live checks on endpoints
-	LLMPseudonymize bool        `json:"llm_pseudonymize"`
-	LiveQuery       bool        `json:"live_query"`
-	UpdatedAt       time.Time   `json:"updated_at"`
-	SchemaVersion   int         `json:"schema_version"`
-	SyslogCA        string      `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
-	HealthMinutes   int         `json:"health_minutes"`      // agent silence before a 10.7.2 alert
-	RequireMFA      bool        `json:"require_mfa"`         // PCI DSS 8.4.2
-	FourEyes        bool        `json:"four_eyes"`           // segregation of duties
-	AutoPromote     bool        `json:"auto_promote"`        // fold approved changes into baselines
-	ContentMaxKB    int         `json:"content_max_kb"`      // max size of captured text files
-	KeepSuppressed  bool        `json:"keep_suppressed"`
-	SSO             SSOSettings `json:"sso"`
-	AutoBaseline    bool        `json:"auto_baseline"` // signed baseline at first enrolment
-	BrowserPath     string      `json:"browser_path"`  // Chromium for runtime page analysis
-	BrowserProxy    string      `json:"browser_proxy"` // egress proxy used by that browser
-	Collectors      []Collector `json:"collectors"`    // DMZ report collectors (pulled)
+	OrgName         string                 `json:"org_name"`
+	RiskThreshold   int                    `json:"risk_threshold"`
+	BusinessStart   int                    `json:"business_start"` // hour, local
+	BusinessEnd     int                    `json:"business_end"`
+	BusinessDays    []int                  `json:"business_days"` // 1=Mon..7=Sun
+	Timezone        string                 `json:"timezone"`
+	AggregateMins   int                    `json:"aggregate_minutes"`
+	RetentionDays   int                    `json:"retention_days"`
+	Webhooks        []Webhook              `json:"webhooks"`
+	SyslogAddr      string                 `json:"syslog_addr"`  // host:port
+	SyslogProto     string                 `json:"syslog_proto"` // udp | tcp
+	ITSMToken       string                 `json:"itsm_token"`
+	AutoInvestigate bool                   `json:"auto_investigate"`
+	LLMEndpoint     string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
+	LLMModel        string                 `json:"llm_model"`
+	LLMKey          string                 `json:"llm_key"`          // sealed at rest
+	LLMProvider     string                 `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
+	LLMCA           string                 `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
+	LLMTimeoutSec   int                    `json:"llm_timeout_sec"`
+	LLMMaxSteps     int                    `json:"llm_max_steps"`
+	LLMConcurrency  int                    `json:"llm_concurrency"`
+	LLMMinSeverity  string                 `json:"llm_min_severity"` // automatic investigation threshold
+	LLMHostChecks   bool                   `json:"llm_host_checks"`  // allow read-only live checks on endpoints
+	LLMPseudonymize bool                   `json:"llm_pseudonymize"`
+	LiveQuery       bool                   `json:"live_query"`
+	UpdatedAt       time.Time              `json:"updated_at"`
+	SchemaVersion   int                    `json:"schema_version"`
+	SyslogCA        string                 `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
+	HealthMinutes   int                    `json:"health_minutes"`      // agent silence before a 10.7.2 alert
+	RequireMFA      bool                   `json:"require_mfa"`         // PCI DSS 8.4.2
+	FourEyes        bool                   `json:"four_eyes"`           // segregation of duties
+	AutoPromote     bool                   `json:"auto_promote"`        // fold approved changes into baselines
+	ContentMaxKB    int                    `json:"content_max_kb"`      // max size of captured text files
+	KeepSuppressed  bool                   `json:"keep_suppressed"`
+	SSO             SSOSettings            `json:"sso"`
+	AgentPolicies   map[string]AgentPolicy `json:"agent_policies,omitempty"` // native agents, per group ("*" = default)
+	AutoBaseline    bool                   `json:"auto_baseline"`            // signed baseline at first enrolment
+	BrowserPath     string                 `json:"browser_path"`             // Chromium for runtime page analysis
+	BrowserProxy    string                 `json:"browser_proxy"`            // egress proxy used by that browser
+	Collectors      []Collector            `json:"collectors"`               // DMZ report collectors (pulled)
 }
 
 type AuditEntry struct {

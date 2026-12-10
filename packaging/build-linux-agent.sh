@@ -32,7 +32,7 @@ TETDIR=$(find "$WORK/tet" -maxdepth 1 -mindepth 1 -type d | head -1)
 
 S="$WORK/stage"
 install -d "$S/opt/sentinel-fim/bin" "$S/opt/sentinel-fim/sbin" "$S/opt/sentinel-fim/lib/sensor" "$S/opt/sentinel-fim/share" \
-  "$S/opt/sentinel-fim/LICENSES" "$S/etc/sentinel-fim/sensor.conf.d" "$S/etc/sentinel-fim/policies" "$S/lib/systemd/system"
+  "$S/opt/sentinel-fim/LICENSES" "$S/etc/sentinel-fim/sensor.conf.d" "$S/etc/sentinel-fim/policies" "$S/usr/lib/systemd/system"
 
 echo "==> Agent d'inventaire (osquery, renommé)"
 install -m 0755 "$WORK/osq/opt/osquery/bin/osqueryd" "$S/opt/sentinel-fim/bin/sentinel-fim-agentd"
@@ -68,7 +68,7 @@ echo "==> Relais (propriétaire)"
     -o "$S/opt/sentinel-fim/bin/sentinel-fim-relay" ./cmd/sentinel-fim-relay )
 
 install -m 0755 "$ROOT/packaging/linux/sentinel-fim-configure" "$S/opt/sentinel-fim/sbin/sentinel-fim-configure"
-install -m 0644 "$ROOT"/packaging/linux/systemd/*.service "$S/lib/systemd/system/"
+install -m 0644 "$ROOT"/packaging/linux/systemd/*.service "$S/usr/lib/systemd/system/"
 
 echo "==> Licences et mentions"
 UP="$ROOT/upstream"

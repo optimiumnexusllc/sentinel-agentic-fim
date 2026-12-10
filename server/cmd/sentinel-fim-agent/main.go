@@ -5,6 +5,9 @@
 //   sentinel-fim-agent service   [-config f]   Windows service entry point
 //   sentinel-fim-agent selftest  [-config f]   acceptance checks, exit code 0/1
 //   sentinel-fim-agent scan      [-config f]   one integrity scan, then exit
+//   sentinel-fim-agent status    [-config f]   service state and live telemetry
+//   sentinel-fim-agent install | uninstall | start | stop   service management
+//   sentinel-fim-agent audit-restore            remove the Windows audit entries added
 //   sentinel-fim-agent version
 
 package main
@@ -35,7 +38,7 @@ func defaultConfig() string {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|version [-config fichier]\n", agent.Version)
+	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|status|install|uninstall|start|stop|audit-restore|version [-config fichier]\n", agent.Version)
 	os.Exit(2)
 }
 
@@ -51,9 +54,31 @@ func main() {
 		fmt.Printf("sentinel-fim-agent %s %s/%s\n", agent.Version, runtime.GOOS, runtime.GOARCH)
 		return
 	}
+	switch cmd {
+	case "install":
+		exe, _ := os.Executable()
+		must(agent.ServiceInstall(exe, *cfgPath), "service installé")
+		return
+	case "uninstall":
+		cfg, _ := agent.LoadConfig(*cfgPath)
+		if cfg != nil {
+			agent.RestoreAudit(cfg.DataDir)
+		}
+		must(agent.ServiceUninstall(), "service désinstallé (audit Windows restauré)")
+		return
+	case "start":
+		must(agent.ServiceStart(), "service démarré")
+		return
+	case "stop":
+		must(agent.ServiceStop(), "service arrêté (l'arrêt est signalé à la console)")
+		return
+	}
 	cfg, err := agent.LoadConfig(*cfgPath)
 	if err != nil {
 		log.Fatalf("configuration : %v", err)
+	}
+	if err := agent.CheckPermissions(*cfgPath, cfg.SecretFile, cfg.CAFile, cfg.DataDir); err != nil {
+		log.Fatalf("sécurité : %v", err)
 	}
 	if cfg.LogFile != "" {
 		os.MkdirAll(filepath.Dir(cfg.LogFile), 0o700)
@@ -85,6 +110,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		a.SetPassive()
 		ctx := context.Background()
 		if _, err := a.FetchConfig(ctx); err != nil {
 			log.Fatalf("configuration du serveur : %v", err)
@@ -95,9 +121,25 @@ func main() {
 		fmt.Printf("%d fichier(s) vérifié(s) en %s\n", n, time.Since(t0).Round(time.Millisecond))
 	case "selftest":
 		os.Exit(selftest(cfg))
+	case "status":
+		fmt.Printf("service : %s\n", agent.ServiceState())
+		if b, err := os.ReadFile(filepath.Join(cfg.DataDir, "status.json")); err == nil {
+			fmt.Println(string(b))
+		} else {
+			fmt.Println("télémétrie locale indisponible (agent jamais démarré ?)")
+		}
+	case "audit-restore":
+		must(agent.RestoreAudit(cfg.DataDir), "entrées d'audit retirées, stratégie d'audit restaurée")
 	default:
 		usage()
 	}
+}
+
+func must(err error, ok string) {
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(ok)
 }
 
 func selfHash() string {
@@ -125,13 +167,19 @@ func selftest(cfg *agent.Config) int {
 		fmt.Printf("  [%s] %-34s %s\n", st, label, detail)
 	}
 	fmt.Printf("SENTINEL-AGENTIC-FIM agent %s — contrôle de recette\n\n", agent.Version)
-	_, err := os.Stat(cfg.SecretFile)
-	line(err == nil, "Secret d'enrôlement", cfg.SecretFile)
+	if _, err := os.Stat(cfg.SecretFile); err == nil {
+		line(true, "Secret d'enrôlement", cfg.SecretFile)
+	} else if _, err := os.Stat(filepath.Join(cfg.DataDir, "node_key")); err == nil {
+		line(true, "Secret d'enrôlement", "agent déjà enrôlé, secret effacé (attendu)")
+	} else {
+		line(false, "Secret d'enrôlement", cfg.SecretFile+" absent et agent non enrôlé")
+	}
 	a, err := agent.New(cfg)
 	line(err == nil, "Autorité du serveur (TLS épinglé)", fmt.Sprint(nzErr(err, cfg.CAFile)))
 	if err != nil {
 		return 1
 	}
+	a.SetPassive()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	_, err = a.FetchConfig(ctx)
