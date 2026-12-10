@@ -23,7 +23,7 @@ Deux éditions d'agent sont fournies. Elles parlent le même protocole et sont g
 | Politique centrale signée, commandes à distance, télémétrie | **oui** (Ed25519) | configuration osquery |
 | Protection contre l'arrêt (Windows) | **oui** | non |
 
-Recommandation : agent natif partout ; édition osquery + Tetragon sur les serveurs Linux où le **blocage** temps réel est exigé.
+Recommandation : agent natif partout (seule édition validée sous Windows) ; édition osquery + Tetragon sur les serveurs Linux où le **blocage** temps réel est exigé.
 
 ## Paquets
 
@@ -95,7 +95,7 @@ Impact : priorité CPU et E/S basses, plafond CPU 25 % et mémoire 512 Mo (syste
 
 ## Limites connues
 
-- Windows : l'attribution repose sur le journal de sécurité ; s'il est saturé ou purgé, les événements restent détectés mais sans auteur. Dimensionner le journal Security (≥ 256 Mo recommandé). L'agent Windows n'a pas encore été exécuté sur un vrai Windows dans cette livraison : la recette `e2e-native` (GitHub Actions, windows-latest) doit passer avant la production.
+- Windows : l'attribution repose sur le journal de sécurité ; s'il est saturé ou purgé, les événements restent détectés mais sans auteur. Dimensionner le journal Security (≥ 256 Mo recommandé). Recette `e2e-native` réussie sur Windows Server 2022 et 2025 (attribution, commandes signées, protection contre l'arrêt, nettoyage de l'audit).
 - Linux : un processus très bref peut se terminer avant d'être identifié ; l'agent rapporte alors son nom et son **parent**. Sur un noyau antérieur à 5.1, créations et suppressions ne sont pas attribuées.
 - Linux : root peut arrêter le service (alerte émise) ; seul un module de sécurité (SELinux/AppArmor) ou l'édition eBPF empêche cela.
 - macOS : non couvert par l'agent natif (édition osquery disponible).
