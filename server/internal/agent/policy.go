@@ -12,6 +12,7 @@ package agent
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -113,21 +114,20 @@ func (a *Agent) applyPolicy(ctx context.Context, p *Policy) {
 	if a.passive { // selftest, one-shot scan: never act on the service or run commands
 		return
 	}
+	if b, err := os.ReadFile(filepath.Join(a.cfg.DataDir, "unprotected")); err == nil {
+		if hmac.Equal([]byte(strings.TrimSpace(string(b))), []byte(a.unprotectToken(p.Version))) {
+			a.runCommands(ctx, p) // protection lifted by a signed command for this policy version
+			return
+		}
+		os.Remove(filepath.Join(a.cfg.DataDir, "unprotected"))
+		old.Version = 0 // new policy: re-apply the protection setting
+	}
 	if p.Tamper != old.Tamper || old.Version == 0 {
 		if err := setTamperProtection(p.Tamper); err != nil {
 			log.Printf("protection contre l'arrêt : %v", err)
 		}
 	}
-	for _, c := range p.Commands {
-		if a.commandDone(c.ID) {
-			continue
-		}
-		if c.Expires > 0 && time.Now().Unix() > c.Expires {
-			a.ackCommand(ctx, c, "expired", "commande expirée")
-			continue
-		}
-		go a.runCommand(ctx, c)
-	}
+	a.runCommands(ctx, p)
 }
 
 func clampI(v, lo, hi int) int {
@@ -184,7 +184,12 @@ func (a *Agent) runCommand(ctx context.Context, c Command) {
 		err := RestoreAudit(a.cfg.DataDir)
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "audit et SACL d'origine restaurés"))
 	case "unprotect":
+		// lifted until the next policy version (survives restarts: uninstall,
+		// maintenance), then the group policy applies again
 		err := setTamperProtection(false)
+		if err == nil {
+			writeFileAtomic(filepath.Join(a.cfg.DataDir, "unprotected"), []byte(a.unprotectToken(a.Policy().Version)), 0o600)
+		}
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "protection contre l'arrêt levée"))
 	case "restart":
 		a.ackCommand(ctx, c, "done", "redémarrage")
@@ -326,3 +331,25 @@ func (a *Agent) writeLocalStatus() {
 // SetPassive makes this instance ignore remote commands and service settings
 // (used by selftest and the one-shot scan, which run beside the service).
 func (a *Agent) SetPassive() { a.passive = true }
+
+func (a *Agent) runCommands(ctx context.Context, p *Policy) {
+	for _, c := range p.Commands {
+		if a.commandDone(c.ID) {
+			continue
+		}
+		if c.Expires > 0 && time.Now().Unix() > c.Expires {
+			a.ackCommand(ctx, c, "expired", "commande expirée")
+			continue
+		}
+		go a.runCommand(ctx, c)
+	}
+}
+
+// unprotectToken seals the "protection lifted" marker with the agent's key:
+// a local administrator cannot forge it to keep the service unprotected
+// after a reboot.
+func (a *Agent) unprotectToken(version int64) string {
+	m := hmac.New(sha256.New, a.stateKey())
+	m.Write([]byte(fmt.Sprintf("sentinel-unprotect-v1|%d", version)))
+	return fmt.Sprintf("%d|%x", version, m.Sum(nil))
+}
