@@ -178,16 +178,16 @@ Les pages de paiement sont surveillées sous trois angles :
 
 ## Validé en conditions réelles
 
-Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **10/12/2026, version 1.4.1** (toutes les recettes réussies).
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **10/12/2026, version 1.5.0** (toutes les recettes réussies).
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
-| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
+| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
-| `e2e-directory` | Ubuntu 24.04 | **Annuaires réels** : OpenLDAP (LDAPS, StartTLS, LDAP en clair refusé) et **contrôleur de domaine Active Directory** (Samba AD DC) : groupes imbriqués, administrateurs du domaine, comptes désactivés, mauvais mot de passe, injection de filtre ; hôte rattaché par SSSD, changement fait par un compte de l'annuaire via `sudo` attribué à la personne réelle et enrichi par l'annuaire | ⏳ |
+| `e2e-directory` | Ubuntu 24.04 | **Annuaires réels** : OpenLDAP (LDAPS, StartTLS, LDAP en clair refusé) et **contrôleur de domaine Active Directory** (Samba AD DC) : groupes imbriqués, administrateurs du domaine, comptes désactivés, mauvais mot de passe, injection de filtre ; hôte rattaché par SSSD, changement fait par un compte de l'annuaire via `sudo` attribué à la personne réelle et enrichi par l'annuaire | ✅ |
 | `e2e-windows` | Windows Server 2022, 2025 | Édition osquery sous Windows : MSI officiel, installation sous Windows PowerShell 5.1, service stable, détection NTFS, désinstallation | ✅ |
 
 Également vérifié pendant le développement :
