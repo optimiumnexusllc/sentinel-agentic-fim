@@ -79,7 +79,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -110,7 +110,11 @@ jobs:
       - name: Détection NTFS temps réel et registre
         shell: powershell
         run: |
-          Start-Sleep 40
+          # the first run learns the integrity state (hashing throttled at 40 MB/s): wait for its end
+          $log = 'C:\ProgramData\SENTINEL-FIM\log\agent.log'
+          for ($t = 0; $t -lt 120; $t++) { if (Select-String -Path $log -Pattern "tat d'int" -Quiet) { break }; Start-Sleep 5 }
+          Select-String -Path $log -Pattern "tat d'int" | Select-Object -Last 1 | ForEach-Object { $_.Line }
+          Start-Sleep 10
           Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e-native $(Get-Date -Format o)"
           python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --source agent --timeout 180
           if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Aucun événement fichier' }
