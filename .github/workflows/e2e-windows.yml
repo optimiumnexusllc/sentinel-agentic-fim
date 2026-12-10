@@ -80,7 +80,13 @@ jobs:
           Start-Sleep 60
           Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e $(Get-Date -Format o)"
           python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --timeout 300
-          if ($LASTEXITCODE) { Get-ChildItem C:\ProgramData\SENTINEL-FIM\log | ForEach-Object { Get-Content $_.FullName -Tail 30 }; throw 'Aucun événement NTFS reçu' }
+          if ($LASTEXITCODE) {
+            python tools\e2e\safctl.py hosts
+            (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\SentinelFimAgent).ImagePath
+            Get-ChildItem C:\ProgramData\SENTINEL-FIM -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+            Get-ChildItem C:\ProgramData\SENTINEL-FIM -Recurse -Include *.log, *.INFO, *.WARNING, *.ERROR, *.flags -File | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 30 }
+            Get-WinEvent -LogName Application -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'osquery|Sentinel' } | Format-List TimeCreated, Message
+            throw 'Aucun événement NTFS reçu' }
       - name: Désinstallation
         shell: powershell
         run: |

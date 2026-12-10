@@ -87,6 +87,7 @@ def main():
     sub.add_parser("host-preflight")
     c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
     sub.add_parser("agent-status")
+    sub.add_parser("hosts")
     a = ap.parse_args()
     login()
     if a.cmd == "deploy":
@@ -130,6 +131,11 @@ def main():
         _, fleet = call("GET", "/api/agents")
         for h in fleet or []:
             print(json.dumps({"host": h["hostname"], **(h.get("status") or {})}, ensure_ascii=False))
+    elif a.cmd == "hosts":
+        _, hosts = call("GET", "/api/hosts")
+        for h in hosts if isinstance(hosts, list) else hosts.get("hosts", []):
+            if not h.get("virtual"):
+                print(json.dumps({k: h.get(k) for k in ("hostname", "platform", "agent_kind", "last_seen", "agent_version", "health")}, ensure_ascii=False))
     elif a.cmd == "host-preflight":
         _, hosts = call("GET", "/api/hosts")
         for h in hosts if isinstance(hosts, list) else hosts.get("hosts", []):
