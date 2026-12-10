@@ -30,6 +30,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/brand", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Brand) })
 	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
 	mux.HandleFunc("POST /api/auth/mfa", a.apiLoginMFA)
+	mux.HandleFunc("GET /api/auth/sso", a.apiSSOInfo)
+	mux.HandleFunc("GET /api/auth/sso/login", a.apiSSOLogin)
+	mux.HandleFunc("GET /api/auth/sso/callback", a.apiSSOCallback)
 	mux.HandleFunc("GET /api/v1/agent/ca.pem", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-pem-file")
 		w.Write(a.caPEM)
@@ -51,6 +54,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/relay/enroll", a.relayEnroll)
 	mux.HandleFunc("GET /api/v1/relay/policy", a.relayPolicy)
 	mux.HandleFunc("POST /api/v1/relay/events", a.relayEvents)
+	mux.HandleFunc("POST /api/v1/relay/preflight", a.relayPreflight)
 
 	// --- ITSM inbound webhooks (token)
 	mux.HandleFunc("POST /api/itsm/{system}", a.itsmWebhook)
@@ -107,6 +111,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/baselines/{id}/verify", a.auth(R, a.apiBaselineVerify))
 	mux.HandleFunc("GET /api/baselines/{id}/export", a.auth(R, a.apiBaselineExport))
 	mux.HandleFunc("POST /api/baselines/{id}/promote", a.auth(A, a.apiBaselinePromote))
+	mux.HandleFunc("POST /api/baselines/{id}/golden", a.auth(D, a.apiBaselineGolden))
+	mux.HandleFunc("GET /api/baselines/{id}/compare", a.auth(R, a.apiBaselineCompare))
 	mux.HandleFunc("POST /api/alerts/{id}/promote", a.auth(A, a.apiAlertPromote))
 	mux.HandleFunc("GET /api/signing-key", a.auth(R, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-pem-file")
@@ -131,6 +137,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", a.auth(D, a.apiSettingsSave))
 	mux.HandleFunc("POST /api/settings/test-webhook", a.auth(D, a.apiTestWebhook))
 	mux.HandleFunc("GET /api/users", a.auth(D, a.apiUsers))
+	mux.HandleFunc("POST /api/settings/sso/test", a.auth(D, a.apiSSOTest))
 	mux.HandleFunc("POST /api/users", a.auth(D, a.apiUserSave))
 	mux.HandleFunc("PUT /api/users/{id}", a.auth(D, a.apiUserSave))
 	mux.HandleFunc("DELETE /api/users/{id}", a.auth(D, a.apiUserDelete))
@@ -152,6 +159,11 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/pages/{id}", a.auth(D, a.apiPageDelete))
 	mux.HandleFunc("POST /api/pages/{id}/scan", a.auth(A, a.apiPageScan))
 	mux.HandleFunc("POST /api/pages/{id}/script", a.auth(A, a.apiPageScript))
+	mux.HandleFunc("POST /api/pages/{id}/runtime", a.auth(A, a.apiPageRuntime))
+	mux.HandleFunc("POST /api/pages/{id}/origin", a.auth(A, a.apiPageOrigin))
+	mux.HandleFunc("GET /api/collectors", a.auth(R, a.apiCollectors))
+	mux.HandleFunc("POST /guard/{token}", a.guardReport)
+	mux.HandleFunc("GET /guard.js", a.serveGuard)
 	// Browser CSP violation reports (public, token-scoped, rate-limited): the
 	// only path that must be exposed to the Internet through the reverse proxy.
 	mux.HandleFunc("POST /csp/{token}", a.cspReport)
@@ -1680,8 +1692,15 @@ func (a *App) apiSettings(w http.ResponseWriter, r *http.Request) {
 	if st.LLMKey != "" {
 		st.LLMKey = "••••••••"
 	}
+	if st.SSO.ClientSecret != "" {
+		st.SSO.ClientSecret = "••••••••"
+	}
+	st.Collectors = append([]Collector(nil), st.Collectors...)
+	for i := range st.Collectors {
+		st.Collectors[i].Token = "••••••••"
+	}
 	fe := a.fourEyesEffective()
-	writeJSON(w, 200, map[string]any{"settings": st, "signing_key_fingerprint": a.signFP, "ca_sha256": a.caFP, "version": Version, "four_eyes_effective": fe})
+	writeJSON(w, 200, map[string]any{"settings": st, "signing_key_fingerprint": a.signFP, "ca_sha256": a.caFP, "version": Version, "four_eyes_effective": fe, "sso_redirect_uri": a.ssoRedirectURI()})
 }
 
 func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
@@ -1715,6 +1734,32 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		bad(w, "fuseau horaire inconnu")
 		return
 	}
+	if st.SSO.ClientSecret == "••••••••" {
+		st.SSO.ClientSecret = cur.SSO.ClientSecret
+	} else if st.SSO.ClientSecret != "" {
+		st.SSO.ClientSecret = a.seal(st.SSO.ClientSecret)
+	}
+	for i := range st.Collectors {
+		c := &st.Collectors[i]
+		c.Name, c.URL = strings.TrimSpace(c.Name), strings.TrimRight(strings.TrimSpace(c.URL), "/")
+		if c.Token == "••••••••" {
+			for _, o := range cur.Collectors {
+				if o.Name == c.Name {
+					c.Token = o.Token
+				}
+			}
+		} else if c.Token != "" {
+			c.Token = a.seal(c.Token)
+		}
+		if c.Name == "" || !strings.HasPrefix(c.URL, "https://") || c.Token == "" || c.Token == "••••••••" {
+			bad(w, "collecteur : nom, URL https:// et jeton de collecte requis")
+			return
+		}
+	}
+	if msg := a.validateSSO(&st.SSO); msg != "" {
+		bad(w, msg)
+		return
+	}
 	st.SchemaVersion = cur.SchemaVersion
 	if st.HealthMinutes == 0 {
 		st.HealthMinutes = 15
@@ -1740,6 +1785,10 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if !cur.LiveQuery && st.LiveQuery {
 		weak = append(weak, "activation des requêtes en direct")
 	}
+	if cur.AutoBaseline && !st.AutoBaseline {
+		weak = append(weak, "arrêt des références automatiques à l'enrôlement")
+	}
+	weak = append(weak, ssoWeakening(cur.SSO, st.SSO)...)
 	if len(weak) > 0 && a.needsFourEyes(r) {
 		a.fileApproval(w, r, "settings.weaken", "Paramètres : "+strings.Join(weak, ", "), st)
 		return
@@ -1776,8 +1825,10 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username, Name, Email, Role, Password string
 		Disabled                              bool
+		SSO                                   bool `json:"sso"` // pre-provisioned federated account (no password)
 		MFAReset                              bool `json:"mfa_reset"`
 		Unlock                                bool `json:"unlock"`
+		BreakGlass                            bool `json:"break_glass"`
 	}
 	if readJSON(r, &req) != nil {
 		bad(w, "requête invalide")
@@ -1810,9 +1861,9 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if req.Password == "" {
+		if req.Password == "" && !req.SSO {
 			a.Store.mu.Unlock()
-			bad(w, "mot de passe initial requis")
+			bad(w, "mot de passe initial requis (ou compte fédéré SSO)")
 			return
 		}
 		u = &User{ID: newID("usr"), Username: req.Username, CreatedAt: time.Now().UTC()}
@@ -1834,6 +1885,15 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 			bad(w, err.Error())
 			return
 		}
+	}
+	if req.BreakGlass != u.BreakGlass {
+		if req.BreakGlass && u.PassHash == "" && req.Password == "" {
+			a.Store.mu.Unlock()
+			bad(w, "un compte de secours doit avoir un mot de passe")
+			return
+		}
+		a.Audit(actor(r), clientIP(r), "user.break_glass", u.Username, fmt.Sprint(req.BreakGlass))
+		u.BreakGlass = req.BreakGlass
 	}
 	if req.MFAReset {
 		u.MFAEnabled, u.MFASecret, u.MFAPending, u.MFALastStep = false, "", "", 0
@@ -1925,8 +1985,8 @@ func (a *App) apiDeploy(w http.ResponseWriter, r *http.Request) {
 		}
 		groups = append(groups, map[string]string{
 			"group": s.Group, "name": s.Name,
-			"linux":   fmt.Sprintf("curl -fsSk %s/install/linux.sh | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", base, s.Secret, a.caFP),
-			"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; [Net.ServicePointManager]::ServerCertificateValidationCallback={$true}; iex ((New-Object Net.WebClient).DownloadString('%s/install/windows.ps1'))", s.Secret, a.caFP, base),
+			"linux":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/linux.sh | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, s.Secret, a.caFP),
+			"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; %s; iex ([SafBoot]::Get('%s/install/windows.ps1'))", s.Secret, a.caFP, winBootstrap(a.caFP), base),
 		})
 	}
 	a.Store.mu.RUnlock()

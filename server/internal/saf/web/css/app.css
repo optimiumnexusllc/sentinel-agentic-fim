@@ -288,3 +288,13 @@ pre.diff .l.hd{color:var(--tx3)}
 .gov b{display:block;font-size:24px}
 .gov span{font-size:11.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:.1em}
 @media(max-width:1200px){.gov{grid-template-columns:repeat(2,1fr)}}
+/* SSO */
+.sso-sep{display:flex;align-items:center;gap:10px;margin:16px 0 12px;color:var(--muted,#6b7a99);font-size:12px;text-transform:uppercase;letter-spacing:.12em}
+.sso-sep:before,.sso-sep:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(148,163,184,.35),transparent)}
+.btn.sso{background:rgba(129,140,248,.12);border-color:rgba(129,140,248,.45);color:#e0e7ff}
+.btn.sso:hover{background:rgba(129,140,248,.22);box-shadow:0 0 24px rgba(129,140,248,.3)}
+.login .card form.breakglass{opacity:.85}
+.callout{border-radius:12px;padding:12px 14px;border:1px solid rgba(148,163,184,.25);background:rgba(15,23,42,.5)}
+.callout.ok{border-color:rgba(52,211,153,.45);background:rgba(16,185,129,.08)}
+.callout.bad{border-color:rgba(248,113,113,.5);background:rgba(239,68,68,.08)}
+.chip.golden{color:#fcd34d;border-color:rgba(252,211,77,.45);background:rgba(252,211,77,.08)}

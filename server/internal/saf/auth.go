@@ -22,6 +22,8 @@ type session struct {
 	Created  time.Time
 	LastSeen time.Time
 	IP       string
+	Method   string // password | sso
+	MFA      bool   // second factor proven (TOTP or attested by the IdP)
 }
 
 type Sessions struct {
@@ -31,10 +33,12 @@ type Sessions struct {
 
 func NewSessions() *Sessions { return &Sessions{m: map[string]*session{}} }
 
-func (s *Sessions) Create(uid, ip string) string {
+func (s *Sessions) Create(uid, ip string) string { return s.CreateWith(uid, ip, false, "password") }
+
+func (s *Sessions) CreateWith(uid, ip string, mfa bool, method string) string {
 	tok := randToken(32)
 	s.mu.Lock()
-	s.m[hashSecret(tok)] = &session{UserID: uid, Created: time.Now(), LastSeen: time.Now(), IP: ip}
+	s.m[hashSecret(tok)] = &session{UserID: uid, Created: time.Now(), LastSeen: time.Now(), IP: ip, Method: method, MFA: mfa}
 	s.mu.Unlock()
 	return tok
 }
@@ -139,11 +143,11 @@ func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !authExempt(r.URL.Path) {
-			if u.MustChange {
+			if u.MustChange && se.Method != "sso" {
 				writeJSON(w, 403, map[string]any{"error": "changement de mot de passe requis", "must_change": true})
 				return
 			}
-			if a.Settings().RequireMFA && !u.MFAEnabled {
+			if a.Settings().RequireMFA && !u.MFAEnabled && !(se.Method == "sso" && se.MFA) {
 				writeJSON(w, 403, map[string]any{"error": "activation de l'authentification à deux facteurs requise", "mfa_setup": true})
 				return
 			}
@@ -152,8 +156,16 @@ func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, 403, map[string]any{"error": "droits insuffisants"})
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+		ctx := context.WithValue(r.Context(), ctxKey{}, u)
+		h(w, r.WithContext(context.WithValue(ctx, sessKey{}, se)))
 	}
+}
+
+type sessKey struct{}
+
+func sessionFrom(r *http.Request) *session {
+	se, _ := r.Context().Value(sessKey{}).(*session)
+	return se
 }
 
 func passwordPolicy(pw string) string {
@@ -193,7 +205,7 @@ func (a *App) startSession(w http.ResponseWriter, r *http.Request, u *User, how 
 	}
 	a.Store.Put("users", u.ID, u)
 	a.Store.mu.Unlock()
-	tok := a.sessions.Create(u.ID, clientIP(r))
+	tok := a.sessions.CreateWith(u.ID, clientIP(r), how != "mot de passe", "password")
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: !a.Cfg.DevInsecure, SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
 	a.Audit(u.Username, clientIP(r), "auth.login", "", how)
 	writeJSON(w, 200, a.publicMe(u))
@@ -231,6 +243,11 @@ func (a *App) apiLogin(w http.ResponseWriter, r *http.Request) {
 	if u != nil && time.Now().Before(u.LockedTill) {
 		a.Audit(u.Username, ip, "auth.login.locked", "", "")
 		writeJSON(w, 429, map[string]any{"error": "compte verrouillé 30 minutes après plusieurs échecs"})
+		return
+	}
+	if sc := a.Settings().SSO; sc.Enabled && sc.Enforce && u != nil && !u.BreakGlass {
+		a.loginFailure(nil, req.Username, ip, "connexion par mot de passe refusée : SSO obligatoire")
+		writeJSON(w, 403, map[string]any{"error": "utilisez la connexion d'entreprise (SSO)", "sso_required": true})
 		return
 	}
 	if u == nil || u.Disabled || !checkPassword(u.PassHash, req.Password) {
@@ -290,7 +307,12 @@ func (a *App) apiMFASetup(w http.ResponseWriter, r *http.Request) {
 	u.MFAPending = a.seal(secret)
 	a.Store.Put("users", u.ID, u)
 	a.Store.mu.Unlock()
-	writeJSON(w, 200, map[string]any{"secret": secret, "uri": a.otpauthURI(u.Username, secret)})
+	uri := a.otpauthURI(u.Username, secret)
+	resp := map[string]any{"secret": secret, "uri": uri}
+	if q, err := EncodeQR(uri); err == nil {
+		resp["qr_svg"] = q.SVG(220)
+	}
+	writeJSON(w, 200, resp)
 }
 
 func (a *App) apiMFAEnable(w http.ResponseWriter, r *http.Request) {
@@ -323,11 +345,21 @@ func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
 	if u := userFrom(r); u != nil {
 		a.Audit(u.Username, clientIP(r), "auth.logout", "", "")
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	res := map[string]any{"ok": true}
+	if se := sessionFrom(r); se != nil && se.Method == "sso" {
+		if lo := a.ssoLogoutURL(); lo != "" {
+			res["sso_logout"] = lo
+		}
+	}
+	writeJSON(w, 200, res)
 }
 
 func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, a.publicMe(userFrom(r)))
+	m := a.publicMe(userFrom(r))
+	if se := sessionFrom(r); se != nil && m != nil {
+		m["auth_method"], m["session_mfa"] = se.Method, se.MFA
+	}
+	writeJSON(w, 200, m)
 }
 
 func (a *App) apiPassword(w http.ResponseWriter, r *http.Request) {
@@ -335,6 +367,10 @@ func (a *App) apiPassword(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Current, New string }
 	if readJSON(r, &req) != nil {
 		writeJSON(w, 400, map[string]any{"error": "requête invalide"})
+		return
+	}
+	if u.SSOSubject != "" && u.PassHash == "" {
+		writeJSON(w, 400, map[string]any{"error": "compte fédéré : le mot de passe se gère chez le fournisseur d'identité"})
 		return
 	}
 	if !checkPassword(u.PassHash, req.Current) {
@@ -362,13 +398,13 @@ func publicUser(u *User) map[string]any {
 	return map[string]any{"id": u.ID, "username": u.Username, "name": u.Name, "email": u.Email, "role": u.Role,
 		"created_at": u.CreatedAt, "last_login": u.LastLogin, "disabled": u.Disabled, "must_change": u.MustChange,
 		"mfa_enabled": u.MFAEnabled, "password_changed_at": u.PasswordChangedAt, "disabled_reason": u.DisabledReason,
-		"locked": time.Now().Before(u.LockedTill)}
+		"locked": time.Now().Before(u.LockedTill), "sso": u.SSOSubject != "", "sso_groups": u.SSOGroups, "break_glass": u.BreakGlass}
 }
 
 func (a *App) publicMe(u *User) map[string]any {
 	m := publicUser(u)
 	if m != nil {
-		m["mfa_setup_required"] = a.Settings().RequireMFA && !u.MFAEnabled
+		m["mfa_setup_required"] = a.Settings().RequireMFA && !u.MFAEnabled && u.SSOSubject == ""
 	}
 	return m
 }

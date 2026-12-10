@@ -136,6 +136,9 @@ func (a *App) osqEnroll(w http.ResponseWriter, r *http.Request) {
 	s.Put("hosts", h.ID, h)
 	s.mu.Unlock()
 	a.Audit("agent", h.IP, "agent.enroll", h.Hostname, fmt.Sprintf("groupe=%s plateforme=%s agent=%s nouveau=%v", h.Group, h.Platform, h.AgentVersion, isNew))
+	if a.Settings().AutoBaseline {
+		go a.autoBaseline(h.ID)
+	}
 	a.hub.Publish("host", h)
 	writeJSON(w, 200, map[string]any{"node_key": key, "node_invalid": false})
 }

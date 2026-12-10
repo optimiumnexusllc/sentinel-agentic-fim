@@ -1,0 +1,53 @@
+# SENTINEL-AGENTIC-FIM — intégration continue (chaque push / PR)
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Vet + tests (race), navigateur Chromium inclus
+        working-directory: server
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Options osqueryd des installeurs ↔ sources osquery épinglées
+        run: python3 tools/check_osquery_flags.py
+      - name: TracingPolicy générées ↔ schéma CRD Tetragon épinglé
+        run: |
+          pip install --quiet jsonschema pyyaml
+          mkdir -p /tmp/pol
+          (cd server && POLICY_OUT=/tmp/pol go test -count=1 -run TestPolicyExport ./internal/saf/)
+          python3 tools/validate_tracingpolicy.py /tmp/pol/*.yaml
+      - name: Scripts shell
+        run: |
+          bash -n packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh
+          shellcheck -S error packaging/*.sh packaging/linux/sentinel-fim-configure server/internal/saf/web/install/linux.sh
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analyse syntaxique (Windows PowerShell 5.1 et PowerShell 7)
+        shell: pwsh
+        run: |
+          $f = 'server/internal/saf/web/install/windows.ps1'
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors) { $errors | Format-List; throw "PowerShell 7 : $($errors.Count) erreur(s)" }
+          powershell.exe -NoProfile -Command "`$e=`$null; [System.Management.Automation.Language.Parser]::ParseFile('$((Resolve-Path $f).Path)',[ref]`$null,[ref]`$e) | Out-Null; if (`$e) { `$e; exit 1 }"
+          if ($LASTEXITCODE) { throw 'Windows PowerShell 5.1 : erreurs de syntaxe' }
+      - name: PSScriptAnalyzer (erreurs)
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $r = Invoke-ScriptAnalyzer -Path server/internal/saf/web/install/windows.ps1 -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { throw "$($r.Count) erreur(s) PSScriptAnalyzer" }

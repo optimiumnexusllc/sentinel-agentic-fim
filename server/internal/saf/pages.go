@@ -134,13 +134,20 @@ func scanScripts(base *url.URL, html []byte) []observedScript {
 			if code == "" {
 				continue
 			}
-			norm := tokenish.ReplaceAllString(code, "‹jeton›") // ignore per-request nonces/CSRF tokens
-			o.inline, o.sha, o.size = true, sha256Hex([]byte(norm)), len(code)
-			o.key = "inline:" + o.sha[:16]
+			o.inline, o.size = true, len(code)
+			o.key, o.sha = inlineKey(code)
 		}
 		out = append(out, o)
 	}
 	return out
+}
+
+// inlineKey identifies inline code independently of per-request nonces or
+// CSRF tokens (shared by the HTML scan, the headless browser and the guard).
+func inlineKey(code string) (key, sha string) {
+	norm := tokenish.ReplaceAllString(strings.TrimSpace(code), "‹jeton›")
+	sha = sha256Hex([]byte(norm))
+	return "inline:" + sha[:16], sha
 }
 
 var pageScanMu sync.Mutex
@@ -161,6 +168,12 @@ func (a *App) scanPaymentPages() {
 	a.Store.mu.RUnlock()
 	for _, id := range due {
 		a.scanPage(id, "planificateur")
+		a.Store.mu.RLock()
+		rt := a.Store.Pages[id] != nil && a.Store.Pages[id].Runtime
+		a.Store.mu.RUnlock()
+		if rt {
+			a.runtimeScan(id, "planificateur")
+		}
 	}
 }
 
@@ -296,87 +309,7 @@ func (a *App) scanPage(id, by string) error {
 	return nil
 }
 
-// ---------------------------------------------------------------- CSP reports (browser side)
-
-var cspRate sync.Map // pageID|minute -> *int
-
-func (a *App) cspReport(w http.ResponseWriter, r *http.Request) {
-	tok := r.PathValue("token")
-	a.Store.mu.RLock()
-	var p *PaymentPage
-	for _, x := range a.Store.Pages {
-		if x.ReportToken != "" && constEq(x.ReportToken, tok) {
-			p = x
-		}
-	}
-	a.Store.mu.RUnlock()
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	if p == nil {
-		w.WriteHeader(404)
-		return
-	}
-	key := p.ID + "|" + time.Now().Format("200601021504")
-	n, _ := cspRate.LoadOrStore(key, new(int))
-	*n.(*int)++
-	if *n.(*int) > 120 {
-		w.WriteHeader(429)
-		return
-	}
-	raw, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-	type rep struct{ doc, blocked, directive, disposition string }
-	var reports []rep
-	var legacy struct {
-		R map[string]any `json:"csp-report"`
-	}
-	if json.Unmarshal(raw, &legacy) == nil && legacy.R != nil {
-		reports = append(reports, rep{str(legacy.R["document-uri"]), str(legacy.R["blocked-uri"]), nz(str(legacy.R["effective-directive"]), str(legacy.R["violated-directive"])), str(legacy.R["disposition"])})
-	} else {
-		var modern []map[string]any
-		if json.Unmarshal(raw, &modern) == nil {
-			for _, m := range modern {
-				if str(m["type"]) != "csp-violation" {
-					continue
-				}
-				b := m["body"].(map[string]any)
-				reports = append(reports, rep{str(b["documentURL"]), str(b["blockedURL"]), str(b["effectiveDirective"]), str(b["disposition"])})
-			}
-		}
-	}
-	w.WriteHeader(204)
-	var evs []*Event
-	now := time.Now().UTC()
-	a.Store.mu.Lock()
-	for _, rp := range reports {
-		b := strings.ToLower(rp.blocked)
-		if b == "" || strings.HasSuffix(b, "-extension") || strings.Contains(b, "extension://") || b == "about" {
-			continue // browser extensions are noise, not page tampering
-		}
-		if !strings.HasPrefix(rp.directive, "script-src") && !strings.HasPrefix(rp.directive, "connect-src") && !strings.HasPrefix(rp.directive, "default-src") && rp.directive != "form-action" {
-			continue
-		}
-		p.CSPReports++
-		k := "csp:" + rp.blocked
-		found := false
-		for i := range p.Scripts {
-			if p.Scripts[i].Key == k {
-				found = true
-				p.Scripts[i].LastSeen = now
-			}
-		}
-		if found {
-			continue // already known: no new alert
-		}
-		p.Scripts = append(p.Scripts, PageScript{Key: k, Src: rp.blocked, FirstSeen: now, LastSeen: now, Present: true, Status: "pending", Source: "csp-report"})
-		evs = append(evs, &Event{Source: "csp", Path: p.URL + "#csp:" + rp.blocked, Action: "created", TS: now,
-			RawAction: fmt.Sprintf("directive %s (%s) sur %s", rp.directive, nz(rp.disposition, "enforce"), rp.doc)})
-	}
-	a.Store.Put("pages", p.ID, p)
-	h := a.Store.Hosts[p.HostID]
-	a.Store.mu.Unlock()
-	if len(evs) > 0 && h != nil {
-		a.processEvents(h, evs)
-	}
-}
+var cspRate sync.Map // token|minute -> *int
 
 // ---------------------------------------------------------------- API
 
@@ -388,7 +321,11 @@ func (a *App) apiPages(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	writeJSON(w, 200, map[string]any{"pages": out, "report_base": a.consoleURL() + "/csp/"})
+	base, via := a.consoleURL(), "serveur"
+	if cs := a.Settings().Collectors; len(cs) > 0 {
+		base, via = strings.TrimRight(nz(cs[0].PublicURL, cs[0].URL), "/"), cs[0].Name
+	}
+	writeJSON(w, 200, map[string]any{"pages": out, "report_base": base + "/csp/", "guard_base": base, "via": via, "browser": findBrowser(a.Settings().BrowserPath) != ""})
 }
 
 func (a *App) apiPageSave(w http.ResponseWriter, r *http.Request) {
@@ -397,6 +334,9 @@ func (a *App) apiPageSave(w http.ResponseWriter, r *http.Request) {
 		URL         string `json:"url"`
 		IntervalMin int    `json:"interval_min"`
 		Enabled     bool   `json:"enabled"`
+		Runtime     bool   `json:"runtime"`
+		CardTest    bool   `json:"card_test"`
+		GuardMin    int    `json:"guard_min"`
 	}
 	if readJSON(r, &req) != nil {
 		bad(w, "requête invalide")
@@ -431,6 +371,7 @@ func (a *App) apiPageSave(w http.ResponseWriter, r *http.Request) {
 		a.Store.Put("hosts", h.ID, h)
 	}
 	p.Name, p.URL, p.IntervalMin, p.Enabled = nz(strings.TrimSpace(req.Name), u.Host), u.String(), req.IntervalMin, req.Enabled
+	p.Runtime, p.CardTest, p.GuardMin = req.Runtime, req.CardTest && req.Runtime, clamp(nz0(req.GuardMin, 3), 1, 100)
 	if h := a.Store.Hosts[p.HostID]; h != nil {
 		h.Hostname, h.OSName = p.Name, "Page de paiement"
 		a.Store.Put("hosts", h.ID, h)
@@ -444,7 +385,12 @@ func (a *App) apiPageSave(w http.ResponseWriter, r *http.Request) {
 	a.Store.mu.RUnlock()
 	a.Audit(actor(r), clientIP(r), "page.save", name, purl)
 	if id == "" {
-		go a.scanPage(pid, actor(r))
+		go func(rt bool) {
+			a.scanPage(pid, actor(r))
+			if rt {
+				a.runtimeScan(pid, actor(r))
+			}
+		}(req.Runtime)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Write(body)

@@ -93,9 +93,37 @@ func (h *host) enroll() error {
 		}
 		if post("/api/v1/relay/enroll", "", map[string]any{"enroll_secret": *secret, "hostname": h.name, "host_identifier": h.uuid, "sensor_version": "v1.8.0"}, &r) == nil {
 			h.relayToken = r.Token
+			h.preflight()
 		}
 	}
 	return err
+}
+
+// preflight reports a realistic sensor readiness (one legacy kernel in ten).
+func (h *host) preflight() {
+	legacy := strings.Contains(h.name, "batch")
+	ck := func(id, label, st, detail, fix string) map[string]string {
+		return map[string]string{"id": id, "label": label, "status": st, "detail": detail, "fix": fix}
+	}
+	kern, kp, btf, block, mon, blk := "5.14.0-427.13.1.el9_4.x86_64", "ok", "ok", "ok", "ok", "ok"
+	checks := []map[string]string{}
+	if legacy {
+		kern, kp, btf, block, mon, blk = "4.18.0-80.el8.x86_64", "ok", "fail", "warn", "impossible", "impossible"
+	}
+	checks = append(checks,
+		ck("kernel", "Version du noyau", map[bool]string{true: "fail", false: "ok"}[legacy], map[bool]string{true: kern + " : trop ancien pour le capteur eBPF", false: kern}[legacy], map[bool]string{true: "Noyau 4.19 minimum (RHEL 8.6+) ; à défaut, la surveillance repose sur osquery/auditd.", false: ""}[legacy]),
+		ck("bpf", "eBPF (appel système bpf)", "ok", "CONFIG_BPF_SYSCALL=y (/boot/config-"+kern+")", ""),
+		ck("kprobes", "Sondes noyau (kprobes)", kp, "CONFIG_KPROBES=y", ""),
+		ck("btf", "BTF du noyau", btf, map[bool]string{true: "/sys/kernel/btf/vmlinux absent", false: "/sys/kernel/btf/vmlinux présent"}[legacy], map[bool]string{true: "Installer un noyau avec BTF ou générer le fichier (btfhub) et le passer au capteur.", false: ""}[legacy]),
+		ck("tracefs", "tracefs", "ok", "/sys/kernel/tracing monté, kprobe_events disponible", ""),
+		ck("hook", "Point d'accroche security_file_permission", "ok", "symbole présent", ""),
+		ck("lockdown", "Verrouillage du noyau (lockdown)", "ok", "[none] integrity confidentiality", ""),
+		ck("blocking", "Blocage en temps réel", block, map[bool]string{true: "ni CONFIG_BPF_KPROBE_OVERRIDE ni « bpf » dans les LSM actifs", false: "kprobe override + BPF LSM"}[legacy], map[bool]string{true: "Surveillance seule ; pour bloquer : ajouter lsm=…,bpf à la ligne de commande du noyau (CONFIG_BPF_LSM=y).", false: ""}[legacy]),
+		ck("memlock", "Mémoire verrouillée (memlock)", "ok", "comptabilisation par cgroup (5.11+)", ""),
+		ck("cgroup", "cgroup v2", "ok", "hiérarchie unifiée", ""),
+		ck("sensor", "Capteur en fonctionnement", map[bool]string{true: "fail", false: "ok"}[legacy], "socket /var/run/sentinel-fim/sensor.sock", ""),
+	)
+	post("/api/v1/relay/preflight", "Bearer "+h.relayToken, map[string]any{"kernel": kern, "monitoring": mon, "blocking": blk, "checks": checks}, nil)
 }
 
 func (h *host) fileEvent(path, action, sha string, t time.Time) map[string]any {
@@ -253,7 +281,13 @@ func main() {
 		}
 		h.uuid = fakeHash(h.name)[:8] + "-sim-" + fakeHash(h.name)[8:20]
 		for _, f := range linuxFiles {
-			h.files[f] = fakeHash(h.name + f)
+			// a standardised build: identical binaries and configuration across
+			// the fleet, except host-specific files and a few local deviations
+			seed := h.platform + f
+			if strings.Contains(f, "hostname") || strings.Contains(f, "ssh_host") || (strings.Contains(h.name, "dmz-02") && strings.Contains(f, "sshd_config")) || (strings.Contains(h.name, "batch") && strings.HasSuffix(f, "sudoers")) {
+				seed = h.name + f
+			}
+			h.files[f] = fakeHash(seed)
 		}
 		if err := h.enroll(); err != nil {
 			log.Fatalf("enrôlement %s : %v", h.name, err)

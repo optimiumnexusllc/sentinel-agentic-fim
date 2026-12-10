@@ -26,7 +26,9 @@ agent-linux: upstream/osquery.tar.gz upstream/tetragon.tar.gz
 	packaging/build-linux-agent.sh upstream/osquery.tar.gz upstream/tetragon.tar.gz dist
 
 docker:
-	docker build -t sentinel-agentic-fim:$(VERSION) .
+	docker build --target server -t sentinel-agentic-fim:$(VERSION) .
+	docker build --target server-browser -t sentinel-agentic-fim-browser:$(VERSION) .
+	docker build --target collector -t sentinel-agentic-fim-collector:$(VERSION) .
 
 clean:
 	rm -rf bin dist

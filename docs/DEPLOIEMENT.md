@@ -40,11 +40,15 @@ La commande exacte (secret et empreinte de CA inclus) est affichée dans **Conso
 
 **Linux** (root) :
 ```bash
-curl -fsSk https://fim.banque.local:8443/install/linux.sh | SAF_SECRET='…' SAF_CA_SHA256='…' bash
+curl -fsSk --pinnedpubkey 'sha256//…' https://fim.banque.local:8443/install/linux.sh | sudo SAF_SECRET='…' SAF_CA_SHA256='…' bash
 ```
-Options : `SAF_REALTIME=auto|on|off` (capteur eBPF, auto = si le noyau expose BTF), `SAF_AUDIT=on` (attribution par le sous-système audit ; **incompatible avec auditd**, à réserver aux hôtes sans eBPF), `SAF_PACKAGE=/chemin/archive.tar.gz` (hors ligne). Le `curl -k` initial sert uniquement à récupérer la CA ; le script vérifie son empreinte avant d'écrire le secret puis télécharge le paquet en TLS authentifié.
+Le script d'installation est authentifié avant exécution (`--pinnedpubkey` : empreinte de la clé du serveur), puis il vérifie l'empreinte de l'autorité avant d'écrire le secret et télécharge le paquet en TLS authentifié.
+Options : `SAF_REALTIME=auto|on|off` (capteur eBPF ; `auto` exécute le pré-contrôle et n'active le capteur que si le noyau le permet), `SAF_AUDIT=on` (attribution par le sous-système audit ; **incompatible avec auditd**, à réserver aux hôtes sans eBPF), `SAF_PACKAGE=/chemin/archive.tar.gz` (hors ligne).
 
-**Windows** (PowerShell administrateur) : commande affichée dans la console ; service `SentinelFimAgent`.
+**Pré-contrôle eBPF** (avant ou après installation) : `sudo /opt/sentinel-fim/bin/sentinel-fim-relay -preflight` (ajouter `-json` pour un traitement automatisé). Code retour 2 = noyau incompatible. Contrôles : version du noyau, `CONFIG_BPF_SYSCALL`, `CONFIG_KPROBES`, `CONFIG_KPROBE_EVENTS`, BTF, tracefs, symbole `security_file_permission`, mode lockdown, capacité de blocage (kprobe override ou BPF LSM), memlock, cgroup v2, capteur et politique chargés. Le relais le rejoue toutes les 6 heures ; le résultat apparaît dans **Parc → hôte → Capteur noyau**, et un capteur inopérant déclenche une alerte de santé.
+
+**Windows** (PowerShell administrateur, 5.1 ou 7) : commande affichée dans la console ; elle compile un petit vérificateur TLS qui épingle l'autorité du serveur avant de télécharger le script (pas de « faire confiance à tout »). Le script contrôle les prérequis, vérifie la signature Authenticode du binaire osquery officiel, applique les ACL par SID (compatible Windows en français), crée le service `SentinelFimAgent` et attend son démarrage.
+Variables : `SAF_DRY_RUN=1` (prérequis seulement, pour la recette), `SAF_UNINSTALL=1`, `SAF_PACKAGE` + `SAF_PACKAGE_SHA256` (hors ligne).
 
 **Déploiement de masse** : les mêmes scripts s'intègrent dans Ansible, SCCM/Intune, Puppet ou les GPO (variables d'environnement identiques).
 
@@ -73,15 +77,41 @@ Paramètres → Intégrations → syslog CEF (QRadar, ArcSight, Splunk, Microsof
 ### LLM interne (optionnel)
 Paramètres → Agent IA : URL `/v1/chat/completions` d'un modèle hébergé dans le périmètre de la banque. Aucun appel sortant si le champ est vide.
 
+### Connexion unique (SSO OpenID Connect)
+Paramètres → Connexion unique. Chez le fournisseur (Entra ID, ADFS, Okta, Ping, Keycloak…), créer une application web confidentielle avec l'URL de redirection affichée (`https://<console>/api/auth/sso/callback`) et l'émission des groupes dans le jeton (`groups`, ou `roles` pour Entra ID avec rôles d'application).
+- **Correspondance** groupe → rôle, une ligne par groupe ; le rôle le plus élevé l'emporte et il est recalculé à chaque connexion (un départ du groupe retire le droit). Sans groupe correspondant, l'accès est refusé (recommandé).
+- **MFA** : par défaut, le jeton doit attester un second facteur (`amr` : `mfa`, `otp`, `hwk`…, ou une valeur `acr` déclarée). « Faire confiance au fournisseur » est réservé aux tenants dont l'accès conditionnel impose déjà le MFA.
+- **SSO obligatoire** : le mot de passe local n'est plus accepté, sauf pour les comptes marqués « de secours » (break-glass), qui gardent mot de passe + TOTP. Au moins un administrateur de secours est exigé.
+- Les comptes sont créés à la première connexion (provisionnement juste-à-temps) ; un compte local de même identifiant n'est jamais rattaché automatiquement. La déconnexion termine aussi la session du fournisseur quand il publie `end_session_endpoint`.
+- Toute modification qui affaiblit le dispositif (SSO non obligatoire, MFA présumé, rôle par défaut, changement de fournisseur) est soumise au principe des quatre yeux.
+
 ### Pages de paiement
-Console → Pages de paiement : le serveur doit joindre la page (proxy via `HTTPS_PROXY`). Pour les rapports CSP des navigateurs, exposez **uniquement** le chemin `/csp/` du serveur sur Internet via le reverse-proxy, puis ajoutez l'en-tête proposé par la console.
+Console → Pages de paiement. Trois angles, cumulables :
+1. **HTML servi** : le serveur doit joindre la page (proxy via `HTTPS_PROXY`).
+2. **Client synthétique** (case « Analyse dans un navigateur réel ») : nécessite Chromium sur le serveur (`dnf install chromium` / `apt install chromium`, ou chemin dans Paramètres → Intégrations). Le navigateur charge la page, saisit une carte de test (`4111…`, jamais soumise) et enregistre tous les scripts exécutés et toutes les destinations. Exécutez le serveur sous un compte non root : le bac à sable de Chromium reste alors actif. Les services d'arrière-plan du navigateur (mises à jour de composants, comptes, navigation sécurisée) sont désactivés ou redirigés vers une adresse nulle ; quelques tentatives résiduelles peuvent subsister selon la version de Chromium : faites passer le navigateur par le proxy sortant (Paramètres → Intégrations) et n'y autorisez que les domaines des pages surveillées et de leurs ressources.
+3. **Navigateurs des clients** : déployez `sentinel-fim-collector` en DMZ (binaire autonome, sans base de données) :
+   ```bash
+   head -c 32 /dev/urandom | base64 > /etc/sentinel-fim/collector.token
+   sentinel-fim-collector -listen :8445 -tls-cert dmz.pem -tls-key dmz.key \
+     -pull-token-file /etc/sentinel-fim/collector.token -pull-from 10.20.0.0/16
+   ```
+   Publiez-le sur Internet (ex. `https://rapports.banque.fr`) et déclarez-le dans Paramètres → Intégrations (adresse de relève côté interne, adresse publique, jeton, autorité). Le serveur le relève chaque minute par une connexion **sortante** et accuse réception ; les rapports sont conservés sur disque dans l'intervalle. Ajoutez ensuite l'en-tête CSP et la balise de la sentinelle proposés sur la fiche de la page. La sentinelle ne lit jamais les valeurs saisies ; une alerte n'est levée qu'à partir de N clients distincts (3 par défaut) pour écarter les extensions de navigateur isolées.
 
 ### Premiers pas de sécurité
 1. Connexion `admin` → activation du MFA (obligatoire).
 2. Créer un second administrateur : le principe des quatre yeux devient effectif.
 3. Basculer le syslog en TLS et renseigner l'autorité du SIEM.
 
-## 5. Exploitation
+### Références dorées
+Références signées → ouvrir la version signée d'un hôte représentatif → « Référence dorée ». Tous les hôtes du même profil et du même groupe y sont comparés (contenu, présence, droits), avec exclusion des fichiers propres à chaque hôte (`/etc/hostname`, clés d'hôte SSH…). Chaque nouvel agent reçoit automatiquement sa propre référence signée à l'enrôlement (désactivable dans Paramètres → Général).
+
+## 5. Recette
+
+- Hors ligne (chaque CI) : `python3 tools/check_osquery_flags.py` (options osqueryd ↔ sources épinglées), `tools/validate_tracingpolicy.py` (politiques ↔ schéma CRD Tetragon).
+- De bout en bout : workflows GitHub Actions `e2e-linux-ebpf` et `e2e-windows` (déclenchement manuel, hebdomadaire et à chaque étiquette de version). Ils installent les paquets officiels par la commande de la console, avec MFA réel, et vérifient la détection. `tools/e2e/safctl.py` permet de rejouer les mêmes étapes sur les images de la banque.
+- Windows sans modification : `SAF_DRY_RUN=1` exécute uniquement le contrôle des prérequis.
+
+## 6. Exploitation
 
 - Santé : `GET /healthz`.
 - Sauvegarde : répertoire de données (voir ARCHITECTURE.md).

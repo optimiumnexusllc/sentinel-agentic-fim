@@ -525,6 +525,11 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 		}
 	}
 	a.applyReputation(e, &risk, &minSev, &reasons)
+	if e.Action == "exfiltration" {
+		risk, minSev, e.Reputation = 100, "critical", "malicious"
+		e.Mitre = append(e.Mitre, "T1056.003", "T1041", "T1059.007")
+		reasons = append(reasons, "Numéro de carte de test transmis à une destination non autorisée (e-skimming)")
+	}
 	e.Mitre = uniq(e.Mitre)
 	if e.Blocked {
 		reasons = append(reasons, "Opération bloquée par le capteur noyau")
@@ -581,6 +586,9 @@ func (a *App) upsertAlert(h *Host, e *Event, st *Settings) (*Alert, bool) {
 			title = r.Name
 			break
 		}
+	}
+	if title == "" && e.Action == "exfiltration" {
+		title = "Exfiltration de données de carte — e-skimming détecté par le client synthétique"
 	}
 	if title == "" {
 		verb := actionLabel[e.Action]

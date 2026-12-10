@@ -51,7 +51,7 @@
       <div class="panel"><div class="bd row" style="gap:18px"><div class="avatar" style="width:54px;height:54px;font-size:20px">${h.platform === "windows" ? icon.windows : icon.linux}</div>
         <div><h2 style="margin:0">${esc(h.hostname)}</h2><div class="muted">${esc(h.os_name)} ${esc(h.os_version)} · ${esc(h.hardware_model || "")} · ${esc(h.cpu || "")}</div></div>
         <div class="row" style="margin-left:auto"><span class="chip"><span class="dot ${d.online ? "on" : ""}"></span>${d.online ? "En ligne" : "Hors ligne"}</span>${h.realtime_sensor ? `<span class="chip" style="color:var(--sec)">${icon.bolt.replace("<svg", '<svg width="13" height="13"')} eBPF ${esc(h.realtime_version || "")}</span>` : ""}</div></div></div>
-      <div class="tabs mt" id="tabs"><button class="on" data-t="ov">Vue d'ensemble</button><button data-t="ev">Événements (${evs.length})</button><button data-t="al">Alertes (${alerts.length})</button><button data-t="cfg">Configuration agent</button><button data-t="pol">Politique noyau</button></div>
+      <div class="tabs mt" id="tabs"><button class="on" data-t="ov">Vue d'ensemble</button><button data-t="ev">Événements (${evs.length})</button><button data-t="al">Alertes (${alerts.length})</button>${h.platform === "linux" ? `<button data-t="pf">Capteur noyau${h.preflight && h.preflight.monitoring !== "ok" ? " ⚠" : ""}</button>` : ""}<button data-t="cfg">Configuration agent</button><button data-t="pol">Politique noyau</button></div>
       <div id="tab"></div></div>`;
     const tabs = {
       ov: () => `<div class="grid g2"><div class="panel"><div class="hd"><h3>Identification</h3></div><div class="bd"><dl class="kv">
@@ -68,6 +68,15 @@
       ev: () => `<div class="panel"><div class="bd">${SAF.table([{ h: "Horodatage", f: (e) => `<span class="mono">${SAF.fmtDate(e.ts, true)}</span>` }, { h: "Sév.", f: (e) => SAF.sev(e.severity) }, { h: "Action", f: (e) => SAF.act(e.action) }, { h: "Chemin", f: (e) => `<span class="path">${esc(e.path)}</span>` }, { h: "Auteur", f: (e) => `<span class="mono">${esc((e.process || "—").split("/").pop())}</span>` }, { h: "Risque", f: (e) => SAF.risk(e.risk) }], evs, { click: true })}</div></div>`,
       al: () => `<div class="panel"><div class="bd">${SAF.table([{ h: "Sév.", f: (a) => SAF.sev(a.severity) }, { h: "Alerte", f: (a) => `<b>#${a.seq}</b> ${esc(a.title)}<div class="path">${esc(a.path)}</div>` }, { h: "Statut", f: (a) => SAF.st(a.status) }, { h: "MAJ", f: (a) => SAF.ago(a.updated_at) }], alerts, { click: true })}</div></div>`,
       cfg: () => `<div class="panel"><div class="hd"><h3>Configuration poussée à l'agent d'inventaire</h3></div><div class="bd"><pre class="code">${esc(JSON.stringify(d.agent_config, null, 2))}</pre></div></div>`,
+      pf: () => {
+        const p = h.preflight;
+        if (!p) return `<div class="panel"><div class="empty">${icon.bolt}<div>Aucun pré-contrôle reçu : le relais eBPF n'est pas installé sur cet hôte, ou pas encore connecté.<div class="hint mt">Sur l'hôte : <span class="mono">sudo /opt/sentinel-fim/bin/sentinel-fim-relay -preflight</span></div></div></div></div>`;
+        const ST = { ok: ["resolved", "OK"], warn: ["acknowledged", "Attention"], fail: ["new", "Échec"], unknown: ["", "Inconnu"] };
+        const big = (v, l) => `<div><div class="hint">${l}</div><div style="font-size:22px;font-weight:800;color:${v === "ok" ? "var(--ok)" : v === "degraded" ? "var(--warn)" : "var(--hi)"}">${{ ok: "Opérationnel", degraded: "Dégradé", impossible: "Impossible" }[v] || v}</div></div>`;
+        return `<div class="panel"><div class="hd"><h3>Pré-contrôle du capteur eBPF</h3><span class="chip" style="margin-left:auto">noyau ${esc(p.kernel)} · ${SAF.ago(p.at)}</span></div><div class="bd">
+          <div class="row mb" style="gap:40px">${big(p.monitoring, "Surveillance temps réel")}${big(p.blocking === "ok" ? "ok" : "impossible", "Blocage en temps réel")}<p class="hint" style="flex:1;margin:0">Rapporté par le relais au démarrage puis toutes les 6 heures. Un capteur inopérant déclenche une alerte de santé (PCI DSS 10.7.2) ; l'agent d'intégrité continue de surveiller l'hôte.</p></div>
+          ${SAF.table([{ h: "État", f: (x) => `<span class="st ${ST[x.status][0]}">${ST[x.status][1]}</span>` }, { h: "Contrôle", f: (x) => `<b>${esc(x.label)}</b>` }, { h: "Constat", f: (x) => `<span class="mono" style="font-size:11.5px">${esc(x.detail)}</span>` }, { h: "Correction", f: (x) => (x.status !== "ok" && x.fix ? esc(x.fix) : "") }], p.checks)}</div></div>`;
+      },
       pol: () => `<div class="panel"><div class="hd"><h3>Politique eBPF (TracingPolicy) générée</h3></div><div class="bd"><pre class="code" id="pol">Chargement…</pre></div></div>`,
     };
     const show = async (t) => {
@@ -169,10 +178,10 @@
     const [rows, hosts, profiles] = await Promise.all([SAF.get("/api/baselines"), SAF.get("/api/hosts"), SAF.get("/api/profiles")]);
     c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Références d'intégrité signées</h3>
       <div class="sp"><a class="btn" href="/api/signing-key">${icon.download} Clé publique</a>${SAF.can("analyst") ? `<button class="btn pri" id="new">${icon.plus} Capturer une référence</button>` : ""}</div></div>
-      <div class="bd"><p class="hint" style="margin-top:0">Chaque référence est un manifeste des empreintes SHA-256 signé Ed25519 par la plateforme, vérifiable hors ligne par un auditeur avec OpenSSL. Un contrôle de dérive quotidien compare l'état réel à la dernière référence — y compris pour les changements survenus pendant qu'un agent était hors ligne.</p>
+      <div class="bd"><p class="hint" style="margin-top:0">Chaque référence est un manifeste des empreintes SHA-256 signé Ed25519 par la plateforme, vérifiable hors ligne par un auditeur avec OpenSSL. Un contrôle de dérive quotidien compare l'état réel à la dernière référence — y compris pour les changements survenus pendant qu'un agent était hors ligne. Chaque nouvel agent reçoit automatiquement sa référence à l'enrôlement ; une référence « dorée » par profil et groupe mesure la conformité de toute la flotte.</p>
       <div id="list">${SAF.table(
         [
-          { h: "Référence", f: (b) => `<b>${esc(b.name)}</b> <span class="chip">v${b.version || 1}</span>${b.superseded ? ` <span class="chip muted">remplacée</span>` : ""}${b.pending_promote ? ` <span class="chip" style="color:var(--sec)">${b.pending_promote} promotion(s) en file</span>` : ""}<div class="mono muted" style="font-size:11.5px">${esc(b.id)}</div>` },
+          { h: "Référence", f: (b) => `<b>${esc(b.name)}</b> <span class="chip">v${b.version || 1}</span>${b.superseded ? ` <span class="chip muted">remplacée</span>` : ""}${b.pending_promote ? ` <span class="chip" style="color:var(--sec)">${b.pending_promote} promotion(s) en file</span>` : ""}${b.golden ? ` <span class="chip golden">${icon.shield.replace("<svg", '<svg width="11" height="11"')} référence dorée</span>` : ""}${b.auto ? ` <span class="chip muted">auto · enrôlement</span>` : ""}<div class="mono muted" style="font-size:11.5px">${esc(b.id)}</div>` },
           { h: "Actif", f: (b) => esc(b.hostname) },
           { h: "Fichiers", f: (b) => `<b class="mono">${b.file_count}</b>` },
           { h: "Statut", f: (b) => (b.status === "signed" ? `<span class="st resolved">${icon.lock.replace("<svg", '<svg width="12" height="12"')} Signée</span>` : b.status === "error" ? `<span class="st new">Erreur</span>` : `<span class="st acknowledged"><span class="spin" style="width:11px;height:11px"></span> Collecte</span>`) },
@@ -216,7 +225,7 @@
     const b = d.baseline;
     c.innerHTML = `<div class="page"><div class="row mb"><a class="btn ghost sm" href="#/references">← Références</a></div>
       <div class="grid g-dash"><div class="panel"><div class="hd"><h3>${esc(b.name)}</h3><div class="sp">
-        ${SAF.can("analyst") ? `<button class="btn" id="chk">${icon.radar} Contrôler la dérive</button>` : ""}<a class="btn pri" href="/api/baselines/${esc(b.id)}/export">${icon.download} Dossier auditeur (.zip)</a></div></div>
+        ${SAF.can("analyst") ? `<button class="btn" id="chk">${icon.radar} Contrôler la dérive</button>` : ""}${SAF.can("admin") && b.status === "signed" && !b.superseded ? `<button class="btn" id="gold">${icon.shield} ${b.golden ? "Retirer le statut doré" : "Référence dorée"}</button>` : ""}<a class="btn pri" href="/api/baselines/${esc(b.id)}/export">${icon.download} Dossier auditeur (.zip)</a></div></div>
         <div class="bd"><dl class="kv"><dt>Actif</dt><dd>${esc(b.hostname)}</dd><dt>Créée</dt><dd>${SAF.fmtDate(b.created_at)} par ${esc(b.created_by)}</dd><dt>Fichiers</dt><dd>${b.file_count}</dd>
           <dt>SHA-256 du manifeste</dt><dd class="mono">${esc(b.manifest_sha256)}</dd><dt>Clé de signature</dt><dd class="mono">${esc(b.key_fingerprint)}</dd>
           <dt>Version</dt><dd>v${b.version || 1}${b.superseded ? " (remplacée par une version plus récente)" : ""}</dd><dt>Dernier contrôle</dt><dd>${b.last_check_at && !b.last_check_at.startsWith("0001") ? SAF.fmtDate(b.last_check_at) : "—"}</dd></dl></div></div>
@@ -224,6 +233,7 @@
           <div style="font-size:46px;color:${d.verified ? "var(--ok)" : "var(--crit)"};filter:drop-shadow(0 0 16px currentColor)">${d.verified ? icon.shield.replace("<svg", '<svg width="64" height="64"') : icon.alert.replace("<svg", '<svg width="64" height="64"')}</div>
           <b>${d.verified ? "Signature valide" : "Vérification impossible"}</b><div class="hint">${esc(d.verify_message)}</div>
           <div class="copy mt" style="text-align:left">openssl pkeyutl -verify -pubin -inkey public_key.pem -rawin -in manifest.json -sigfile manifest.sig<button class="icon-btn" data-copy>${icon.copy}</button></div></div></div></div>
+      ${b.golden ? `<div class="panel mt" id="fleet"><div class="hd"><h3>Conformité de la flotte à cette référence dorée</h3></div><div class="bd"><div class="spin"></div></div></div>` : ""}
       ${(d.drift || []).length ? `<div class="panel mt"><div class="hd"><h3 style="color:var(--hi)">Écarts constatés (${d.drift.length})</h3><div class="sp">${SAF.can("analyst") && !b.superseded ? `<button class="btn sm pri" id="prom">${icon.check} Intégrer la sélection dans la référence</button>` : ""}</div></div><div class="bd">${SAF.table([{ h: `<input type="checkbox" id="dall">`, w: "30px", f: (x) => `<input type="checkbox" class="dsel" value="${esc(x.path)}">` }, { h: "Type", f: (x) => `<span class="act ${x.kind === "added" ? "created" : x.kind === "removed" ? "deleted" : "modified"}">${esc({ added: "Ajouté", removed: "Supprimé", modified: "Modifié", metadata: "Droits" }[x.kind])}</span>` }, { h: "Fichier", f: (x) => `<span class="path">${esc(x.path)}</span>` }, { h: "Référence", f: (x) => `<span class="mono muted" style="font-size:11px">${esc((x.before || "").slice(0, 20))}</span>` }, { h: "Actuel", f: (x) => `<span class="mono" style="font-size:11px">${esc((x.after || "").slice(0, 20))}</span>` }], d.drift)}</div></div>` : ""}
       <div class="panel mt"><div class="hd"><h3>Chaîne des versions signées</h3></div><div class="bd"><div class="tl">${(d.chain || []).map((v) => `<div class="e"><div class="row" style="gap:8px"><span class="chip">v${v.version || 1}</span><span class="mono muted">${SAF.fmtDate(v.created_at)}</span><span class="muted">${esc(v.created_by)}</span>${v.id === b.id ? `<span class="chip" style="color:var(--pri)">affichée</span>` : `<a class="btn sm ghost" href="#/references/${esc(v.id)}">ouvrir</a>`}</div>
         <div class="mono muted" style="font-size:11px">manifeste ${esc((v.manifest_sha256 || "").slice(0, 24))}…${v.parent_sha256 ? " ← parent " + esc(v.parent_sha256.slice(0, 12)) + "…" : " (origine)"}</div>
@@ -246,6 +256,43 @@
         actions: [{ label: "Annuler" }, { label: "Créer la version", cls: "pri", run: async (m) => { const nb = await SAF.post(`/api/baselines/${id}/promote`, { paths, justification: $("#j", m).value, ticket: $("#t", m).value }); SAF.go(`#/references/${nb.id}`); } }],
       });
     });
+    $("#gold", c)?.addEventListener("click", () => SAF.modal({
+      title: b.golden ? "Retirer le statut de référence dorée" : "Définir comme référence dorée",
+      body: b.golden ? `<p class="hint">Les autres hôtes ne seront plus comparés à cette référence.</p>` : `<div class="form"><p class="hint" style="margin:0">Tous les hôtes du même profil et du même groupe seront comparés à cette version signée (configuration de référence, « build » maître). Une seule référence dorée par profil et groupe ; elle suit automatiquement ses versions promues.</p>
+        <label class="f">Chemins propres à chaque hôte, exclus de la comparaison (un motif par ligne)<textarea class="input mono" id="ex" style="min-height:140px">/etc/hostname
+/etc/machine-id
+/etc/ssh/ssh_host_*
+/etc/hosts
+/etc/adjtime
+/etc/resolv.conf
+/etc/sentinel-fim/**
+/etc/shadow
+/etc/shadow-
+/etc/gshadow
+/etc/gshadow-
+C:\Windows\System32\config\**</textarea></label></div>`,
+      actions: [{ label: "Annuler" }, { label: "Confirmer", cls: "pri", run: async (m) => { await SAF.post(`/api/baselines/${id}/golden`, { golden: !b.golden, exclude: b.golden ? null : $("#ex", m).value.split("\n") }); SAF.route(); } }],
+    }));
+    if (b.golden) SAF.get(`/api/baselines/${id}/compare`).then((g) => {
+      const el = $("#fleet .bd", c);
+      if (!el) return;
+      const col = (s) => (s >= 98 ? "var(--ok)" : s >= 90 ? "var(--warn)" : "var(--hi)");
+      el.innerHTML = `<div class="row mb" style="gap:24px"><div><div class="hint">Conformité moyenne</div><div style="font-size:34px;font-weight:800;color:${col(g.conformity)}">${g.conformity} %</div></div><div><div class="hint">Hôtes comparés</div><div style="font-size:34px;font-weight:800">${g.hosts.length}</div></div><div><div class="hint">Groupe</div><div class="chip">${esc(g.group || "—")}</div></div><div class="hint" style="flex:1">${g.items} fichiers de référence · ${(g.exclude || []).length} motif(s) exclu(s)</div></div>` +
+        SAF.table([
+          { h: "Hôte", f: (h) => `<b>${esc(h.hostname)}</b><div class="muted" style="font-size:11.5px">v${h.version} · ${SAF.fmtDate(h.signed_at)}</div>` },
+          { h: "Conformité", f: (h) => `<div class="row" style="gap:8px"><div style="width:140px;height:8px;border-radius:6px;background:rgba(148,163,184,.15);overflow:hidden"><div style="width:${h.score}%;height:100%;background:${col(h.score)}"></div></div><b style="color:${col(h.score)}">${h.score} %</b></div>` },
+          { h: "Différents", f: (h) => (h.different ? `<b style="color:var(--hi)">${h.different}</b>` : "0") },
+          { h: "Manquants", f: (h) => h.missing },
+          { h: "En plus", f: (h) => h.extra },
+          { h: "Droits", f: (h) => h.metadata },
+          { h: "", f: (h) => (h.diffs.length ? `<button class="btn sm" data-gd="${esc(h.host_id)}">Écarts</button>` : `<span style="color:var(--ok)">identique</span>`) },
+        ], g.hosts, { empty: "Aucun autre hôte de ce profil et de ce groupe n'a encore de référence signée (créée automatiquement à l'enrôlement)." });
+      $$("[data-gd]", el).forEach((btn) => btn.addEventListener("click", () => {
+        const h = g.hosts.find((x) => x.host_id === btn.dataset.gd);
+        const K = { different: ["Contenu différent", "modified"], missing: ["Absent de l'hôte", "deleted"], extra: ["Absent de la référence", "created"], metadata: ["Droits différents", "modified"] };
+        SAF.modal({ title: `${h.hostname} — écarts à la référence dorée`, wide: true, body: SAF.table([{ h: "Écart", f: (x) => `<span class="act ${K[x.kind][1]}">${K[x.kind][0]}</span>` }, { h: "Fichier", f: (x) => `<span class="path">${esc(x.path)}</span>` }, { h: "Référence dorée", f: (x) => `<span class="mono muted" style="font-size:11px">${esc((x.golden || "").slice(0, 20))}</span>` }, { h: "Hôte", f: (x) => `<span class="mono" style="font-size:11px">${esc((x.host || "").slice(0, 20))}</span>` }], h.diffs), actions: [{ label: "Fermer" }] });
+      }));
+    }).catch((e) => { const el = $("#fleet .bd", c); if (el) el.innerHTML = `<div class="callout bad">${esc(e.message)}</div>`; });
     $("#chk", c)?.addEventListener("click", async () => { try { await SAF.post(`/api/baselines/${id}/check`); SAF.toast("Contrôle de dérive lancé", "Résultat dès la réponse de l'agent.", "ok"); } catch (e) { SAF.err(e); } });
     SAF.on((m) => { if (m.type === "baseline" && m.data.id === id) baselineDetail(c, id); });
   }

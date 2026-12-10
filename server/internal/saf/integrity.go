@@ -13,6 +13,9 @@ package saf
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -479,4 +482,24 @@ func (a *App) apiSeals(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Audit(actor(r), clientIP(r), "seals.verify", "", fmt.Sprintf("ok=%v sceaux=%d", ok, len(list)))
 	writeJSON(w, 200, map[string]any{"ok": ok, "seals": list, "key_fingerprint": a.signFP})
+}
+
+// leafPin is curl's --pinnedpubkey value for the served certificate: the
+// bootstrap script itself is authenticated before it runs.
+func (a *App) leafPin() string {
+	if len(a.tlsCert.Certificate) == 0 {
+		return ""
+	}
+	c, err := x509.ParseCertificate(a.tlsCert.Certificate[0])
+	if err != nil {
+		return ""
+	}
+	h := sha256.Sum256(c.RawSubjectPublicKeyInfo)
+	return "sha256//" + base64.StdEncoding.EncodeToString(h[:])
+}
+
+// winBootstrap compiles a pinned downloader (Windows PowerShell 5.1 cannot
+// run scriptblock certificate callbacks reliably).
+func winBootstrap(caFP string) string {
+	return `Add-Type 'using System.Net;using System.Security.Cryptography.X509Certificates;public static class SafBoot{static bool V(object s,X509Certificate c,X509Chain h,System.Net.Security.SslPolicyErrors e){if((e&System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch)!=0)return false;foreach(var x in h.ChainElements)if(System.BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(x.Certificate.RawData)).Replace("-","").ToLower()=="` + caFP + `")return true;return false;}public static string Get(string u){ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;ServicePointManager.ServerCertificateValidationCallback=V;try{var w=new WebClient();w.Encoding=System.Text.Encoding.UTF8;return w.DownloadString(u);}finally{ServicePointManager.ServerCertificateValidationCallback=null;}}}'`
 }

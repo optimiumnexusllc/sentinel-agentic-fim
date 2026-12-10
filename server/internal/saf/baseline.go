@@ -229,6 +229,9 @@ func (a *App) promote(old *Baseline, proms []Promotion, actor string) (*Baseline
 	}
 	a.signBaseline(nb)
 	old.Superseded = true
+	if old.Golden { // the golden reference follows its approved evolutions
+		nb.Golden, nb.GoldenBy, nb.GoldenExclude, old.Golden = true, old.GoldenBy, old.GoldenExclude, false
+	}
 	a.Store.Baselines[nb.ID] = nb
 	a.Store.Put("baselines", nb.ID, nb)
 	a.Store.Put("baselines", old.ID, old)
@@ -317,7 +320,7 @@ func (b *Baseline) summary() map[string]any {
 		"created_at": b.CreatedAt, "created_by": b.CreatedBy, "status": b.Status, "file_count": len(b.Items),
 		"manifest_sha256": b.ManifestSHA256, "key_fingerprint": b.KeyFingerprint, "last_check_at": b.LastCheckAt,
 		"drift_count": len(b.Drift), "error": b.Error, "version": b.Version, "parent_id": b.ParentID, "superseded": b.Superseded,
-		"promotions": len(b.Promotions), "pending_promote": len(b.PendingPromote)}
+		"promotions": len(b.Promotions), "pending_promote": len(b.PendingPromote), "golden": b.Golden, "auto": b.Auto}
 }
 
 func (a *App) VerifyBaseline(b *Baseline) (bool, string) {

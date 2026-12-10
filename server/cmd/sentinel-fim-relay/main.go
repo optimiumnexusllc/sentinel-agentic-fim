@@ -26,9 +26,11 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/preflight"
 )
 
-var version = "1.0.0"
+var version = "1.2.0"
 
 type relay struct {
 	server, secretFile, tokenFile, logPath, policyDir, tetra, policyFile, sock string
@@ -52,9 +54,23 @@ func main() {
 	flag.StringVar(&r.tetra, "sensorctl", "/opt/sentinel-fim/bin/sentinel-fim-sensorctl", "CLI du capteur (tetra) pour le rechargement à chaud")
 	flag.StringVar(&r.sock, "sensor-socket", "unix:///var/run/sentinel-fim/sensor.sock", "socket gRPC du capteur")
 	showVersion := flag.Bool("version", false, "version")
+	pre := flag.Bool("preflight", false, "contrôler la compatibilité du noyau et l'état du capteur, puis quitter (code 0 = surveillance possible)")
+	preJSON := flag.Bool("json", false, "avec -preflight : sortie JSON")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
+		return
+	}
+	if *pre {
+		rep := preflight.Run(r.preflightEnv())
+		if *preJSON {
+			json.NewEncoder(os.Stdout).Encode(rep)
+		} else {
+			fmt.Print(rep.Text())
+		}
+		if rep.Monitoring == "impossible" {
+			os.Exit(2)
+		}
 		return
 	}
 	if r.server == "" {
@@ -80,9 +96,30 @@ func main() {
 		}
 	}
 	log.Printf("sentinel-fim-relay %s connecté à %s", version, r.server)
+	go r.preflightLoop()
 	go r.policyLoop()
 	go r.shipLoop()
 	r.tail()
+}
+
+func (r *relay) preflightEnv() preflight.Env {
+	return preflight.Env{Sock: r.sock, EventLog: r.logPath, Ctl: r.tetra, Policy: "sentinel-fim"}
+}
+
+// preflightLoop reports sensor readiness at start-up and every 6 hours.
+func (r *relay) preflightLoop() {
+	time.Sleep(20 * time.Second) // let the sensor create its socket
+	for {
+		rep := preflight.Run(r.preflightEnv())
+		if rep.Monitoring != "ok" {
+			log.Printf("pré-contrôle : surveillance %s, blocage %s", rep.Monitoring, rep.Blocking)
+		}
+		body, _ := json.Marshal(rep)
+		if resp, err := r.req("POST", "/api/v1/relay/preflight", body); err == nil {
+			resp.Body.Close()
+		}
+		time.Sleep(6 * time.Hour)
+	}
 }
 
 func hostIdentifier() string {

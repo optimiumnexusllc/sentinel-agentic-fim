@@ -190,7 +190,7 @@
     if (rest[0]) return pageDetail(c, d, rest[0]);
     const admin = SAF.can("admin");
     c.innerHTML = `<div class="page"><div class="panel mb"><div class="bd row" style="gap:16px"><div class="avatar" style="width:46px;height:46px">${icon.card}</div>
-      <div style="flex:1"><b>PCI DSS 6.4.3 & 11.6.1 — protection des pages de paiement contre l'e-skimming</b><div class="hint">Inventaire des scripts avec justification écrite, contrôle d'intégrité (SHA-256 et Subresource Integrity), détection des changements de scripts et d'en-têtes de sécurité HTTP, et rapports CSP envoyés par les navigateurs des clients pour les injections à l'exécution.</div></div>
+      <div style="flex:1"><b>PCI DSS 6.4.3 & 11.6.1 — protection des pages de paiement contre l'e-skimming</b><div class="hint">Trois angles complémentaires : le HTML servi (inventaire, SHA-256, SRI, en-têtes), un navigateur réel piloté par le serveur qui saisit une carte de test et observe tout ce qui s'exécute, et les navigateurs des clients (CSP + sentinelle en page) relayés par un collecteur en DMZ — le serveur FIM n'est jamais exposé à Internet.</div></div>
       ${admin ? `<button class="btn pri" id="new">${icon.plus} Surveiller une page</button>` : ""}</div></div>
       <div class="grid g2" id="cards"></div></div>`;
     $("#cards", c).innerHTML = d.pages.map((p) => {
@@ -199,7 +199,7 @@
       return `<div class="panel fw-card" data-p="${esc(p.id)}"><div class="bd"><div class="row"><b style="font-size:16px">${esc(p.name)}</b>
         <span style="margin-left:auto">${p.last_status === "ok" ? `<span class="chip"><span class="dot on"></span> surveillée</span>` : p.last_status === "erreur" ? `<span class="st new">Erreur d'accès</span>` : `<span class="chip">en attente</span>`}</span></div>
         <div class="path mt" style="margin-top:6px">${esc(p.url)}</div>
-        <div class="row mt"><span class="chip">${auth} script(s) autorisé(s)</span>${pend ? `<span class="st acknowledged">${pend} à autoriser</span>` : ""}<span class="chip">${Object.keys(p.headers || {}).length} en-tête(s) de sécurité</span><span class="chip">${p.csp_reports} rapport(s) CSP</span></div>
+        <div class="row mt"><span class="chip">${auth} script(s) autorisé(s)</span>${pend ? `<span class="st acknowledged">${pend} à autoriser</span>` : ""}<span class="chip">${Object.keys(p.headers || {}).length} en-tête(s) de sécurité</span><span class="chip">${p.csp_reports} rapport(s) CSP</span>${p.runtime ? `<span class="chip">${icon.radar} navigateur${p.card_test ? " + carte test" : ""}</span>` : ""}${(p.origins || []).filter((o) => o.status === "pending").length ? `<span class="st acknowledged">${(p.origins || []).filter((o) => o.status === "pending").length} destination(s) à autoriser</span>` : ""}</div>
         <div class="hint mt">Analyse toutes les ${p.interval_min} min · dernière : ${SAF.ago(p.last_scan_at)}${p.last_error ? " · " + esc(p.last_error) : ""}</div></div></div>`;
     }).join("") || `<div class="panel"><div class="empty">${icon.card}<div>Aucune page de paiement surveillée.</div></div></div>`;
     $$("[data-p]", c).forEach((x) => x.addEventListener("click", () => SAF.go(`#/paiement/${x.dataset.p}`)));
@@ -213,12 +213,15 @@
         <label class="f">URL de la page<input class="input mono" id="url" value="${esc(p.url || "")}" placeholder="https://www.banque.fr/paiement"></label>
         <label class="f">Fréquence d'analyse (minutes ; PCI 11.6.1 : au moins hebdomadaire)<input class="input" type="number" id="iv" value="${p.interval_min || 60}" min="5" max="10080"></label>
         <label class="sw"><input type="checkbox" id="en" ${p.enabled ? "checked" : ""}> Surveillance active</label>
+        <label class="sw"><input type="checkbox" id="rt" ${p.runtime ? "checked" : ""}> Analyse dans un navigateur réel (scripts injectés à l'exécution, destinations réseau)</label>
+        <label class="sw"><input type="checkbox" id="ct" ${p.card_test ? "checked" : ""}> Saisir une carte de test (4111…) pour démasquer les skimmers — aucun formulaire n'est soumis</label>
+        <label class="f">Sentinelle en page : clients distincts avant alerte<input class="input" type="number" id="gm" value="${p.guard_min || 3}" min="1" max="100"></label>
         <p class="hint" style="margin:0">Le serveur doit pouvoir joindre la page (proxy sortant via HTTPS_PROXY si nécessaire). La première analyse constitue l'inventaire : chaque script devra ensuite être autorisé avec une justification.</p></div>`,
       actions: [
         ...(p.id && SAF.can("admin") ? [{ label: "Supprimer", cls: "danger", run: async () => { await SAF.del(`/api/pages/${p.id}`); SAF.go("#/paiement"); } }] : []),
         { label: "Annuler" },
         { label: "Enregistrer", cls: "pri", run: async (m) => {
-          const body = { name: $("#nm", m).value, url: $("#url", m).value, interval_min: +$("#iv", m).value, enabled: $("#en", m).checked };
+          const body = { name: $("#nm", m).value, url: $("#url", m).value, interval_min: +$("#iv", m).value, enabled: $("#en", m).checked, runtime: $("#rt", m).checked, card_test: $("#ct", m).checked, guard_min: +$("#gm", m).value };
           await (p.id ? SAF.put(`/api/pages/${p.id}`, body) : SAF.post("/api/pages", body));
           SAF.toast("Page enregistrée", "Première analyse en cours…", "ok");
           setTimeout(SAF.route, 1500);
@@ -233,24 +236,49 @@
     const canA = SAF.can("analyst");
     const report = d.report_base + p.report_token;
     const cspHdr = `Content-Security-Policy-Report-Only: script-src 'self' <domaines autorisés>; connect-src 'self'; report-uri ${report}; report-to sentinel\nReporting-Endpoints: sentinel="${report}"`;
+    const guardTag = `<script src="${d.guard_base}/guard.js" data-token="${p.report_token}" data-endpoint="${d.guard_base}"></script>`;
+    const origins = (p.origins || []).slice().sort((a, b) => (b.status === "pending") - (a.status === "pending") || a.origin.localeCompare(b.origin));
+    const SRC_FR = { browser: "navigateur du serveur", guard: "navigateurs clients", "csp-report": "rapport CSP", manuel: "déclarée", scan: "HTML servi" };
     const scripts = p.scripts.slice().sort((a, b) => (a.status === "pending") - (b.status === "pending") || 0).reverse();
     c.innerHTML = `<div class="page"><div class="row mb"><a class="btn ghost sm" href="#/paiement">← Pages de paiement</a>
-      <div style="margin-left:auto" class="row">${canA ? `<button class="btn" id="scan">${icon.radar} Analyser maintenant</button>` : ""}${SAF.can("admin") ? `<button class="btn" id="edit">${icon.edit} Paramètres</button>` : ""}</div></div>
-      <div class="panel"><div class="bd"><div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="chip" style="margin-left:auto">dernière analyse ${SAF.ago(p.last_scan_at)}</span></div><div class="path mt">${esc(p.url)}</div></div></div>
+      <div style="margin-left:auto" class="row">${canA ? `<button class="btn" id="scan">${icon.radar} Analyser maintenant</button>` : ""}${canA && p.runtime ? `<button class="btn" id="rtscan" ${d.browser ? "" : "disabled title=\"Aucun Chromium sur le serveur\""}>${icon.shield} Client synthétique</button>` : ""}${SAF.can("admin") ? `<button class="btn" id="edit">${icon.edit} Paramètres</button>` : ""}</div></div>
+      <div class="panel"><div class="bd"><div class="row"><h2 style="margin:0">${esc(p.name)}</h2><span class="chip" style="margin-left:auto">HTML ${SAF.ago(p.last_scan_at)}</span>${p.runtime ? `<span class="chip">navigateur ${p.runtime_at && !p.runtime_at.startsWith("0001") ? SAF.ago(p.runtime_at) : "jamais"}</span>` : ""}${p.guard_at && !p.guard_at.startsWith("0001") ? `<span class="chip"><span class="dot on"></span> sentinelle ${SAF.ago(p.guard_at)}</span>` : ""}</div><div class="path mt">${esc(p.url)}</div>${p.runtime_error ? `<div class="callout bad mt">Analyse navigateur : ${esc(p.runtime_error)}</div>` : ""}</div></div>
       <div class="panel mt"><div class="hd"><h3>Inventaire des scripts (PCI DSS 6.4.3)</h3></div><div class="bd">${SAF.table([
         { h: "Statut", f: (s) => (s.status === "authorized" ? `<span class="st resolved">Autorisé</span>` : s.status === "rejected" ? `<span class="st new">Refusé</span>` : `<span class="st acknowledged">À autoriser</span>`) + (s.present ? "" : `<div class="muted" style="font-size:11px">absent</div>`) },
-        { h: "Script", f: (s) => `<div class="path" style="max-width:520px">${esc(s.src || (s.inline ? "Script en ligne" : s.key))}</div><div class="muted" style="font-size:11.5px">${s.source === "csp-report" ? "signalé par un navigateur client (CSP)" : s.inline ? "contenu intégré à la page" : "externe"} · vu depuis ${SAF.fmtDate(s.first_seen)}</div>` },
+        { h: "Script", f: (s) => `<div class="path" style="max-width:520px">${esc(s.src || (s.inline ? "Script en ligne" : s.key))}</div><div class="muted" style="font-size:11.5px">${s.source === "csp-report" ? "signalé par un navigateur client (CSP)" : s.source === "guard" ? `vu par la sentinelle chez ${s.sightings || 1} client(s)` : s.source === "browser" ? "exécuté dans le navigateur du serveur" : s.inline ? "contenu intégré à la page" : "externe"} · vu depuis ${SAF.fmtDate(s.first_seen)}</div>${s.runtime ? `<span class="chip" style="color:var(--warn);margin-top:4px">injecté à l'exécution</span>` : ""}` },
         { h: "Intégrité", f: (s) => `${s.sha256 ? `<span class="mono muted" style="font-size:11px">${esc(s.sha256.slice(0, 16))}…</span>` : ""}${s.sri ? `<div>${s.sri_valid === false ? `<span class="chip" style="color:#ff8fa3">SRI invalide</span>` : `<span class="chip" style="color:#86efc5">SRI valide</span>`}</div>` : s.inline ? "" : `<div><span class="chip" style="color:var(--warn)">sans SRI</span></div>`}` },
         { h: "Justification", f: (s) => (s.justification ? `${esc(s.justification)}<div class="muted" style="font-size:11.5px">${esc(s.authorized_by)} · ${SAF.fmtDate(s.authorized_at)}</div>` : `<span class="muted">—</span>`) },
         { h: "", f: (s) => (canA ? `${s.status !== "authorized" ? `<button class="btn sm ok" data-auth="${esc(s.key)}">Autoriser</button>` : ""} ${s.status !== "rejected" ? `<button class="btn sm" data-rej="${esc(s.key)}">${s.status === "authorized" ? "Révoquer" : "Refuser"}</button>` : ""}` : "") },
       ], scripts, { empty: "Aucun script détecté." })}</div></div>
+      <div class="panel mt"><div class="hd"><h3>Destinations réseau de la page</h3><div class="sp">${canA ? `<button class="btn sm" id="addo">${icon.plus} Déclarer un prestataire</button>` : ""}</div></div><div class="bd">${SAF.table([
+        { h: "Statut", f: (o) => (o.status === "authorized" ? `<span class="st resolved">Autorisée</span>` : o.status === "rejected" ? `<span class="st new">Refusée</span>` : `<span class="st acknowledged">À autoriser</span>`) },
+        { h: "Origine", f: (o) => `<span class="mono">${esc(o.origin)}</span><div class="muted" style="font-size:11.5px">${esc(SRC_FR[o.source] || o.source)} · ${(o.types || []).map(esc).join(", ") || "—"} · ${o.sightings || 0} observation(s)</div>` },
+        { h: "Note", f: (o) => (o.note ? esc(o.note) : `<span class="muted">—</span>`) },
+        { h: "", f: (o) => (canA ? `${o.status !== "authorized" ? `<button class="btn sm ok" data-oa="${esc(o.origin)}">Autoriser</button>` : ""} ${o.status !== "rejected" ? `<button class="btn sm" data-or="${esc(o.origin)}">${o.status === "authorized" ? "Révoquer" : "Refuser"}</button>` : ""}` : "") },
+      ], origins, { empty: p.runtime ? "Aucune destination observée pour l'instant." : "Activez l'analyse dans un navigateur réel ou la sentinelle en page pour cartographier les destinations." })}</div></div>
       <div class="grid g2 mt"><div class="panel"><div class="hd"><h3>En-têtes de sécurité observés (PCI DSS 11.6.1)</h3></div><div class="bd">${Object.keys(p.headers || {}).length ? `<dl class="kv" style="grid-template-columns:200px 1fr">${Object.entries(p.headers).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono" style="font-size:11.5px">${esc(v)}</dd>`).join("")}</dl>` : `<div class="hint">Aucun en-tête de sécurité : la page n'a ni CSP, ni HSTS, ni protection contre l'intégration en cadre. Recommandation forte.</div>`}</div></div>
-        <div class="panel"><div class="hd"><h3>Rapports CSP des navigateurs clients</h3></div><div class="bd"><p class="hint" style="margin-top:0">Ajoutez cet en-tête à la page (en mode « Report-Only » pour commencer). Seul le chemin <span class="mono">/csp/</span> du serveur doit être exposé à Internet via votre reverse-proxy.</p><div class="copy">${esc(cspHdr)}<button class="icon-btn" data-copy>${icon.copy}</button></div><div class="hint mt">${p.csp_reports} rapport(s) reçu(s) · extensions de navigateur ignorées · 120 rapports/min maximum.</div></div></div></div></div>`;
+        <div class="panel"><div class="hd"><h3>Navigateurs des clients</h3><span class="chip" style="margin-left:auto">via ${esc(d.via)}</span></div><div class="bd"><p class="hint" style="margin-top:0">${d.via === "serveur" ? `Aucun collecteur DMZ déclaré : les rapports arrivent directement sur le serveur (chemins <span class="mono">/csp/</span> et <span class="mono">/guard/</span>). Recommandé : déployer <span class="mono">sentinel-fim-collector</span> en DMZ (Paramètres → Intégrations).` : `Les rapports sont reçus par le collecteur en DMZ puis relevés par le serveur : aucun flux entrant d'Internet vers le serveur FIM.`}</p>
+          <div class="hint">1. En-tête CSP (commencez en « Report-Only ») :</div><div class="copy">${esc(cspHdr)}<button class="icon-btn" data-copy="${esc(cspHdr)}">${icon.copy}</button></div>
+          <div class="hint mt">2. Sentinelle en page, à placer en premier dans &lt;head&gt; (ne lit jamais les valeurs saisies) :</div><div class="copy">${esc(guardTag)}<button class="icon-btn" data-copy="${esc(guardTag)}">${icon.copy}</button></div>
+          <div class="hint mt">${p.csp_reports} rapport(s) CSP · alerte sentinelle après ${p.guard_min || 3} client(s) distinct(s) · extensions de navigateur ignorées.</div></div></div></div></div>`;
     $("#scan", c)?.addEventListener("click", async (e) => {
       e.target.disabled = true;
       try { await SAF.post(`/api/pages/${id}/scan`); SAF.toast("Analyse terminée", "", "ok"); SAF.route(); } catch (err) { SAF.err(err); e.target.disabled = false; }
     });
     $("#edit", c)?.addEventListener("click", () => editPage(p));
+    $("#rtscan", c)?.addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      SAF.toast("Client synthétique", "Chargement de la page dans un navigateur réel…", "info");
+      try { await SAF.post(`/api/pages/${id}/runtime`); SAF.toast("Analyse navigateur terminée", "", "ok"); SAF.route(); } catch (err) { SAF.err(err); e.target.disabled = false; }
+    });
+    const decideO = (origin, status) => SAF.modal({
+      title: status === "authorized" ? "Autoriser la destination" : "Refuser la destination",
+      body: `<div class="form">${origin ? `<div class="path">${esc(origin)}</div>` : `<label class="f">Origine<input class="input mono" id="o" placeholder="https://api.prestataire-paiement.com"></label>`}<label class="f">Justification écrite<textarea class="input" id="j" style="font-family:var(--sans)" placeholder="Prestataire de paiement (tokenisation), contrat PSP-2024-12"></textarea></label></div>`,
+      actions: [{ label: "Annuler" }, { label: "Valider", cls: "pri", run: async (m) => { await SAF.post(`/api/pages/${id}/origin`, { origin: origin || $("#o", m).value, status, note: $("#j", m).value }); SAF.route(); } }],
+    });
+    $$("[data-oa]", c).forEach((b) => b.addEventListener("click", () => decideO(b.dataset.oa, "authorized")));
+    $$("[data-or]", c).forEach((b) => b.addEventListener("click", () => decideO(b.dataset.or, "rejected")));
+    $("#addo", c)?.addEventListener("click", () => decideO("", "authorized"));
     const decide = (key, status) => SAF.modal({
       title: status === "authorized" ? "Autoriser le script" : "Refuser le script",
       body: `<div class="path mb">${esc(key)}</div><label class="f">Justification écrite (exigée par PCI DSS 6.4.3)<textarea class="input" id="j" style="font-family:var(--sans)" placeholder="Bibliothèque de tokenisation du prestataire de paiement, version 3.2"></textarea></label>`,

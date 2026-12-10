@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Client de recette SENTINEL-AGENTIC-FIM (bibliothèque standard uniquement).
+Connexion avec MFA réel (TOTP, enrôlé au premier appel), commandes de
+déploiement de la console, attente d'événements.
+
+  safctl.py deploy linux|windows
+  safctl.py wait-event --q PATTERN [--source ebpf] [--need-process] [--timeout 180]
+  safctl.py host-preflight
+Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD."""
+import argparse, base64, hashlib, hmac, http.cookiejar, json, os, pathlib, ssl, struct, sys, time, urllib.request
+
+URL = os.environ.get("SAF_URL", "https://localhost:8443").rstrip("/")
+USER = os.environ.get("SAF_USER", "admin")
+PASSWORD = os.environ["SAF_PASSWORD"]
+STATE = pathlib.Path(os.environ.get("SAF_E2E_STATE", pathlib.Path.home() / ".saf-e2e.json"))
+
+ctx = ssl.create_default_context()
+ctx.check_hostname = False
+ctx.verify_mode = ssl.CERT_NONE  # recette : le client de test n'est pas un agent
+jar = http.cookiejar.CookieJar()
+op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar))
+
+
+def call(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(URL + path, data=data, method=method, headers={"Content-Type": "application/json", "X-SAF-Request": "1"})
+    try:
+        with op.open(req, timeout=30) as r:
+            raw = r.read()
+            return r.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"error": raw.decode(errors="replace")}
+
+
+def totp(secret, t=None):
+    key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8))
+    msg = struct.pack(">Q", int((t or time.time()) // 30))
+    h = hmac.new(key, msg, hashlib.sha1).digest()
+    o = h[-1] & 15
+    return "%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
+def fresh_code(secret):
+    # the server refuses a step already used: wait for the next 30 s window if needed
+    st = json.loads(STATE.read_text()) if STATE.exists() else {}
+    step = int(time.time() // 30)
+    if st.get("last_step") == step:
+        time.sleep(31 - time.time() % 30)
+        step = int(time.time() // 30)
+    st["last_step"] = step
+    STATE.write_text(json.dumps({**st, "secret": secret}))
+    return totp(secret)
+
+
+def login():
+    code, me = call("POST", "/api/auth/login", {"username": USER, "password": PASSWORD})
+    if code != 200:
+        sys.exit(f"connexion refusée : {me}")
+    if me.get("mfa_required"):
+        secret = json.loads(STATE.read_text())["secret"]
+        code, me = call("POST", "/api/auth/mfa", {"mfa_token": me["mfa_token"], "code": fresh_code(secret)})
+        if code != 200:
+            sys.exit(f"MFA refusée : {me}")
+    if me.get("mfa_setup_required"):
+        _, s = call("POST", "/api/auth/mfa/setup")
+        assert "qr_svg" in s, "le QR code d'enrôlement MFA doit être fourni"
+        code, me = call("POST", "/api/auth/mfa/enable", {"code": fresh_code(s["secret"])})
+        if code != 200:
+            sys.exit(f"activation MFA refusée : {me}")
+        print("MFA TOTP activée pour", USER, file=sys.stderr)
+    return me
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("deploy"); d.add_argument("platform", choices=["linux", "windows"])
+    w = sub.add_parser("wait-event")
+    w.add_argument("--q", required=True); w.add_argument("--source", default="")
+    w.add_argument("--need-process", action="store_true"); w.add_argument("--timeout", type=int, default=180)
+    sub.add_parser("host-preflight")
+    a = ap.parse_args()
+    login()
+    if a.cmd == "deploy":
+        _, dep = call("GET", "/api/deploy")
+        print(dep["groups"][0][a.platform])
+    elif a.cmd == "wait-event":
+        end = time.time() + a.timeout
+        while time.time() < end:
+            _, evs = call("GET", "/api/events?limit=100&q=" + urllib.request.quote(a.q))
+            hits = [e for e in evs if a.source in e.get("source", "") and (e.get("process") or not a.need_process)]
+            if hits:
+                for e in hits[:5]:
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk")}, ensure_ascii=False))
+                return
+            time.sleep(4)
+        sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
+    elif a.cmd == "host-preflight":
+        _, hosts = call("GET", "/api/hosts")
+        for h in hosts if isinstance(hosts, list) else hosts.get("hosts", []):
+            if h.get("preflight"):
+                print(json.dumps({"host": h["hostname"], **{k: h["preflight"][k] for k in ("kernel", "monitoring", "blocking")}}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

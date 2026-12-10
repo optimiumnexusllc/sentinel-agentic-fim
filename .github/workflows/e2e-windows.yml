@@ -1,0 +1,85 @@
+# SENTINEL-AGENTIC-FIM — recette Windows de bout en bout.
+# Serveur sur le runner, paquet agent construit depuis le MSI osquery officiel,
+# installation par la commande exacte de la console (PowerShell 5.1),
+# puis : service, enrôlement, détection NTFS temps réel, désinstallation.
+name: e2e-windows
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "37 3 * * 1" }]
+  push: { tags: ["v*"] }
+permissions:
+  contents: read
+env:
+  OSQUERY_VERSION: "5.25.0"
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Construire le serveur
+        working-directory: server
+        run: go build -trimpath -o ..\dist\sentinel-fim-server.exe .\cmd\sentinel-fim-server
+      - name: Paquet agent depuis le MSI osquery officiel
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://pkg.osquery.io/windows/osquery-$env:OSQUERY_VERSION.msi" -OutFile osq.msi
+          Start-Process msiexec -Wait -ArgumentList '/a', "$PWD\osq.msi", '/qn', "TARGETDIR=$PWD\osqx"
+          $exe = Get-ChildItem osqx -Recurse -Filter osqueryd.exe | Select-Object -First 1
+          (Get-AuthenticodeSignature $exe.FullName) | Format-List Status, SignerCertificate
+          bash packaging/build-windows-agent.sh ($exe.FullName -replace '\\','/') dist
+      - name: Démarrer le serveur
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\saf\dist | Out-Null
+          Copy-Item dist\sentinel-fim-agent-windows.zip C:\saf\dist\
+          $env:SAF_ADMIN_PASSWORD = 'E2e-Password-2026!'
+          Start-Process dist\sentinel-fim-server.exe -ArgumentList '-data','C:\saf','-listen',':8443','-public-host','localhost' -RedirectStandardError C:\saf\server.err -RedirectStandardOutput C:\saf\server.out
+          Start-Sleep 8
+      - name: Pré-contrôles (mode recette, sans modification)
+        shell: powershell
+        run: |
+          $s = Get-Content server\internal\saf\web\install\windows.ps1 -Raw
+          $s = $s -replace '\{\{SERVER_HOST\}\}','localhost' -replace '\{\{SERVER_PORT\}\}','8443' -replace '\{\{[A-Z_]+\}\}','SENTINEL'
+          $env:SAF_DRY_RUN = '1'
+          Set-Content $env:TEMP\dry.ps1 $s -Encoding UTF8
+          & $env:TEMP\dry.ps1
+      - name: Installer avec la commande de la console (Windows PowerShell 5.1, MFA réelle)
+        shell: powershell
+        env: { SAF_PASSWORD: "E2e-Password-2026!" }
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = python tools\e2e\safctl.py deploy windows
+          if ($LASTEXITCODE) { throw 'console inaccessible' }
+          Write-Host ($cmd -replace "SAF_SECRET='[^']+'", "SAF_SECRET='***'")
+          Invoke-Expression $cmd
+      - name: Détection NTFS temps réel
+        shell: powershell
+        env: { SAF_PASSWORD: "E2e-Password-2026!" }
+        run: |
+          Get-Service SentinelFimAgent | Format-List Name, Status, StartType
+          Start-Sleep 60
+          Add-Content C:\Windows\System32\drivers\etc\hosts "`n# saf-e2e $(Get-Date -Format o)"
+          python tools\e2e\safctl.py wait-event --q 'drivers\etc\hosts' --timeout 300
+          if ($LASTEXITCODE) { Get-ChildItem C:\ProgramData\SENTINEL-FIM\log | ForEach-Object { Get-Content $_.FullName -Tail 30 }; throw 'Aucun événement NTFS reçu' }
+      - name: Désinstallation
+        shell: powershell
+        run: |
+          $s = Get-Content server\internal\saf\web\install\windows.ps1 -Raw
+          $s = $s -replace '\{\{SERVER_HOST\}\}','localhost' -replace '\{\{SERVER_PORT\}\}','8443' -replace '\{\{[A-Z_]+\}\}','SENTINEL'
+          Set-Content $env:TEMP\u.ps1 $s -Encoding UTF8
+          $env:SAF_UNINSTALL = '1'; & $env:TEMP\u.ps1
+          if (Get-Service SentinelFimAgent -ErrorAction SilentlyContinue) { throw 'service encore présent' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-${{ matrix.os }}
+          path: |
+            C:\saf\server.err
+            C:\ProgramData\SENTINEL-FIM\log

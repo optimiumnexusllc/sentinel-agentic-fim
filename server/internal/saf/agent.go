@@ -135,7 +135,19 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 		sb.WriteString(", hors des heures ouvrées")
 	}
 	sb.WriteString(". ")
-	if h != nil && h.Virtual {
+	exfil := false
+	for _, e := range evs {
+		exfil = exfil || e.Action == "exfiltration"
+	}
+	if h != nil && h.Virtual && exfil {
+		sb.WriteString("Le navigateur piloté par le serveur a saisi un numéro de carte de test dans la page : ce numéro est parti vers une destination non autorisée. C'est la signature d'un skimmer actif ; des cartes réelles sont probablement exposées en ce moment. ")
+		for _, e := range evs {
+			if e.Action == "exfiltration" && e.RawAction != "" {
+				sb.WriteString("Preuve : " + e.RawAction + ". ")
+				break
+			}
+		}
+	} else if h != nil && h.Virtual {
 		sb.WriteString("Le contenu servi aux navigateurs des clients a changé : la page de paiement est un vecteur privilégié d'e-skimming. ")
 	} else if len(procs) > 0 {
 		sb.WriteString("Auteur identifié : " + topKeys(procs, 3))
@@ -197,7 +209,14 @@ func (a *App) analyze(al *Alert, h *Host) *Analysis {
 	}
 	an.Hypotheses, an.Actions = uniq(an.Hypotheses), uniq(an.Actions)
 
+	if exfil {
+		an.Actions = append([]string{"Retirer immédiatement le script injecté (déploiement de la version saine ou CSP bloquante) et bloquer la destination au proxy.",
+			"Déclencher la procédure de compromission de données de carte : prévenir l'acquéreur, les marques de cartes et l'équipe fraude (PCI DSS 12.10).",
+			"Évaluer le caractère majeur de l'incident au titre de DORA (données de paiement, clients affectés)."}, an.Actions...)
+	}
 	switch {
+	case exfil:
+		an.Verdict, an.Confidence = "malicious", 97
 	case pkgMgr && !susp && !malicious:
 		an.Verdict, an.Confidence = "likely_benign", 70
 	case len(contentFindings) > 0:

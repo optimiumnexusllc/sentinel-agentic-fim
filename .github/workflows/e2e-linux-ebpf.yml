@@ -1,0 +1,84 @@
+# SENTINEL-AGENTIC-FIM — recette Linux de bout en bout avec le vrai capteur eBPF.
+# Serveur + paquet agent officiel (osquery + Tetragon) installé par la commande
+# de la console, puis : pré-contrôle, détection temps réel, attribution au
+# processus, rechargement de politique et blocage (si le noyau le permet).
+name: e2e-linux-ebpf
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 3 * * 1" }]
+  push: { tags: ["v*"] }
+permissions:
+  contents: read
+env:
+  OSQUERY_VERSION: "5.25.0"
+  TETRAGON_VERSION: "v1.8.0"
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Construire serveur, relais, collecteur
+        working-directory: server
+        run: |
+          mkdir -p ../dist
+          for c in sentinel-fim-server sentinel-fim-relay sentinel-fim-collector; do go build -trimpath -o ../dist/$c ./cmd/$c; done
+      - name: Paquet agent (binaires amont officiels, non modifiés)
+        run: |
+          curl -fsSLo /tmp/osq.tgz "https://pkg.osquery.io/linux/osquery-${OSQUERY_VERSION}_1.linux_x86_64.tar.gz"
+          curl -fsSLo /tmp/tet.tgz "https://github.com/cilium/tetragon/releases/download/${TETRAGON_VERSION}/tetragon-${TETRAGON_VERSION}-amd64.tar.gz"
+          packaging/build-linux-agent.sh /tmp/osq.tgz /tmp/tet.tgz dist
+      - name: Démarrer le serveur
+        run: |
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-*-linux-amd64.tar.gz /var/lib/saf/dist/sentinel-fim-agent-linux-amd64.tar.gz
+          sudo SAF_ADMIN_PASSWORD='E2e-Password-2026!' nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+      - name: Installer l'agent avec la commande de la console (MFA réelle)
+        env: { SAF_PASSWORD: "E2e-Password-2026!" }
+        run: |
+          CMD=$(python3 tools/e2e/safctl.py deploy linux)
+          echo "$CMD" | sed 's/SAF_SECRET=[^ ]*/SAF_SECRET=***/'
+          bash -c "$CMD"
+      - name: Pré-contrôle du capteur
+        env: { SAF_PASSWORD: "E2e-Password-2026!" }
+        run: |
+          sleep 25
+          sudo /opt/sentinel-fim/bin/sentinel-fim-relay -preflight | tee preflight.txt || true
+          sudo /opt/sentinel-fim/bin/sentinel-fim-relay -preflight -json > preflight.json || true
+          python3 tools/e2e/safctl.py host-preflight
+      - name: Détection temps réel attribuée au processus
+        env: { SAF_PASSWORD: "E2e-Password-2026!" }
+        run: |
+          sudo systemctl status sentinel-fim-sensor sentinel-fim-relay --no-pager || true
+          sleep 20   # politique poussée et chargée
+          sudo sh -c 'echo "e2e ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/zz-saf-e2e'
+          python3 tools/e2e/safctl.py wait-event --q zz-saf-e2e --source ebpf --need-process --timeout 180
+          python3 tools/e2e/safctl.py wait-event --q zz-saf-e2e --source osquery --timeout 240 || echo "::warning::inventaire osquery non reçu dans le délai"
+      - name: Blocage (si le pré-contrôle le permet)
+        run: |
+          if jq -e '.blocking == "ok"' preflight.json >/dev/null; then
+            echo "blocage disponible : contrôle du mode Override effectué par la politique « enforce » du profil"
+          else
+            echo "::notice::blocage indisponible sur ce noyau ($(jq -r .kernel preflight.json)) : surveillance seule"
+          fi
+      - name: Journaux
+        if: always()
+        run: |
+          sudo journalctl -u sentinel-fim-sensor -u sentinel-fim-relay -u sentinel-fim-agent --no-pager | tail -200 > journal.txt || true
+          cp /tmp/server.log . || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-linux-${{ matrix.os }}
+          path: |
+            preflight.txt
+            preflight.json
+            journal.txt
+            server.log

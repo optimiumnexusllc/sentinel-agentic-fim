@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/preflight"
 )
 
 // sensitiveReads are watched for read access (credential theft).
@@ -290,4 +292,65 @@ func normTetragon(raw map[string]any) *Event {
 		e.Blocked = true
 	}
 	return e
+}
+
+// relayPreflight stores the sensor readiness report and raises a health
+// alert when the kernel sensor cannot monitor the host (PCI DSS 10.7.2).
+func (a *App) relayPreflight(w http.ResponseWriter, r *http.Request) {
+	h := a.relayHost(r)
+	if h == nil {
+		writeJSON(w, 401, map[string]any{"error": "non authentifié"})
+		return
+	}
+	var rep preflight.Report
+	if err := readJSON(r, &rep); err != nil || len(rep.Checks) == 0 || len(rep.Checks) > 64 {
+		writeJSON(w, 400, map[string]any{"error": "rapport invalide"})
+		return
+	}
+	rep.At = time.Now().UTC()
+	st := a.Settings()
+	s := a.Store
+	var created []*Alert
+	s.mu.Lock()
+	prev := h.Preflight
+	h.Preflight = &rep
+	if h.Meta == nil {
+		h.Meta = map[string]string{}
+	}
+	id := h.Meta["preflight_alert"]
+	bad := rep.Monitoring != "ok"
+	switch {
+	case bad && id == "":
+		now := time.Now().UTC()
+		var fails []string
+		for _, c := range rep.Checks {
+			if c.Status == "fail" {
+				fails = append(fails, c.Label+" : "+c.Detail)
+			}
+		}
+		al := &Alert{ID: newID("alr"), Seq: a.nextAlertSeq(), CreatedAt: now, UpdatedAt: now, HostID: h.ID, Hostname: h.Hostname, Group: h.Group,
+			Title: "Capteur noyau temps réel inopérant : " + map[string]string{"impossible": "noyau incompatible", "degraded": "capteur arrêté"}[rep.Monitoring],
+			Path:  "agent:realtime:preflight", Category: "Santé des capteurs", Severity: "high", Risk: 70, Status: "new", Count: 1, Mitre: []string{"T1562.001"}, Kind: "health"}
+		al.Analysis = &Analysis{Verdict: "needs_review", Confidence: 80, GeneratedBy: "agent:pré-contrôle", GeneratedAt: now,
+			Summary:    fmt.Sprintf("Le pré-contrôle du capteur eBPF de %s (noyau %s) conclut : surveillance temps réel %s, blocage %s. La détection repose sur l'agent d'intégrité (osquery/auditd) tant que ce point n'est pas corrigé.", h.Hostname, rep.Kernel, rep.Monitoring, rep.Blocking),
+			Hypotheses: fails,
+			Actions:    []string{"Ouvrir la fiche de l'hôte, onglet « Capteur noyau », et appliquer les corrections indiquées.", "Relancer le contrôle sur l'hôte : sentinel-fim-relay -preflight.", "Documenter l'exception si le noyau ne peut évoluer (PCI DSS 12.3.4)."}}
+		s.Alerts[al.ID] = al
+		s.Put("alerts", al.ID, al)
+		created = append(created, al)
+		h.Meta["preflight_alert"] = al.ID
+	case !bad && id != "":
+		if al := s.Alerts[id]; al != nil && al.Status != "resolved" && al.Status != "false_positive" {
+			a.setAlertStatus(al, "resolved", "Pré-contrôle du capteur de nouveau conforme", "agent")
+			s.Put("alerts", al.ID, al)
+		}
+		delete(h.Meta, "preflight_alert")
+	}
+	s.Put("hosts", h.ID, h)
+	s.mu.Unlock()
+	if prev == nil || prev.Monitoring != rep.Monitoring || prev.Blocking != rep.Blocking {
+		a.Audit("relay", clientIP(r), "sensor.preflight", h.Hostname, "surveillance "+rep.Monitoring+", blocage "+rep.Blocking)
+	}
+	a.afterAlerts(created, st)
+	writeJSON(w, 200, map[string]any{"ok": true})
 }

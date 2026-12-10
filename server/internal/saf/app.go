@@ -221,6 +221,9 @@ func (a *App) migrate() {
 			}
 		}
 	}
+	if st.SchemaVersion < 3 {
+		st.AutoBaseline = true
+	}
 	st.SchemaVersion = schemaVersion
 	s.Put("settings", "global", st)
 	log.Printf("données migrées vers le schéma v%d", schemaVersion)
@@ -288,12 +291,22 @@ func (a *App) initTLS() error {
 		if err != nil {
 			return err
 		}
+		// Present the full chain: clients pinning the CA fingerprint (Windows
+		// installer) find it in the chain without trusting it system-wide.
+		c.Certificate = append(c.Certificate, caCert.Raw)
 		a.tlsCert = c
 		a.caPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw})
 	}
-	blk, _ := pem.Decode(a.caPEM)
-	if blk != nil {
-		h := sha256.Sum256(blk.Bytes)
+	var last []byte
+	for rest := a.caPEM; ; {
+		var blk *pem.Block
+		if blk, rest = pem.Decode(rest); blk == nil {
+			break
+		}
+		last = blk.Bytes // the chain anchor is the last certificate
+	}
+	if last != nil {
+		h := sha256.Sum256(last)
 		a.caFP = hex.EncodeToString(h[:])
 	}
 	return nil
@@ -526,7 +539,9 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			return
 		case <-minute.C:
 			a.checkHealth()
-			a.scanPaymentPages()
+			go a.scanPaymentPages() // may run a browser: never block housekeeping
+			a.pullCollectors()
+			purgeRates()
 		case <-flush.C:
 			a.FlushDeferred(false)
 			a.Store.Flush()

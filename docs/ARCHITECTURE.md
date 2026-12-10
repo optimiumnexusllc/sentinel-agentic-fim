@@ -6,6 +6,8 @@
 |---|---|---|---|
 | Serveur de gestion | `sentinel-fim-server` | API agents, moteur, console, rapports | Propriétaire |
 | Relais temps réel | `sentinel-fim-relay` | Synchronise la politique eBPF, transmet les événements noyau | Propriétaire |
+| Collecteur DMZ | `sentinel-fim-collector` | Reçoit sur Internet les rapports CSP et de la sentinelle en page ; relevé par le serveur (connexion sortante) | Propriétaire |
+| Client synthétique | intégré au serveur (Chromium piloté par DevTools) | Charge les pages de paiement, saisit une carte de test, observe scripts et destinations | Propriétaire (Chromium : BSD, installé par le système) |
 | Simulateur | `sentinel-fim-sim` | Parc de démonstration, tests de charge | Propriétaire |
 | Agent d'intégrité | `sentinel-fim-agentd` | osquery 5.25.0 non modifié, renommé | Apache-2.0 |
 | Capteur noyau | `sentinel-fim-sensor`, `-sensorctl` | Tetragon 1.8.0 non modifié, renommé | Apache-2.0 / GPL-2.0 (BPF) |
@@ -68,9 +70,12 @@ Sévérité : ≥ 80 critique, ≥ 60 élevée, ≥ 40 moyenne. Une modification
 ## Sécurité
 
 - TLS 1.2+ uniquement, suites ECDHE-AES-GCM/ChaCha20 ; PKI interne générée ou certificat de la banque.
-- Installation des agents avec **épinglage de l'empreinte de la CA** avant tout envoi de secret.
+- Installation des agents avec **épinglage** : clé publique du serveur pour le script Linux (`curl --pinnedpubkey`), autorité vérifiée dans la chaîne pour Windows (vérificateur compilé), empreinte de la CA avant tout envoi de secret. Le serveur présente la chaîne complète.
+- **SSO OpenID Connect** : flux Authorization Code + PKCE S256, état lié au navigateur par cookie, nonce, signature du jeton vérifiée sur le JWKS (RS256/384/512, PS256, ES256/384 ; `none` et HMAC refusés), émetteur, audience, `azp`, expiration ; points d'accès HTTPS uniquement ; secret client scellé AES-GCM.
 - Mots de passe PBKDF2-SHA256 (600 000 itérations) ; politique de complexité ; verrouillage après 5 échecs ; changement obligatoire au premier accès.
-- MFA TOTP (secret chiffré AES-256-GCM, clé dérivée HKDF), anti-rejeu ; historique de 4 mots de passe ; verrouillage 30 min après 6 échecs.
+- MFA TOTP (secret chiffré AES-256-GCM, clé dérivée HKDF), anti-rejeu, enrôlement par QR code généré par le serveur (aucune bibliothèque ni service tiers) ; historique de 4 mots de passe ; verrouillage 30 min après 6 échecs.
+- Client synthétique : un navigateur par analyse, profil jetable, extensions et synchronisation désactivées, DevTools en boucle locale uniquement, services d'arrière-plan du navigateur désactivés (à compléter par un filtrage au proxy sortant) ; exécuter le serveur sous un compte non root pour conserver le bac à sable Chromium.
+- Collecteur DMZ : aucune donnée de la banque, aucune connexion vers l'interne ; relève par jeton (comparaison en temps constant) et liste de réseaux autorisés ; limites de débit par IP et par jeton, tampon disque borné.
 - Sessions HttpOnly, Secure, SameSite=Strict, expiration à 15 min d'inactivité / 8 h ; en-tête anti-CSRF obligatoire sur les écritures.
 - CSP stricte (aucun script en ligne dans la console), HSTS, X-Frame-Options DENY.
 - RBAC à trois rôles ; toutes les actions sensibles sont tracées dans le journal d'audit chaîné.

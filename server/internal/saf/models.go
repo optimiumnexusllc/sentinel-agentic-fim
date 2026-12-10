@@ -4,6 +4,8 @@
 package saf
 
 import (
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/preflight"
+
 	"encoding/json"
 	"time"
 )
@@ -27,7 +29,8 @@ type Host struct {
 	EnrolledAt       time.Time         `json:"enrolled_at"`
 	LastSeen         time.Time         `json:"last_seen"`
 	LastConfigAt     time.Time         `json:"last_config_at"`
-	RealtimeSensor   bool              `json:"realtime_sensor"` // Tetragon relay attached
+	RealtimeSensor   bool              `json:"realtime_sensor"`     // Tetragon relay attached
+	Preflight        *preflight.Report `json:"preflight,omitempty"` // eBPF sensor readiness (relay)
 	RealtimeLastSeen time.Time         `json:"realtime_last_seen"`
 	RealtimeVersion  string            `json:"realtime_version,omitempty"`
 	Criticality      int               `json:"criticality"` // 1..4 business criticality of the asset
@@ -68,6 +71,9 @@ type User struct {
 	MFAPending        string    `json:"mfa_pending,omitempty"` // sealed secret awaiting confirmation
 	MFALastStep       int64     `json:"mfa_last_step,omitempty"`
 	DisabledReason    string    `json:"disabled_reason,omitempty"`
+	SSOSubject        string    `json:"sso_subject,omitempty"` // issuer|sub of the federated identity
+	SSOGroups         []string  `json:"sso_groups,omitempty"`  // groups seen at the last SSO login
+	BreakGlass        bool      `json:"break_glass,omitempty"` // password login kept when SSO is enforced
 }
 
 type PathSpec struct {
@@ -309,6 +315,10 @@ type Baseline struct {
 	Superseded     bool           `json:"superseded,omitempty"`
 	Promotions     []Promotion    `json:"promotions,omitempty"`      // accepted in this version
 	PendingPromote []Promotion    `json:"pending_promote,omitempty"` // queued auto-promotions
+	Golden         bool           `json:"golden,omitempty"`          // reference build for its profile and group
+	GoldenBy       string         `json:"golden_by,omitempty"`
+	GoldenExclude  []string       `json:"golden_exclude,omitempty"` // host-specific paths ignored in comparisons
+	Auto           bool           `json:"auto,omitempty"`           // created automatically at enrolment
 }
 
 type DistQuery struct {
@@ -411,6 +421,25 @@ type PaymentPage struct {
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
 	CSPReports  int               `json:"csp_reports"`
+	Runtime     bool              `json:"runtime"`    // also analyse in a real headless browser
+	CardTest    bool              `json:"card_test"`  // type a test card number to catch skimmers
+	Origins     []PageOrigin      `json:"origins"`    // network destinations observed at runtime
+	RuntimeAt   time.Time         `json:"runtime_at"` //
+	RuntimeErr  string            `json:"runtime_error,omitempty"`
+	GuardMin    int               `json:"guard_min"` // distinct client sessions before a guard alert
+	GuardAt     time.Time         `json:"guard_at"`  // last report from the in-page guard
+}
+
+// PageOrigin is a network destination contacted by a payment page.
+type PageOrigin struct {
+	Origin    string    `json:"origin"`
+	Types     []string  `json:"types"` // script, xhr, fetch, beacon, image, websocket, form…
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+	Status    string    `json:"status"` // pending | authorized | rejected
+	Source    string    `json:"source"` // browser | guard | csp-report
+	Sightings int       `json:"sightings"`
+	Note      string    `json:"note,omitempty"`
 }
 
 type PageScript struct {
@@ -429,7 +458,9 @@ type PageScript struct {
 	AuthorizedBy  string    `json:"authorized_by,omitempty"`
 	AuthorizedAt  time.Time `json:"authorized_at,omitempty"`
 	AuthorizedSHA string    `json:"authorized_sha,omitempty"`
-	Source        string    `json:"source,omitempty"` // scan | csp-report
+	Source        string    `json:"source,omitempty"`  // scan | browser | guard | csp-report
+	Runtime       bool      `json:"runtime,omitempty"` // seen only at execution time (absent from served HTML)
+	Sightings     int       `json:"sightings,omitempty"`
 }
 
 // Seal is the signed daily fingerprint of an event segment (PCI DSS 10.3.4).
@@ -453,32 +484,37 @@ type Webhook struct {
 }
 
 type Settings struct {
-	OrgName         string    `json:"org_name"`
-	RiskThreshold   int       `json:"risk_threshold"`
-	BusinessStart   int       `json:"business_start"` // hour, local
-	BusinessEnd     int       `json:"business_end"`
-	BusinessDays    []int     `json:"business_days"` // 1=Mon..7=Sun
-	Timezone        string    `json:"timezone"`
-	AggregateMins   int       `json:"aggregate_minutes"`
-	RetentionDays   int       `json:"retention_days"`
-	Webhooks        []Webhook `json:"webhooks"`
-	SyslogAddr      string    `json:"syslog_addr"`  // host:port
-	SyslogProto     string    `json:"syslog_proto"` // udp | tcp
-	ITSMToken       string    `json:"itsm_token"`
-	AutoInvestigate bool      `json:"auto_investigate"`
-	LLMEndpoint     string    `json:"llm_endpoint"` // OpenAI-compatible, on-premise
-	LLMModel        string    `json:"llm_model"`
-	LLMKey          string    `json:"llm_key"`
-	LiveQuery       bool      `json:"live_query"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	SchemaVersion   int       `json:"schema_version"`
-	SyslogCA        string    `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
-	HealthMinutes   int       `json:"health_minutes"`      // agent silence before a 10.7.2 alert
-	RequireMFA      bool      `json:"require_mfa"`         // PCI DSS 8.4.2
-	FourEyes        bool      `json:"four_eyes"`           // segregation of duties
-	AutoPromote     bool      `json:"auto_promote"`        // fold approved changes into baselines
-	ContentMaxKB    int       `json:"content_max_kb"`      // max size of captured text files
-	KeepSuppressed  bool      `json:"keep_suppressed"`
+	OrgName         string      `json:"org_name"`
+	RiskThreshold   int         `json:"risk_threshold"`
+	BusinessStart   int         `json:"business_start"` // hour, local
+	BusinessEnd     int         `json:"business_end"`
+	BusinessDays    []int       `json:"business_days"` // 1=Mon..7=Sun
+	Timezone        string      `json:"timezone"`
+	AggregateMins   int         `json:"aggregate_minutes"`
+	RetentionDays   int         `json:"retention_days"`
+	Webhooks        []Webhook   `json:"webhooks"`
+	SyslogAddr      string      `json:"syslog_addr"`  // host:port
+	SyslogProto     string      `json:"syslog_proto"` // udp | tcp
+	ITSMToken       string      `json:"itsm_token"`
+	AutoInvestigate bool        `json:"auto_investigate"`
+	LLMEndpoint     string      `json:"llm_endpoint"` // OpenAI-compatible, on-premise
+	LLMModel        string      `json:"llm_model"`
+	LLMKey          string      `json:"llm_key"`
+	LiveQuery       bool        `json:"live_query"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	SchemaVersion   int         `json:"schema_version"`
+	SyslogCA        string      `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
+	HealthMinutes   int         `json:"health_minutes"`      // agent silence before a 10.7.2 alert
+	RequireMFA      bool        `json:"require_mfa"`         // PCI DSS 8.4.2
+	FourEyes        bool        `json:"four_eyes"`           // segregation of duties
+	AutoPromote     bool        `json:"auto_promote"`        // fold approved changes into baselines
+	ContentMaxKB    int         `json:"content_max_kb"`      // max size of captured text files
+	KeepSuppressed  bool        `json:"keep_suppressed"`
+	SSO             SSOSettings `json:"sso"`
+	AutoBaseline    bool        `json:"auto_baseline"` // signed baseline at first enrolment
+	BrowserPath     string      `json:"browser_path"`  // Chromium for runtime page analysis
+	BrowserProxy    string      `json:"browser_proxy"` // egress proxy used by that browser
+	Collectors      []Collector `json:"collectors"`    // DMZ report collectors (pulled)
 }
 
 type AuditEntry struct {

@@ -264,7 +264,7 @@ SAF.renderShell = function () {
     .filter((n) => !n.role || SAF.can(n.role))
     .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}${n.badge2 ? `<span class="badge" id="nav-badge2" style="background:var(--sec);box-shadow:0 0 12px rgba(167,139,250,.6)" hidden></span>` : ""}</a>`))
     .join("");
-  const initials = (me.name || me.username).split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
+  const initials = ((me.name || me.username).match(/\p{L}+/gu) || ["?"]).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
   $("#root").innerHTML = `<div class="app" id="app">
     <aside class="side"><div class="logo">${SAF.logo()}<div class="wm">${esc(b.short)}<small>AGENTIC · FIM</small></div></div>
       <nav class="nav">${nav}</nav>
@@ -312,11 +312,11 @@ SAF.userMenu = function () {
   const me = SAF.state.me;
   SAF.modal({
     title: "Mon compte",
-    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd><dt>Double authentification</dt><dd>${me.mfa_enabled ? "Active (TOTP)" : "Inactive"}</dd><dt>Mot de passe changé</dt><dd>${fmtDate(me.password_changed_at)}</dd></dl>`,
+    body: `<dl class="kv"><dt>Identifiant</dt><dd>${esc(me.username)}</dd><dt>Rôle</dt><dd>${esc(ROLE_FR[me.role])}</dd><dt>Dernière connexion</dt><dd>${fmtDate(me.last_login)}</dd><dt>Connexion</dt><dd>${me.auth_method === "sso" ? `SSO OIDC${me.session_mfa ? " · MFA attesté par le fournisseur" : ""}` : "Mot de passe"}</dd>${me.sso ? `<dt>Groupes</dt><dd>${(me.sso_groups || []).map((g) => `<span class="chip">${esc(g)}</span>`).join(" ") || "—"}</dd>` : `<dt>Double authentification</dt><dd>${me.mfa_enabled ? "Active (TOTP)" : "Inactive"}</dd><dt>Mot de passe changé</dt><dd>${fmtDate(me.password_changed_at)}</dd>`}</dl>`,
     actions: [
       ...(me.mfa_enabled ? [] : [{ label: `${SAF.icon.shield} Activer le MFA`, run: () => (SAF.mfaSetup(false), false) }]),
       { label: "Changer le mot de passe", run: () => (SAF.mustChange(true), false) },
-      { label: `${SAF.icon.logout} Se déconnecter`, cls: "danger", run: async () => { await SAF.post("/api/auth/logout"); location.hash = ""; location.reload(); } },
+      { label: `${SAF.icon.logout} Se déconnecter`, cls: "danger", run: async () => { const r = await SAF.post("/api/auth/logout"); if (r && r.sso_logout) { location.href = r.sso_logout; return; } location.hash = ""; location.reload(); } },
     ],
   });
 };
@@ -397,6 +397,7 @@ SAF.renderLogin = function () {
     <form id="lf"><label class="f">Identifiant<input class="input" name="u" autocomplete="username" required></label>
     <label class="f">Mot de passe<input class="input" type="password" name="p" autocomplete="current-password" required></label>
     <div class="err" id="lerr"></div><button class="btn pri" style="justify-content:center;padding:11px">${SAF.icon.lock} Connexion sécurisée</button></form>
+    <div id="ssob" hidden><div class="sso-sep"><span>ou</span></div><a class="btn sso" href="/api/auth/sso/login" style="justify-content:center;padding:11px;width:100%">${SAF.icon.shield} <span id="ssol"></span></a></div>
     <div class="foot">${esc(b.vendor || "")} · v${esc(b.version || "")}</div></div></div>`;
   $("#lf").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -412,6 +413,14 @@ SAF.renderLogin = function () {
     }
   });
   $("input", $("#lf")).focus();
+  const qs = new URLSearchParams(location.hash.split("?")[1] || "");
+  if (qs.get("sso_error")) { $("#lerr").textContent = "Connexion d'entreprise refusée : " + qs.get("sso_error"); history.replaceState(null, "", location.pathname); }
+  fetch("/api/auth/sso").then((r) => r.json()).then((s) => {
+    if (!s.enabled || !$("#ssob") || !$("#ssob").hidden) return;
+    $("#ssol").textContent = s.label;
+    $("#ssob").hidden = false;
+    if (s.enforce) { $("#lf").classList.add("breakglass"); $("#lf").insertAdjacentHTML("afterbegin", `<p class="hint" style="margin:0">Identifiant et mot de passe réservés aux comptes de secours.</p>`); $("#lf").before($("#ssob")); $("#ssob .sso-sep").remove(); $("#ssob").insertAdjacentHTML("beforeend", `<div class="sso-sep"><span>secours</span></div>`); }
+  }).catch(() => {});
 };
 
 SAF.afterLogin = function () {
@@ -448,7 +457,9 @@ SAF.mfaSetup = async function (forced) {
   const grp = d.secret.match(/.{1,4}/g).join(" ");
   SAF.modal({
     title: forced ? "Authentification à deux facteurs obligatoire" : "Activer l'authentification à deux facteurs",
-    body: `<div class="form"><p class="hint" style="margin:0">PCI DSS 8.4.2 impose une authentification multifacteur. Dans votre application (Microsoft Authenticator, Google Authenticator, FreeOTP…), choisissez « Saisir une clé de configuration » puis entrez :</p>
+    body: `<div class="form"><p class="hint" style="margin:0">PCI DSS 8.4.2 impose une authentification multifacteur. Scannez ce code avec votre application (Microsoft Authenticator, Google Authenticator, FreeOTP, Okta Verify…).</p>
+      ${d.qr_svg ? `<div style="display:grid;place-items:center"><div style="background:#fff;padding:10px;border-radius:14px;box-shadow:0 0 30px rgba(34,211,238,.25)">${d.qr_svg}</div></div>` : ""}
+      <p class="hint" style="margin:0">Impossible de scanner ? Choisissez « Saisir une clé de configuration » et entrez :</p>
       <div class="copy" style="font-size:16px;letter-spacing:.12em;text-align:center">${esc(grp)}<button class="icon-btn" data-copy="${esc(d.secret)}">${SAF.icon.copy}</button></div>
       <div class="hint">Type : basé sur le temps · 6 chiffres · 30 secondes · compte : ${esc(SAF.state.me?.username || "")}. <a href="${esc(d.uri)}">Ouvrir dans l'application</a> (mobile).</div>
       <label class="f">Code affiché par l'application<input class="input mono" id="mc" inputmode="numeric" maxlength="6" style="font-size:20px;letter-spacing:.4em;text-align:center"></label></div>`,

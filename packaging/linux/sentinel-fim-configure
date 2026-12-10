@@ -66,9 +66,16 @@ EOF
 fi
 chmod 0600 /etc/sentinel-fim/agent.flags
 
-# Realtime eBPF sensor: needs a BTF-enabled kernel (RHEL 8.6+/9, Ubuntu 20.04+, Debian 11+).
+# Realtime eBPF sensor: needs BTF, kprobes and a permissive lockdown mode
+# (RHEL 8.6+/9, Ubuntu 20.04+, Debian 11+). The relay preflight decides.
 if [ "$REALTIME" = "auto" ]; then
-  if [ -r /sys/kernel/btf/vmlinux ]; then REALTIME=on; else REALTIME=off; fi
+  REALTIME=off
+  if [ -x /opt/sentinel-fim/bin/sentinel-fim-relay ]; then
+    rc=0
+    /opt/sentinel-fim/bin/sentinel-fim-relay -preflight > /var/log/sentinel-fim-preflight.txt 2>&1 || rc=$?
+    [ "$rc" -eq 0 ] && REALTIME=on
+    [ "$rc" -eq 2 ] && { echo "Pré-contrôle eBPF : noyau incompatible (détail : /var/log/sentinel-fim-preflight.txt)"; grep "ÉCHEC" /var/log/sentinel-fim-preflight.txt | grep -v "Capteur en fonctionnement\|Export" || true; }
+  elif [ -r /sys/kernel/btf/vmlinux ]; then REALTIME=on; fi
 fi
 
 systemctl daemon-reload
@@ -82,6 +89,6 @@ EOF
   systemctl enable --now sentinel-fim-sensor sentinel-fim-relay
   echo "Capteur temps réel eBPF : activé"
 else
-  echo "Capteur temps réel eBPF : non activé (noyau sans BTF ou désactivé)"
+  echo "Capteur temps réel eBPF : non activé (noyau incompatible ou désactivé) — la surveillance repose sur l'agent d'intégrité"
 fi
 echo "Agent configuré pour ${SERVER}"
