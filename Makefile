@@ -26,9 +26,11 @@ bundle: agents
 	SAF_AGENTS_PREBUILT=build/agents packaging/server/build-server-bundle.sh dist $(or $(ARCH),amd64 arm64)
 
 # Installation locale depuis le paquet de l'architecture courante
-install-server: bundle
-	tar -C build -xzf dist/sentinel-agentic-fim-server-$(VERSION)-linux-$(shell uname -m | sed 's/x86_64/amd64;s/aarch64/arm64/').tar.gz
-	sudo build/sentinel-agentic-fim-server-$(VERSION)-linux-$(shell uname -m | sed 's/x86_64/amd64;s/aarch64/arm64/')/install.sh $(INSTALL_ARGS)
+HOST_ARCH := $(shell uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+install-server:
+	$(MAKE) bundle ARCH=$(HOST_ARCH)
+	tar -C build -xzf dist/sentinel-agentic-fim-server-$(VERSION)-linux-$(HOST_ARCH).tar.gz
+	sudo build/sentinel-agentic-fim-server-$(VERSION)-linux-$(HOST_ARCH)/install.sh $(INSTALL_ARGS)
 
 upstream/osquery.tar.gz:
 	curl -fL -o $@ https://github.com/osquery/osquery/releases/download/$(OSQUERY_VERSION)/osquery-$(OSQUERY_VERSION)_1.linux_x86_64.tar.gz

@@ -127,10 +127,15 @@ type Agent struct {
 	// attrGrace: how long a change may wait for its author when attribution
 	// arrives after the change notification (Windows security log, ~1-3 s)
 	attrGrace atomic.Int64 // time.Duration
-	watcher   watcher
-	kick      chan struct{} // configuration changed
-	scopeSig  string        // monitored perimeter last applied
-	passive   bool          // selftest / one-shot scan: no remote commands
+	// ready is closed once the initial scan has completed; metaBusy > 0 while the agent
+	// itself rewrites security descriptors (Windows audit entries), whose
+	// change notifications must not cost a full re-hash of every file.
+	ready    chan struct{}
+	metaBusy atomic.Int32
+	watcher  watcher
+	kick     chan struct{} // configuration changed
+	scopeSig string        // monitored perimeter last applied
+	passive  bool          // selftest / one-shot scan: no remote commands
 
 	Stats struct {
 		sync.Mutex
@@ -152,7 +157,7 @@ func New(cfg *Config) (*Agent, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy()}
+	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy(), ready: make(chan struct{})}
 	if cfg.HashMaxMB == 0 {
 		cfg.HashMaxMB = 256
 	}
@@ -422,8 +427,15 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 		a.deb.touch(p, hint) // author not known yet: settle again shortly
 		return
 	}
-	cur, exists := a.statFile(p)
 	prev, known := a.state.Get(p)
+	if known && a.metaBusy.Load() > 0 {
+		// notification caused by the agent's own audit entries: content
+		// unchanged when size and modification time are unchanged
+		if fi, err := os.Lstat(p); err == nil && fi.Size() == prev.Size && fi.ModTime().UnixNano() == prev.MtimeNs {
+			return
+		}
+	}
+	cur, exists := a.statFile(p)
 	ev := Event{Path: p, Source: hint.source, Category: cat, OldPath: hint.oldPath}
 	switch {
 	case !exists && !known:
@@ -791,6 +803,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	go a.registryLoop(ctx)
 	// catch-up scan: learning on first run, otherwise reports what changed while stopped
 	n := a.Scan(ctx, first, "start")
+	close(a.ready)
 	log.Printf("état d'intégrité : %d fichier(s) %s", a.state.Len(), map[bool]string{true: "appris", false: fmt.Sprintf("vérifié(s), %d changement(s) pendant l'arrêt", n)}[first])
 	a.sendInventory(ctx)
 	a.sendLogSnapshot(ctx)

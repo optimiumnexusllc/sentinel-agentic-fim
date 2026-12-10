@@ -209,16 +209,32 @@ func startWinAudit(a *Agent, roots []string) (*winAuditor, error) {
 		log.Printf("audit « Système de fichiers » activé (succès) pour l'attribution")
 	}
 	w := &winAuditor{a: a, state: st, stop: make(chan struct{})}
-	go w.applyRoots(roots) // propagation over large folders can take minutes
+	go w.applyWhenReady(roots)
 	if err := w.subscribe(); err != nil {
 		return nil, err
 	}
 	return w, nil
 }
 
+// applyWhenReady waits for the initial scan, so that the propagation of the
+// audit entries never races the learning of the integrity state.
+func (w *winAuditor) applyWhenReady(roots []string) {
+	select {
+	case <-w.a.ready:
+	case <-w.stop:
+		return
+	}
+	w.applyRoots(roots)
+}
+
 func (w *winAuditor) applyRoots(roots []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.a.metaBusy.Add(1)
+	defer func() {
+		time.Sleep(5 * time.Second) // let the last security notifications settle
+		w.a.metaBusy.Add(-1)
+	}()
 	for _, r := range roots {
 		if fi, err := os.Stat(r); err != nil || !fi.IsDir() {
 			continue
