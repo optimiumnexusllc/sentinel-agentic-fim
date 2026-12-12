@@ -46,7 +46,7 @@ fi
 # shellcheck disable=SC1091
 [ -r /etc/sentinel-fim-server/brand.env ] && . /etc/sentinel-fim-server/brand.env   # marque active (console)
 ENV_LABEL=${ENV_LABEL:-}
-if [ -t 1 ] && [ "${NO_COLOR:-}" = "" ]; then
+if { [ -t 1 ] || [ "${SAF_FORCE_COLOR:-}" = 1 ]; } && [ "${NO_COLOR:-}" = "" ]; then
   r=$'\e[0m' b=$'\e[1m' d=$'\e[2m'
   c1=$'\e[38;5;'${B_C1:-51}m c2=$'\e[38;5;'${B_C2:-45}m c3=$'\e[38;5;'${B_C3:-39}m c4=$'\e[38;5;'${B_C4:-63}m c5=$'\e[38;5;'${B_C5:-99}m c6=$'\e[38;5;'${B_C6:-135}m
   g=$'\e[38;5;42m' y=$'\e[38;5;214m' red=$'\e[38;5;203m' w=$'\e[38;5;255m' m=$'\e[38;5;245m'

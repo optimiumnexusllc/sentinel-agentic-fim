@@ -233,8 +233,8 @@ apply_motd() {
     # Debian / Ubuntu: dynamic MOTD through pam_motd (SSH and console)
     write /etc/update-motd.d/00-sentinel-fim 0755 <<'EOF'
 #!/bin/sh
-# SENTINEL-AGENTIC-FIM — accueil de l'appliance
-exec /usr/local/sbin/sentinel-fim-welcome
+# SENTINEL-AGENTIC-FIM — accueil de l'appliance (couleurs : pam_motd n'a pas de terminal)
+SAF_FORCE_COLOR=1 exec /usr/local/sbin/sentinel-fim-welcome
 EOF
     local s
     for s in /etc/update-motd.d/*; do

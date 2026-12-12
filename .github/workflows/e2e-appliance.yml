@@ -142,8 +142,8 @@ jobs:
           python3 tools/e2e/qmon.py $M type operateur --enter; sleep 2
           python3 tools/e2e/qmon.py $M type 'Recette-2026!' --enter; sleep 6
           python3 tools/e2e/qmon.py $M shot ~/shots/brand-console-welcome.png
-          $S -tt "exit" 2>&1 | tee motd2.log || true
-          grep -q "V I G I E" motd2.log
+          $S "NO_COLOR=1 sentinel-fim-welcome" | tee motd2.log
+          grep -q "V I G I E" motd2.log && grep -q "Appliance d’intégrité — Banque A" motd2.log
           $S "systemctl is-active sentinel-fim-server sentinel-fim-agent"
       - name: Retrait de l'habillage
         run: |
