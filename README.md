@@ -3,9 +3,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases"><img src="https://img.shields.io/badge/version-1.8.0-22d3ee" alt="version 1.8.0"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml/badge.svg?branch=recette" alt="e2e-native"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-appliance.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-appliance.yml/badge.svg?branch=recette" alt="e2e-appliance"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-server.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-server.yml/badge.svg?branch=recette" alt="e2e-server"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-integrity.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-integrity.yml/badge.svg?branch=recette" alt="e2e-integrity"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-directory.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-directory.yml/badge.svg?branch=recette" alt="e2e-directory"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-linux-ebpf.yml/badge.svg?branch=recette" alt="e2e-linux-ebpf"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-windows.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-windows.yml/badge.svg?branch=recette" alt="e2e-windows"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-llm.yml/badge.svg?branch=recette" alt="e2e-llm"></a>
 </p>
 
@@ -16,17 +22,23 @@
 </p>
 
 <p align="center">
+  <a href="#en-un-coup-dœil">En un coup d'œil</a> ·
   <a href="#les-atouts-de-sentinel-agentic-fim">Atouts</a> ·
   <a href="#visite-de-la-console">Console</a> ·
   <a href="#validé-en-conditions-réelles">Validation</a> ·
-  <a href="#architecture">Architecture</a> ·
   <a href="#démarrage-rapide">Démarrage</a> ·
-  <a href="docs/MISE-EN-PRODUCTION.md">Mise en production</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="CHANGELOG.md">Versions</a>
 </p>
 
 <p align="center">
   <img src="docs/images/console-tableau-de-bord.png" alt="Centre de commande : posture de sécurité, alertes, activité d'intégrité sur 24 h, conformité continue" width="100%">
 </p>
+
+> **Nouveau en 1.8.0 — marque blanche complète.**
+> - La console, les rapports, les notifications et même l'écran de démarrage de l'appliance prennent votre marque.
+> - Tout se règle avec un aperçu en direct, sans reconstruire les paquets.
+> - [Voir la section](#10-marque-blanche-complète-de-la-console-jusquau-démarrage) · [toutes les versions](CHANGELOG.md)
 
 ---
 
@@ -52,6 +64,20 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 
 ---
 
+## En un coup d'œil
+
+| | |
+|---|---|
+| **Détecter** | Agents natifs Linux (x64, arm64) et Windows Server : temps réel, état persistant, changements faits agent arrêté, registre Windows, pages de paiement |
+| **Attribuer** | Programme auteur, empreinte, parent, compte, **personne réelle derrière `sudo`**, session, poste d'origine, compte Active Directory / LDAP |
+| **Qualifier** | Rapprochement ServiceNow / Jira, score de risque explicable 0–100, MITRE ATT&CK, enquête par une **IA hébergée chez vous** |
+| **Protéger** | Fichiers verrouillés et restaurés, tentatives bloquées attribuées, rançongiciel suspendu, fichiers leurres |
+| **Prouver** | Références signées Ed25519 vérifiables avec OpenSSL, audit chaîné, rapports **PCI DSS 4.0.1, DORA, ISO 27001, SWIFT CSCF** |
+| **Exploiter** | Appliance tout-en-un hors ligne, agents joints d'office, déploiement en masse, sauvegardes, mise à jour avec retour arrière |
+| **Personnaliser** | Marque blanche de la page de connexion jusqu'au menu GRUB, plusieurs marques par serveur, packs signés |
+
+---
+
 ## Les atouts de SENTINEL-AGENTIC-FIM
 
 ### 1. Il sait qui a modifié le fichier, sur Linux comme sur Windows
@@ -62,47 +88,20 @@ Chaque changement est rattaché à son auteur : programme, empreinte SHA-256 du 
 - **Identité précise de l'auteur** : compte local, compte de domaine Active Directory, compte d'annuaire LDAP (SSSD, winbind, nslcd), compte Microsoft Entra ID, compte de service ou système, chacun reconnu comme tel. Pour chaque changement : la **session d'ouverture** (console, SSH, Bureau à distance, accès réseau SMB, tâche planifiée, service), **l'adresse et le poste d'origine** d'une session distante, le protocole d'authentification (Kerberos, NTLM), le contrôleur de domaine et **la personne réelle derrière `sudo`, `su`, `pkexec`, `doas` ou `run0`**.
 - **L'annuaire de la banque complète le tableau** : nom, fonction, service, groupes (imbriqués), groupes privilégiés. Un changement fait par un compte **désactivé, verrouillé ou expiré** dans l'annuaire, un compte de service utilisé en session interactive ou un accès réseau à un fichier critique font monter le risque.
 
-### Contrôles d'intégrité avancés et protection active
+### 2. Contrôles d'intégrité avancés et protection active
 Au-delà de l'empreinte : **ACL, propriétaire et flux de données alternatifs** (Windows), **attributs étendus, étiquette SELinux, capacités, attribut immuable, ACL POSIX** (Linux), **liens symboliques et physiques**, dates de création et de changement. L'agent en tire des constats notés et rattachés à MITRE ATT&CK : programme SUID déposé, fichier modifiable par tous, exécutable caché dans un flux, lien redirigé, `/etc/shadow` exposé par un lien physique, **horodatage falsifié**, fichier système **différent de son paquet** (dpkg/rpm), exécutable Windows **non signé ou à la signature invalide** (Authenticode, catalogues Windows).
 - **Rançongiciel** : comportement de chaque programme (contenu devenu aléatoire, extensions, notes de rançon, **fichiers leurres**), alerte consolidée et **suspension ou arrêt automatique** du programme.
 - **Protection active** : fichiers verrouillés (attribut immuable sous Linux, refus d'écriture sous Windows avec **chaque tentative bloquée attribuée** à son programme et à son compte), **restauration automatique** depuis un coffre chiffré.
 - **Inventaire des répertoires sensibles** : tout fichier inattendu ou fichier requis manquant est signalé, en temps réel et chaque jour.
 
-### Connexion à la console par Active Directory, LDAP et LDAPS
+### 3. Connexion à la console par Active Directory, LDAP et LDAPS
 Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit pour le produit, **sans dépendance** : LDAPS et StartTLS (LDAP en clair refusé), autorité de certification de la banque, bascule entre plusieurs contrôleurs, **groupes imbriqués Active Directory**, correspondance groupe → rôle, création du compte à la première connexion, raisons de refus précises (compte désactivé, verrouillé, expiré, mot de passe à changer…). Un compte désactivé ou retiré de ses groupes dans l'annuaire **perd ses sessions ouvertes en moins de 10 minutes**. Le mot de passe du compte de service est chiffré au repos et toute modification qui affaiblit la configuration passe par les quatre yeux.
 
 
 <p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte : tâche cron créée par bash puis supprimée par rm, auteur identifié, lignes ajoutées analysées, hypothèses et actions recommandées" width="100%"></p>
 <p align="center"><sub>Alerte réelle de l'agent natif Linux : création d'une tâche cron qui télécharge et exécute une charge distante. L'auteur (<code>bash</code>, compte root) est identifié, la suppression par <code>rm</code> aussi. Les lignes ajoutées sont analysées. Analyse produite ici par le système expert embarqué (sans LLM).</sub></p>
 
-### Une appliance clé en main : agents joints d'office, démarrage automatique, système habillé
-- `sudo ./install.sh` installe le serveur, la console et la sauvegarde, puis **installe et joint l'agent du serveur lui-même**.
-- Tout est en service systemd **activé au démarrage et relancé après une panne** (prouvé par un vrai redémarrage en recette).
-- **Déploiement en masse** avec vérification de la jointure : `sentinel-fim-server-setup deploy admin@srv1 admin@srv2 …` (Linux, SSH), `Deploy-SentinelAgents.ps1` (Windows, WinRM), MSI pour GPO, Intune et SCCM.
-- **Habillage complet et réversible du système** : menu GRUB, écran de démarrage et d'arrêt Plymouth (phrase de passe LUKS comprise), bannière légale avant connexion (console et SSH), accueil dynamique (serveur, agents, alertes, sauvegarde), invite du shell avec l'environnement (PRODUCTION / RECETTE) et journal des commandes en option. Détail : [docs/APPLIANCE.md](docs/APPLIANCE.md).
-
-<p align="center"><img src="docs/images/appliance-grub.png" width="49%" alt="Menu GRUB SENTINEL"> <img src="docs/images/appliance-plymouth.png" width="49%" alt="Écran de démarrage SENTINEL"></p>
-<p align="center"><sub>Captures réelles de la VM de recette au redémarrage : menu GRUB, puis écran de démarrage.</sub></p>
-
-### Marque blanche complète, de la console jusqu'au démarrage
-- **Tout se règle depuis la console (Configuration → Marque blanche), avec aperçu en direct** de la console, de la connexion, du menu GRUB, de l'écran de démarrage et du terminal :
-  - identité, logos, police, couleurs, thème **sombre, clair ou automatique** ;
-  - page de connexion (mention légale à accepter) ;
-  - classification affichée, bandeau, libellés du menu, CSS ;
-  - rapports (filigrane, pied de page), notifications, SIEM (CEF), MFA ;
-  - système de l'appliance.
-- **Plusieurs marques sur un seul serveur.** Un profil est actif ; d'autres sont servis par nom d'accès (filiales, clients). Chaque enregistrement crée une révision restaurable et journalisée.
-- **Contrôlé et sûr.**
-  - Fichiers vérifiés (type réel, taille, dimensions), SVG assainis, CSS borné.
-  - Lisibilité contrôlée (WCAG 2.1).
-  - Champs verrouillés par l'éditeur.
-  - Packs de marque signés Ed25519 pour passer de la recette à la production : `sentinel-fim-server-setup brand export|import|activate`.
-- **Le système suit seul.** La marque active s'applique d'elle-même au menu GRUB, à l'écran de démarrage, aux bannières, à l'accueil et à l'invite du shell. La recette le vérifie sur les images d'un vrai redémarrage. Détail : [docs/MARQUE-BLANCHE.md](docs/MARQUE-BLANCHE.md).
-
-<p align="center"><img src="docs/images/marque-blanche.png" width="100%" alt="Éditeur de marque blanche avec aperçu en direct"></p>
-<p align="center"><sub>Éditeur de marque blanche : profil « Banque A », thème clair, page de connexion en deux panneaux, aperçu en direct.</sub></p>
-
-### 2. Une IA qui enquête, pas un chatbot, et qui reste chez vous
+### 4. Une IA qui enquête, pas un chatbot, et qui reste chez vous
 L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détails de l'alerte, profil de l'hôte, référence signée, historique du fichier, réputation, changements approuvés, alertes similaires, et vérifications exécutées en direct sur l'hôte. Il rend ensuite un verdict sourcé et des actions recommandées.
 - **Modèles ouverts sur le matériel de la banque** : Ollama, vLLM, llama.cpp ou Azure OpenAI privé. **Validé avec un vrai modèle** (Qwen 2.5 3B) : 7 outils appelés, verdict « malveillant » à 96 %, sur un simple processeur.
 - **Garde-fous** : un plancher de sécurité empêche l'IA de minimiser une alerte critique ; les noms d'hôtes et de comptes sont pseudonymisés avant d'atteindre le modèle ; l'IA ne modifie rien sur le parc ; chaque étape est tracée.
@@ -112,13 +111,13 @@ L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détai
 <p align="center"><img src="docs/images/console-alertes.png" alt="File de triage : sévérité, risque, verdict de l'agent d'analyse" width="100%"></p>
 <p align="center"><sub>File de triage : chaque alerte arrive avec son score de risque et le verdict de l'agent d'analyse (malveillance probable, suspect, probablement légitime).</sub></p>
 
-### 3. Il fait le tri entre changement prévu et intrusion
+### 5. Il fait le tri entre changement prévu et intrusion
 - Rapprochement automatique avec **ServiceNow** et **Jira**.
 - Fenêtres de changement récurrentes (Patch Tuesday, par exemple), et régularisation a posteriori qui ferme les alertes couvertes.
 - **Score de risque explicable** de 0 à 100 : chaque point est justifié dans la console (criticité, heure, type de processus, absence de changement, règles MITRE ATT&CK).
 - Analyse des **lignes ajoutées** : charge distante, shell inversé, sudo, PAM, clés SSH, web shell…
 
-### 4. Des preuves qu'un auditeur peut vérifier seul
+### 6. Des preuves qu'un auditeur peut vérifier seul
 - **Références d'intégrité signées Ed25519**, vérifiables hors ligne avec OpenSSL (le dossier auditeur est un .zip).
 - **Référence dorée** par profil, avec un score de conformité de la flotte et les écarts hôte par hôte.
 - Journal d'audit de la plateforme **chaîné SHA-256**, avec une tête signée et des sceaux quotidiens.
@@ -136,7 +135,7 @@ L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détai
 </tr>
 </table>
 
-### 5. Des agents durcis, pilotés depuis la console
+### 7. Des agents durcis, pilotés depuis la console
 - **Un binaire de 7 Mo**, écrit à 100 % par Optimium Nexus, sans composant tiers, autour de 15 à 30 Mo de mémoire.
 - **Rien ne passe inaperçu, même agent arrêté** : l'état d'intégrité est persistant, et les changements faits pendant l'arrêt sont signalés au redémarrage.
 - **Politique centrale signée Ed25519** par groupe : l'agent refuse toute politique non signée par la plateforme.
@@ -162,7 +161,7 @@ L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détai
 </tr>
 </table>
 
-### 6. Les pages de paiement aussi (PCI 6.4.3 et 11.6.1)
+### 8. Les pages de paiement aussi (PCI 6.4.3 et 11.6.1)
 Les pages de paiement sont surveillées sous trois angles :
 - **le code servi** : inventaire justifié des scripts, SHA-256, SRI, en-têtes ;
 - **un vrai navigateur piloté par le serveur** : il saisit une carte de test et détecte les scripts injectés à l'exécution, les nouvelles destinations et l'**exfiltration du numéro**, même encodé ;
@@ -180,7 +179,45 @@ Les pages de paiement sont surveillées sous trois angles :
 </tr>
 </table>
 
-### 7. Conçu pour l'exploitation bancaire
+### 9. Une appliance clé en main : agents joints d'office, démarrage automatique, système habillé
+- `sudo ./install.sh` installe le serveur, la console et la sauvegarde, puis **installe et joint l'agent du serveur lui-même**.
+- Tout est en service systemd **activé au démarrage et relancé après une panne** (prouvé par un vrai redémarrage en recette).
+- **Déploiement en masse** avec vérification de la jointure : `sentinel-fim-server-setup deploy admin@srv1 admin@srv2 …` (Linux, SSH), `Deploy-SentinelAgents.ps1` (Windows, WinRM), MSI pour GPO, Intune et SCCM.
+- **Habillage complet et réversible du système** : menu GRUB, écran de démarrage et d'arrêt Plymouth (phrase de passe LUKS comprise), bannière légale avant connexion (console et SSH), accueil dynamique (serveur, agents, alertes, sauvegarde), invite du shell avec l'environnement (PRODUCTION / RECETTE) et journal des commandes en option. Détail : [docs/APPLIANCE.md](docs/APPLIANCE.md).
+
+<p align="center"><img src="docs/images/appliance-grub.png" width="49%" alt="Menu GRUB SENTINEL"> <img src="docs/images/appliance-plymouth.png" width="49%" alt="Écran de démarrage SENTINEL"></p>
+<p align="center"><sub>Captures réelles de la VM de recette au redémarrage : menu GRUB, puis écran de démarrage.</sub></p>
+
+### 10. Marque blanche complète, de la console jusqu'au démarrage
+- **Tout se règle depuis la console (Configuration → Marque blanche), avec aperçu en direct** de la console, de la connexion, du menu GRUB, de l'écran de démarrage et du terminal :
+  - identité, logos, police, couleurs, thème **sombre, clair ou automatique** ;
+  - page de connexion (mention légale à accepter) ;
+  - classification affichée, bandeau, libellés du menu, CSS ;
+  - rapports (filigrane, pied de page), notifications, SIEM (CEF), MFA ;
+  - système de l'appliance.
+- **Plusieurs marques sur un seul serveur.** Un profil est actif ; d'autres sont servis par nom d'accès (filiales, clients). Chaque enregistrement crée une révision restaurable et journalisée.
+- **Contrôlé et sûr.**
+  - Fichiers vérifiés (type réel, taille, dimensions), SVG assainis, CSS borné.
+  - Lisibilité contrôlée (WCAG 2.1).
+  - Champs verrouillés par l'éditeur.
+  - Packs de marque signés Ed25519 pour passer de la recette à la production : `sentinel-fim-server-setup brand export|import|activate`.
+- **Le système suit seul.** La marque active s'applique d'elle-même au menu GRUB, à l'écran de démarrage, aux bannières, à l'accueil et à l'invite du shell. La recette le vérifie sur les images d'un vrai redémarrage. Détail : [docs/MARQUE-BLANCHE.md](docs/MARQUE-BLANCHE.md).
+
+<p align="center"><img src="docs/images/marque-blanche.png" width="100%" alt="Éditeur de marque blanche avec aperçu en direct"></p>
+<p align="center"><sub>Éditeur de marque blanche : profil « Banque A », thème clair, page de connexion en deux panneaux, aperçu en direct.</sub></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-theme-clair.png" alt="Console sous la marque de test VIGIE, thème clair, classification et libellés du menu personnalisés"></td>
+<td width="50%"><img src="docs/images/marque-blanche-demarrage.png" alt="Redémarrage réel de la VM de recette sous la marque VIGIE : menu GRUB et écran de démarrage"></td>
+</tr>
+<tr>
+<td align="center"><sub>La console sous une autre marque : thème clair, classification, libellés du menu</sub></td>
+<td align="center"><sub>Recette : redémarrage réel sous la même marque, menu GRUB puis écran de démarrage</sub></td>
+</tr>
+</table>
+
+### 11. Conçu pour l'exploitation bancaire
 - **Déploiement industrialisé** : un paquet tout-en-un hors ligne installé en une commande.
   - Service systemd durci et sauvegardes quotidiennes, chiffrables par GPG.
   - Mise à jour avec sauvegarde préalable et retour arrière automatique.
@@ -189,7 +226,7 @@ Les pages de paiement sont surveillées sous trois angles :
 - **SSO OpenID Connect** (Entra ID, ADFS, Okta, Ping, Keycloak), MFA TOTP par QR code, politique de mots de passe PCI 8, RBAC (administrateur, analyste SOC, auditeur).
 - **Principe des quatre yeux** sur toute opération qui réduit la surveillance : exclusions, suspension, levée de protection, désactivation de l'audit.
 - Intégrations **SIEM** (syslog CEF sur TLS), Teams, Slack et SOAR par webhooks, export CSV.
-- **Marque blanche complète** : nom, couleurs, logo, nom du service et éditeur dans un seul fichier.
+- **Marque blanche** gérée depuis la console, avec une charte d'éditeur aux champs verrouillables (section 10).
 
 ---
 
@@ -203,9 +240,10 @@ Les pages de paiement sont surveillées sous trois angles :
 | **Investigation live** | Requêtes SQL en direct sur le parc, collecte de fichiers, chronologie. |
 | **Pages de paiement** | Inventaire des scripts, destinations réseau, en-têtes, client synthétique, navigateurs des clients. |
 | **Gouvernance** | Approbations (quatre yeux), changements ITSM, références signées, réputation des empreintes, conformité, journal d'audit chaîné. |
-| **Configuration** | Profils FIM, règles de détection, déploiement en une commande, politiques des agents, IA, SSO, annuaire AD / LDAP, utilisateurs. |
+| **Configuration** | Profils FIM, règles de détection, déploiement (commandes par groupe, déploiement en masse, jointures), politiques des agents, IA, SSO, annuaire AD / LDAP, utilisateurs. |
+| **Marque blanche** | Profils de marque, logos et images, couleurs et thème, connexion, console, communications, système de l'appliance, historique ; aperçu en direct. |
 
-<sub>Captures réelles de la console 1.3.1. Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 15 hôtes), plus un agent natif réel (<code>vm</code>) et une page de paiement de démonstration servie en local.</sub>
+<sub>Captures réelles de la console. Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 15 hôtes), plus un agent natif réel (<code>vm</code>) et une page de paiement de démonstration servie en local. Captures de l'appliance : VM de recette <code>e2e-appliance</code>.</sub>
 
 ---
 
@@ -215,7 +253,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
-| `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
+| `ci` | Ubuntu, Windows | 64 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
 | `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
@@ -238,17 +276,21 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 
 <p align="center"><img src="docs/images/architecture.svg" alt="Architecture : agents, serveur SENTINEL, LLM interne, ITSM, SIEM, collecteur DMZ" width="100%"></p>
 
-Documentation :
-- [Architecture](docs/ARCHITECTURE.md)
-- [Agents : attribution, gestion centrale, sécurité](docs/AGENTS.md)
-- [Annuaires (AD, LDAP, LDAPS) et identification des utilisateurs](docs/ANNUAIRE-IDENTITES.md)
-- [Contrôles d'intégrité avancés et protection active](docs/INTEGRITE-AVANCEE.md)
-- [Appliance tout-en-un : jointure des agents, démarrage automatique, habillage du système](docs/APPLIANCE.md)
-- [IA on-premise](docs/IA.md)
-- [Déploiement](docs/DEPLOIEMENT.md)
-- [Conformité et comparatif avec les solutions du marché](docs/CONFORMITE.md)
-- [Marque blanche](docs/MARQUE-BLANCHE.md)
-- [**Préparation à la production**](docs/MISE-EN-PRODUCTION.md)
+## Documentation
+
+| Document | Pour qui | Contenu |
+|---|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | architecte, RSSI | composants, flux, modèle de sécurité |
+| [Déploiement](docs/DEPLOIEMENT.md) | exploitation | paquet tout-en-un, Ansible, Docker, sauvegardes, mises à jour |
+| [Appliance tout-en-un](docs/APPLIANCE.md) | exploitation | jointure des agents, démarrage automatique, habillage du système |
+| [Agents](docs/AGENTS.md) | exploitation, SOC | paquets, installation, attribution, gestion centrale, sécurité |
+| [Annuaires et identités](docs/ANNUAIRE-IDENTITES.md) | IAM, SOC | AD, LDAP, LDAPS, identification des auteurs |
+| [Contrôles avancés et protection](docs/INTEGRITE-AVANCEE.md) | SOC, RSSI | droits, attributs, origine, rançongiciel, leurres, verrous |
+| [IA on-premise](docs/IA.md) | RSSI, SOC | modèles, garde-fous, pseudonymisation, dimensionnement |
+| [Conformité](docs/CONFORMITE.md) | conformité, audit | PCI DSS, DORA, ISO 27001, SWIFT ; comparatif du marché |
+| [Marque blanche](docs/MARQUE-BLANCHE.md) | revendeur, banque | profils, packs signés, système, obligations de licence |
+| [**Mise en production**](docs/MISE-EN-PRODUCTION.md) | chef de projet | critères et étapes avant la production |
+| [Versions](CHANGELOG.md) · [Sécurité](SECURITY.md) | tous | journal des versions, signalement des vulnérabilités |
 
 ---
 
@@ -273,11 +315,18 @@ L'installeur fait tout le reste :
 
 Les agents s'installent ensuite depuis **Console → Déploiement**, avec une commande Linux ou PowerShell par groupe.
 
-```bash
-sudo sentinel-fim-server-setup status | backup | restore | rollback | uninstall
-sudo ./install.sh               # avec le paquet d'une nouvelle version : mise à jour avec sauvegarde
-                                # préalable, et retour arrière automatique en cas d'échec
-```
+**Aide-mémoire de l'exploitation** (`sentinel-fim-server-setup`, raccourci `sfim` dans le shell de l'appliance) :
+
+| Besoin | Commande |
+|---|---|
+| État, URL, empreinte de l'autorité | `sudo sentinel-fim-server-setup status` |
+| Sauvegarder, restaurer, revenir en arrière | `… backup`, `… restore FICHIER`, `… rollback` |
+| Mettre à jour | `sudo ./install.sh` avec le nouveau paquet (sauvegarde préalable, retour arrière automatique) |
+| Agents joints, commande de jointure | `… agents`, `… join-command --group production --os windows` |
+| Déployer des agents par SSH | `… deploy --group production admin@srv1 admin@srv2` ou `--hosts liste.txt` |
+| Habillage du système | `… branding status`, `… branding apply --env-label PRODUCTION`, `… branding revert` |
+| Marque blanche | `… brand`, `… brand export ID FICHIER`, `… brand import FICHIER --activate`, `… brand activate ID` |
+| Désinstaller | `… uninstall [--purge]` |
 
 **À grande échelle** : le rôle Ansible [`deploy/ansible`](deploy/ansible) est idempotent. **En conteneur** : `make agents && docker compose --profile allinone up -d --build`. Détails : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md).
 
@@ -305,8 +354,9 @@ packaging/              édition osquery + Tetragon
 upstream/               sources osquery et Tetragon (sous-modules épinglés)
 brand/                  exemple de charte de marque blanche
 docs/                   architecture, agents, IA, déploiement, conformité, mise en production
-tools/                  contrôles hors ligne et client de recette
-.github/workflows/      CI et recettes de bout en bout (un push sur la branche « recette » les lance)
+tools/                  contrôles hors ligne ; tools/e2e : client de recette, pilotage de VM, contrôle visuel du démarrage
+.github/workflows/      CI et recettes de bout en bout (un push sur la branche « recette » les lance), publication
+CHANGELOG.md            journal des versions          SECURITY.md   signalement des vulnérabilités
 ```
 
 ---
@@ -319,7 +369,7 @@ tools/                  contrôles hors ligne et client de recette
 - le choix et la validation du modèle IA sur son matériel ;
 - un test d'intrusion indépendant.
 
-Le détail et les critères sont dans [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md).
+Le détail et les critères sont dans [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md). Pour signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
 
 ## Licence
 

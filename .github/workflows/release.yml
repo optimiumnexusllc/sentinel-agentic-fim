@@ -34,5 +34,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --title "SENTINEL-AGENTIC-FIM ${GITHUB_REF_NAME#v}" \
-            --notes "Serveur tout-en-un : \`sudo ./install.sh --public-host fim.banque.local\` (voir docs/DEPLOIEMENT.md). Empreintes : SHA256SUMS."
+          V=${GITHUB_REF_NAME#v}
+          # notes : la section de la version dans CHANGELOG.md, puis l'installation
+          awk -v v="$V" '/^## \[/{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md > notes.md
+          printf '\n### Installation\n\n```bash\ntar -xzf sentinel-agentic-fim-server-%s-linux-amd64.tar.gz\ncd sentinel-agentic-fim-server-%s-linux-amd64\nsudo ./install.sh --public-host fim.banque.local\n```\n\nMise à jour : même commande avec le nouveau paquet (sauvegarde préalable, retour arrière automatique). Empreintes : `SHA256SUMS`. Documentation : docs/DEPLOIEMENT.md.\n' "$V" "$V" >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "SENTINEL-AGENTIC-FIM $V" --notes-file notes.md

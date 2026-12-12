@@ -1,0 +1,96 @@
+# Journal des versions
+
+Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les recettes de bout en bout (voir [README](README.md#validé-en-conditions-réelles)). Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; numérotation [SemVer](https://semver.org/lang/fr/).
+
+## [1.8.0] — 2026-12-12 · Marque blanche
+
+### Ajouté
+- **Module de marque blanche** dans la console (Configuration → Marque blanche).
+  - Identité, logos, police, six couleurs, thème sombre / clair / automatique, densité, arrière-plan.
+  - Page de connexion : mise en page, mention légale à accepter.
+  - Console : classification, bandeau, libellés du menu, CSS personnalisé.
+  - Communications : rapports (filigrane, pied de page), notifications, SIEM (CEF), MFA.
+  - Système de l'appliance.
+- **Aperçu en direct** : console, connexion, menu GRUB, écran de démarrage, terminal ; contrôle de lisibilité WCAG 2.1.
+- **Profils de marque** : un actif, d'autres servis par nom d'hôte ; révisions, retour arrière, journal d'audit.
+- **Champs verrouillés** par le fichier de charte de l'éditeur (`locked`).
+- **Packs de marque signés Ed25519** : `sentinel-fim-server-setup brand list | export | import | activate | sync`.
+- Le système de l'appliance suit la marque active seul (`sentinel-fim-branding-sync.path`) : GRUB, Plymouth, bannières, accueil, invite.
+- Visuels de démarrage dessinés depuis la marque (fond GRUB, logo et nom Plymouth).
+
+### Sécurité
+- Fichiers déposés contrôlés (type réel, taille, dimensions), SVG assainis, CSS borné, valeurs système neutralisées deux fois.
+- La console ne peut être encadrée que par elle-même, pour l'aperçu uniquement.
+
+### Corrigé
+- Un fichier leurre modifié hors temps réel est aussi signalé par l'analyse périodique.
+
+## [1.7.0] — 2026-12-12 · Appliance tout-en-un
+
+### Ajouté
+- L'agent du serveur est installé et joint d'office.
+- Services activés au démarrage et relancés après panne.
+- Déploiement en masse avec jointure vérifiée : `deploy` (SSH, parallèle), `Deploy-SentinelAgents.ps1` (PowerShell Remoting), API locale du serveur.
+- Habillage réversible du système : thème GRUB, écran Plymouth (phrase de passe LUKS), bannière légale console et SSH, accueil dynamique, invite du shell.
+- Recette `e2e-appliance` : vraie VM qui redémarre, démarrage vérifié sur les images.
+
+### Corrigé
+- Thème GRUB refusé (pourcentage décimal) et écran Plymouth en mode texte avec une console série.
+
+## [1.6.0] — 2026-12-12 · Contrôles d'intégrité avancés
+
+### Ajouté
+- ACL, propriétaire, flux alternatifs (Windows) ; xattr, SELinux, capacités, immuable, ACL POSIX (Linux) ; liens, dates, entropie.
+- Constats MITRE ATT&CK : SUID, modifiable par tous, exécutable caché, lien redirigé, horodatage falsifié.
+- Origine : comparaison au paquet dpkg/rpm, signature Authenticode.
+- Rançongiciel : comportement par programme, leurres, suspension ou arrêt automatique.
+- Protection active : verrou, tentatives bloquées attribuées, coffre AES-GCM, restauration.
+- Inventaires des répertoires sensibles ; recette `e2e-integrity`.
+
+## [1.5.0] — 2026-12-10 · Annuaires et identités
+
+### Ajouté
+- Connexion à la console par Active Directory, OpenLDAP, 389-DS, FreeIPA (LDAPS, StartTLS, groupes imbriqués, révocation des sessions).
+- Identité de l'auteur de chaque changement : compte local, domaine, annuaire, Entra ID, session, origine distante, personne réelle derrière `sudo`.
+- Enrichissement par l'annuaire et facteurs de risque ; recette `e2e-directory` sur OpenLDAP et Samba AD réels.
+
+## [1.4.1] — 2026-12-10
+### Corrigé
+- Édition osquery validée sous Windows ; documentation et recettes à jour.
+
+## [1.4.0] — 2026-12-10 · Serveur tout-en-un
+### Ajouté
+- Paquet unique par architecture (serveur, console, collecteur, simulateur, tous les agents).
+- `install.sh` : intégrité, pré-contrôles, service systemd durci, sauvegarde quotidienne, mot de passe initial à usage unique.
+- Mise à jour avec sauvegarde et retour arrière automatique ; rôle Ansible ; image Docker ; recettes `release` et `e2e-server`.
+
+## [1.3.1] — 2026-12-10
+### Corrigé
+- Correctifs issus des recettes réelles (Windows, Ubuntu 24.04).
+
+## [1.3.0] — 2026-12-10 · Attribution et gestion centrale
+### Ajouté
+- Attribution Windows (événement 4663, SACL fusionnée et réversible) et Linux (fanotify FID).
+- Politiques par groupe et commandes à distance signées Ed25519, télémétrie.
+- État scellé HMAC, secrets DPAPI, protection contre l'arrêt du service Windows, quatre yeux.
+
+## [1.2.0] — 2026-12-10 · Agents natifs et IA on-premise
+### Ajouté
+- Agent natif Go : Linux amd64/arm64, Windows x64 ; paquets tar.gz, deb, rpm, zip, MSI.
+- IA on-premise agentique (Ollama, vLLM, llama.cpp, Azure privé) avec garde-fous.
+- MFA par QR code, SSO OpenID Connect, client synthétique des pages de paiement, collecteur DMZ, références dorées.
+
+## [1.0.0] — 2026-12-09
+### Ajouté
+- Première version : serveur Go sans dépendance, console, moteur de risque, ITSM, références signées, rapports réglementaires, audit chaîné, édition osquery + Tetragon.
+
+[1.8.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.7.0...v1.8.0
+[1.7.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.6.0...v1.7.0
+[1.6.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.4.1...v1.5.0
+[1.4.1]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.4.0...v1.4.1
+[1.4.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.3.1...v1.4.0
+[1.3.1]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/compare/v1.0.0...v1.2.0
+[1.0.0]: https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases/tag/v1.0.0

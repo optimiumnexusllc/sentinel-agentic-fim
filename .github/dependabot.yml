@@ -1,0 +1,8 @@
+# Le serveur et les agents n'ont aucune dépendance externe (bibliothèque standard Go) :
+# seules les actions GitHub des recettes sont suivies.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    commit-message: { prefix: "ci" }

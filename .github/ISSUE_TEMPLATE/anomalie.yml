@@ -1,0 +1,35 @@
+name: Anomalie
+description: Un comportement inattendu du serveur, de la console ou d'un agent
+title: "[Anomalie] "
+labels: ["anomalie"]
+body:
+  - type: markdown
+    attributes:
+      value: "Pour une **faille de sécurité**, n'ouvrez pas de ticket : voir SECURITY.md."
+  - type: input
+    id: version
+    attributes: { label: Version, placeholder: "1.8.0 (sentinel-fim-server -version)" }
+    validations: { required: true }
+  - type: dropdown
+    id: composant
+    attributes:
+      label: Composant
+      options: [Serveur / console, Agent Linux, Agent Windows, Édition osquery + Tetragon, Installeur / appliance, Marque blanche, Collecteur DMZ, IA on-premise, Autre]
+    validations: { required: true }
+  - type: input
+    id: systeme
+    attributes: { label: Système, placeholder: "Ubuntu 24.04 amd64, Windows Server 2022…" }
+  - type: textarea
+    id: etapes
+    attributes: { label: Étapes pour reproduire }
+    validations: { required: true }
+  - type: textarea
+    id: attendu
+    attributes: { label: Résultat attendu et résultat obtenu }
+    validations: { required: true }
+  - type: textarea
+    id: journaux
+    attributes:
+      label: Journaux
+      description: "journalctl -u sentinel-fim-server / sentinel-fim-agent, C:\\ProgramData\\SENTINEL-FIM\\log\\agent.log — sans secret ni donnée client"
+      render: text

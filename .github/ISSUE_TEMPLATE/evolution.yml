@@ -1,0 +1,15 @@
+name: Évolution
+description: Proposer une fonctionnalité ou une amélioration
+title: "[Évolution] "
+labels: ["évolution"]
+body:
+  - type: textarea
+    id: besoin
+    attributes: { label: Besoin, description: "Quel problème, pour qui (SOC, RSSI, auditeur, exploitation) ?" }
+    validations: { required: true }
+  - type: textarea
+    id: proposition
+    attributes: { label: Proposition }
+  - type: input
+    id: exigence
+    attributes: { label: Exigence réglementaire liée, placeholder: "PCI DSS 11.5.2, DORA art. 9, ISO 27001 A.8.9…" }
