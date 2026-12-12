@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Chaîne de signature des livraisons** ([détails](docs/SIGNATURE-LIVRAISONS.md)) : `SHA256SUMS` est signé par Sigstore sans clé, avec l'identité du workflow et une inscription au journal Rekor. Chaque paquet porte une attestation de provenance SLSA. Les MSI et EXE reçoivent une signature Authenticode quand le certificat est fourni.
 - **Mandants (MSSP)** ([détails](docs/MANDANTS.md)) : un compte limité à des groupes d'hôtes ne voit que leurs alertes, événements et hôtes. Toute autre fonction lui est refusée par défaut, et un objet d'un autre mandant répond 404. Un test vérifie chaque route de l'API.
 - **Tenue en charge à 10 000 agents** ([détails](docs/PERFORMANCE.md)) : générateur `sentinel-fim-load` et recette `perf`. Le moteur est 7 fois plus rapide grâce aux index d'événements, d'alertes, de requêtes et de captures, aux références groupées et à un journal allégé. Mesure de référence : 0 erreur, p99 de 1,09 s.
 - **Analyses de sécurité en intégration continue** : govulncheck, staticcheck, OWASP ZAP (analyse de base de la console).

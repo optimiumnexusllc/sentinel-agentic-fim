@@ -9,9 +9,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write      # Sigstore keyless signature (OIDC identity of this workflow)
+  attestations: write  # SLSA build provenance (GitHub artifact attestations)
 jobs:
   bundle:
     runs-on: ubuntu-24.04
+    env:
+      SIGN_PFX_B64: ${{ secrets.SAF_SIGN_PFX_B64 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -25,6 +29,30 @@ jobs:
           (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi 2>/dev/null > SHA256SUMS) || true
           ls -la dist
           bash tools/check_package_layout.sh dist/sentinel-fim-agent-linux-amd64.tar.gz
+      - name: Signature Authenticode des binaires Windows (si le certificat est fourni)
+        if: env.SIGN_PFX_B64 != ''
+        env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
+        run: |
+          sudo apt-get install -y -q osslsigncode >/dev/null
+          echo "$SIGN_PFX_B64" | base64 -d > /tmp/sign.pfx
+          for f in dist/*.msi dist/*.exe; do [ -f "$f" ] || continue
+            osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SAF_SIGN_PASS" -h sha256 -ts http://timestamp.digicert.com -n "SENTINEL-AGENTIC-FIM" -in "$f" -out "$f.signed" && mv "$f.signed" "$f"
+          done
+          rm -f /tmp/sign.pfx
+          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi 2>/dev/null > SHA256SUMS) || true
+      - name: Provenance SLSA des paquets (attestation signée Sigstore)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi, dist/*.zip, dist/sentinel-fim-agent-bin-*"
+      - name: Signature Sigstore sans clé des empreintes (SHA256SUMS)
+        uses: sigstore/cosign-installer@v3
+      - name: cosign sign-blob
+        run: |
+          cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
+          # vérification immédiate : identité de ce workflow, émetteur GitHub
+          cosign verify-blob --bundle dist/SHA256SUMS.sigstore.json \
+            --certificate-identity-regexp "^https://github.com/${{ github.repository }}/.github/workflows/release.yml@" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: sentinel-agentic-fim-${{ github.sha }}
@@ -37,5 +65,5 @@ jobs:
           V=${GITHUB_REF_NAME#v}
           # notes : la section de la version dans CHANGELOG.md, puis l'installation
           awk -v v="$V" '/^## \[/{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md > notes.md
-          printf '\n### Installation\n\n```bash\ntar -xzf sentinel-agentic-fim-server-%s-linux-amd64.tar.gz\ncd sentinel-agentic-fim-server-%s-linux-amd64\nsudo ./install.sh --public-host fim.banque.local\n```\n\nMise à jour : même commande avec le nouveau paquet (sauvegarde préalable, retour arrière automatique). Empreintes : `SHA256SUMS`. Documentation : docs/DEPLOIEMENT.md.\n' "$V" "$V" >> notes.md
+          printf '\n### Installation\n\n```bash\ntar -xzf sentinel-agentic-fim-server-%s-linux-amd64.tar.gz\ncd sentinel-agentic-fim-server-%s-linux-amd64\nsudo ./install.sh --public-host fim.banque.local\n```\n\nMise à jour : même commande avec le nouveau paquet (sauvegarde préalable, retour arrière automatique). Empreintes : `SHA256SUMS`, signées par Sigstore (`SHA256SUMS.sigstore.json`, vérifiable avec cosign ou importable dans la plateforme, Provenance logicielle) ; provenance SLSA de chaque paquet : `gh attestation verify <paquet> -R optimiumnexusllc/sentinel-agentic-fim`. Documentation : docs/DEPLOIEMENT.md.\n' "$V" "$V" >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --title "SENTINEL-AGENTIC-FIM $V" --notes-file notes.md
