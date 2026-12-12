@@ -415,7 +415,7 @@ local_api() {
   # API locale du serveur : boucle locale + jeton lisible par root seulement
   local tok
   tok=$(cat "$DATA/local-api.token" 2>/dev/null) || die "jeton local introuvable ($DATA/local-api.token) : le serveur est-il démarré ?"
-  local name=${SAF_PUBLIC_HOST%%,*}; name=${name:-localhost}
+  local name=${SAF_PUBLIC_HOST:-}; name=${name%%,*}; name=${name:-localhost}
   # certificate verified against the server's authority, connection forced to the loopback
   curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
     -H "X-SAF-Local-Token: $tok" "https://$name:$PORT/api/local/$1" 2>/dev/null \
@@ -437,6 +437,7 @@ agent_online() {
 }
 
 local_agent_join() {
+  load_env
   step "Agent de cette machine"
   local me; me=$(hostname)
   if [ -s /etc/sentinel-fim/agent.json ] && systemctl is-active -q sentinel-fim-agent 2>/dev/null; then
@@ -509,7 +510,7 @@ do_deploy() {
     if [ "$st" = ok ]; then
       for _ in $(seq 60); do agent_online "$h" && break; sleep 3; done
       if agent_online "$h"; then ok "$target → $h : installé, joint et en ligne"; okc=$((okc + 1))
-      else warn "$target → $h : installé mais pas en ligne (réseau vers ${SAF_PUBLIC_HOST%%,*}:$PORT ?)"; ko=$((ko + 1)); fi
+      else local ph=${SAF_PUBLIC_HOST:-}; warn "$target → $h : installé mais pas en ligne (réseau vers ${ph%%,*}:$PORT ?)"; ko=$((ko + 1)); fi
     else
       warn "$target : échec — $h $rest (journal : $logd)"; ko=$((ko + 1))
     fi

@@ -35,9 +35,10 @@ $deploy = {
   param($cmd)
   $out = [ordered]@{ Ordinateur = $env:COMPUTERNAME; Résultat = ''; Service = ''; Démarrage = ''; Détail = '' }
   try {
-    # the installer's native commands write progress to stderr: not an error
+    # stderr of the installer's native commands is progress, not an error:
+    # it is not redirected (Windows PowerShell 5.1 would turn it into errors)
     $ErrorActionPreference = 'Continue'
-    $log = Invoke-Expression $cmd 2>&1 | Out-String
+    $log = Invoke-Expression $cmd | Out-String
     $ErrorActionPreference = 'Stop'
 
     $svc = Get-Service SentinelFimAgent -ErrorAction SilentlyContinue
