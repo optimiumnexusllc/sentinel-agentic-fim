@@ -27,6 +27,15 @@
 #   sentinel-fim-server-setup brand import FICHIER [--id ID] [--activate]
 #   sentinel-fim-server-setup brand activate ID|base           active un profil (console, rapports, système)
 #   sentinel-fim-server-setup brand sync                       applique tout de suite la marque au système
+#
+# Haute disponibilité (actif / passif) :
+#   sentinel-fim-server-setup ha token [--peer HÔTE[:PORT]]   (principal) active la réplication, affiche le jeton
+#   sentinel-fim-server-setup ha standby --primary HÔTE[:PORT] --token JETON|--token-file F
+#                                                      (second serveur) devient le secours du principal
+#   sentinel-fim-server-setup ha status                rôle, époque, retard de réplication
+#   sentinel-fim-server-setup ha promote               (secours) prend le relais comme principal
+#   sentinel-fim-server-setup ha demote --primary HÔTE --token …   (ancien principal) devient secours
+#   sentinel-fim-server-setup ha agents HÔTE:PORT,HÔTE:PORT        serveurs donnés aux agents
 #                                    installe et joint l'agent sur des machines Linux par SSH
 # Habillage du système (GRUB, écran de démarrage, bannières, accueil, shell) :
 #   sentinel-fim-server-setup branding apply [--full|--minimal] | status | revert
@@ -81,6 +90,7 @@ BRANDING=${SAF_BRANDING:-$(curb BRANDING)}; BRANDING=${BRANDING:-full}
 BRANDING_ARGS=()
 BRAND_ID=""
 BRAND_ACTIVATE=0
+HA_PRIMARY="" HA_TOKEN="" HA_TOKEN_FILE="" HA_PEER=""
 
 usage() {
   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -114,7 +124,7 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding|brand) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
+    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding|brand|ha) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
     apply|revert|refresh) if [ "$CMD" = branding ]; then BRANDING_ARGS=("$1" "${BRANDING_ARGS[@]}"); else TARGETS+=("$1"); fi ;;
     --full|--minimal) BRANDING_ARGS+=("$1") ;;
     --env-label|--grub-timeout|--shell-timeout) BRANDING_ARGS+=("$1" "$2"); shift ;;
@@ -127,6 +137,10 @@ while [ $# -gt 0 ]; do
     --ssh-key) SSH_KEY=$2; shift ;;
     --hosts) HOSTS_FILE=$2; shift ;;
     --id) BRAND_ID=$2; shift ;;
+    --primary) HA_PRIMARY=$2; shift ;;
+    --token) HA_TOKEN=$2; shift ;;
+    --token-file) HA_TOKEN_FILE=$2; shift ;;
+    --peer) HA_PEER=$2; shift ;;
     --activate) BRAND_ACTIVATE=1 ;;
     --public-host) PUBLIC_HOST=$2; shift ;;
     --port) PORT=$2; LISTEN=""; shift ;;
@@ -146,7 +160,7 @@ while [ $# -gt 0 ]; do
     -y|--yes) YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1
-       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ] || [ "$CMD" = brand ]; then TARGETS+=("$1")
+       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ] || [ "$CMD" = brand ] || [ "$CMD" = ha ]; then TARGETS+=("$1")
        else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
   esac
   shift
@@ -301,6 +315,11 @@ SAF_AGENTS_DIR="$PREFIX/current/agents"
 SAF_ADMIN_PASSWORD_FILE="$ETC/admin-initial-password"
 TZ="${TZ:-$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/Paris)}"
 EOF
+  # high availability (sentinel-fim-server-setup ha …) is kept across updates
+  local k v
+  for k in SAF_STANDBY_OF SAF_REPL_TOKEN_FILE SAF_PEER SAF_AGENT_SERVERS; do
+    v=$(cur "$k"); [ -n "$v" ] && printf '%s="%s"\n' "$k" "$v" >>"$tmp"
+  done
   if [ -f "$ENVF" ] && cmp -s "$tmp" "$ENVF"; then rm -f "$tmp"; ok "inchangée"; else
     install -m 0640 -o root -g "$SVC_USER" "$tmp" "$ENVF"; rm -f "$tmp"; ok "écrite (agents : $ph)"; fi
   cat >"$ETC/setup.conf" <<EOF
@@ -432,6 +451,92 @@ local_api() {
   curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
     -H "X-SAF-Local-Token: $tok" "${@:2}" "https://$name:$PORT/api/local/$1" 2>/dev/null \
   || curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://127.0.0.1:$PORT/api/local/$1"
+}
+
+# ------------------------------------------------------------------ high availability
+set_env() { # set_env KEY VALUE (empty value removes the key)
+  local tmp; tmp=$(mktemp)
+  grep -v "^$1=" "$ENVF" >"$tmp" || true
+  [ -n "$2" ] && printf '%s="%s"\n' "$1" "$2" >>"$tmp"
+  install -m 0640 -o root -g "$SVC_USER" "$tmp" "$ENVF"; rm -f "$tmp"
+}
+ha_url() { local h=$1; case "$h" in *:*) ;; *) h="$h:$PORT" ;; esac; echo "https://$h"; }
+ha_epoch() { sed -n 's/.*"epoch":\([0-9]*\).*/\1/p' "$DATA/ha.json" 2>/dev/null | head -1; }
+ha_health() { curl -fsk --max-time 5 "https://127.0.0.1:$PORT/healthz" 2>/dev/null; }
+
+ha_set_standby() { # common to « standby » and « demote »
+  [ -n "$HA_PRIMARY" ] || die "--primary HÔTE[:PORT] requis"
+  local tok=$HA_TOKEN
+  [ -n "$tok" ] || { [ -n "$HA_TOKEN_FILE" ] && tok=$(tr -d '[:space:]' <"$HA_TOKEN_FILE"); }
+  [[ $tok =~ ^[0-9a-f]{64}:[0-9a-f]{64}$ ]] || die "jeton de réplication invalide : utilisez la sortie de « ha token » sur le principal (--token ou --token-file)"
+  install -m 0640 -o root -g "$SVC_USER" /dev/null "$ETC/replication.token"
+  printf '%s\n' "$tok" >"$ETC/replication.token"
+  local url; url=$(ha_url "$HA_PRIMARY")
+  curl -fsk --max-time 10 "$url/healthz" >/dev/null || die "principal injoignable : $url"
+  systemctl stop "$SVC" 2>/dev/null || true
+  set_env SAF_STANDBY_OF "$url"
+  set_env SAF_REPL_TOKEN_FILE "$ETC/replication.token"
+  set_env SAF_PEER "$url"
+  systemctl start "$SVC"
+  for _ in $(seq 60); do ha_health | grep -q '"lag_seconds":[0-9]' && break; sleep 2; done
+  ha_health | grep -q '"role":"standby"' || die "le secours ne répond pas (journalctl -u $SVC)"
+  ok "serveur de secours de $url : données copiées en continu (toutes les 10 s)"
+  ok "bascule : « sentinel-fim-server-setup ha promote » sur ce serveur"
+}
+
+do_ha() {
+  need_root; load_env
+  local sub=${TARGETS[0]:-status}
+  case "$sub" in
+    token)
+      [ -z "$(cur SAF_STANDBY_OF)" ] || die "ce serveur est un secours : le jeton se crée sur le principal"
+      if [ ! -s "$DATA/replication.token" ]; then
+        install -m 0600 -o "$SVC_USER" -g "$SVC_USER" /dev/null "$DATA/replication.token"
+        openssl rand -hex 32 >"$DATA/replication.token"
+      fi
+      local fp; fp=$(openssl x509 -in "$DATA/tls/ca.pem" -outform der | sha256sum | cut -d' ' -f1)
+      printf '%s:%s\n' "$(tr -d '[:space:]' <"$DATA/replication.token")" "$fp" >"$ETC/ha-token"
+      chmod 0600 "$ETC/ha-token"
+      if [ -n "$HA_PEER" ]; then set_env SAF_PEER "$(ha_url "$HA_PEER")"; ok "pair déclaré : $(ha_url "$HA_PEER") (refus de redémarrer en principal s'il l'est devenu)"; fi
+      ok "réplication activée ; jeton (à copier sur le second serveur, canal sûr) : $ETC/ha-token"
+      cat "$ETC/ha-token"
+      echo "    sur le second serveur : sudo sentinel-fim-server-setup ha standby --primary $(hostname -f 2>/dev/null || hostname):$PORT --token-file ha-token"
+      echo "    certificat : les noms des deux serveurs doivent figurer dans --public-host (même autorité, même certificat)" ;;
+    standby|demote) ha_set_standby ;;
+    promote)
+      [ -n "$(cur SAF_STANDBY_OF)" ] || die "ce serveur n'est pas un secours"
+      local h; h=$(ha_health || true)
+      printf '%s\n' "$h" | grep -q '"last_sync":"[0-9]' || warn "aucune copie complète réussie : la promotion repart des données présentes"
+      systemctl stop "$SVC"
+      local e; e=$(ha_epoch); e=$(( ${e:-0} + 1 ))
+      printf '{"role":"primary","epoch":%s}\n' "$e" >"$DATA/ha.json"; chown "$SVC_USER:$SVC_USER" "$DATA/ha.json"; chmod 0600 "$DATA/ha.json"
+      set_env SAF_STANDBY_OF ""
+      systemctl start "$SVC"
+      wait_health 120 || die "le serveur promu ne répond pas (journalctl -u $SVC)"
+      ok "ce serveur est principal (époque $e) ; les agents basculent seuls vers lui"
+      warn "l'ancien principal refusera de redémarrer en principal : « ha demote --primary $(hostname -f 2>/dev/null || hostname) --token … » pour en faire le secours" ;;
+    agents)
+      local list=${TARGETS[1]:-}
+      [[ $list =~ ^[A-Za-z0-9.-]+:[0-9]+(,[A-Za-z0-9.-]+:[0-9]+)*$ ]] || die "liste attendue : hôte:port,hôte:port"
+      set_env SAF_AGENT_SERVERS "$list"
+      systemctl restart "$SVC"; wait_health 60 || die "le serveur ne répond pas"
+      ok "agents : $list (transmis par la politique signée ; les agents déjà installés l'apprennent seuls)" ;;
+    status)
+      local h; h=$(ha_health) || die "le serveur local ne répond pas"
+      local role; role=$(printf '%s' "$h" | sed -n 's/.*"role":"\([a-z]*\)".*/\1/p')
+      printf '  rôle        %s\n' "${role:-primary}"
+      printf '  époque      %s\n' "$(printf '%s' "$h" | sed -n 's/.*"epoch":\([0-9]*\).*/\1/p')"
+      if [ "$role" = standby ]; then
+        printf '  principal   %s\n' "$(printf '%s' "$h" | sed -n 's/.*"primary":"\([^"]*\)".*/\1/p')"
+        printf '  retard      %s s\n' "$(printf '%s' "$h" | sed -n 's/.*"lag_seconds":\([0-9.-]*\).*/\1/p' | cut -d. -f1)"
+        local le; le=$(printf '%s' "$h" | sed -n 's/.*"last_error":"\([^"]*\)".*/\1/p'); [ -n "$le" ] && printf '  erreur      %s\n' "$le"
+      else
+        printf '  réplication %s\n' "$( [ -s "$DATA/replication.token" ] && echo "activée (jeton : $ETC/ha-token)" || echo "non activée (ha token)")"
+        printf '  pair        %s\n' "$(cur SAF_PEER | sed 's/^$/—/')"
+      fi
+      printf '  agents      %s\n' "$(cur SAF_AGENT_SERVERS | sed 's/^$/(serveur unique)/')" ;;
+    *) die "ha : token, standby, status, promote, demote ou agents" ;;
+  esac
 }
 
 # ------------------------------------------------------------------ white label
@@ -612,6 +717,8 @@ do_status() {
   printf '  données      %s (%s)\n' "$DATA" "$(du -sh "$DATA" 2>/dev/null | cut -f1)"
   printf '  sauvegarde   %s\n' "${last:-aucune}"
   printf '  versions     %s\n' "$(ls -1 "$PREFIX/releases" 2>/dev/null | paste -sd' ')"
+  if [ -n "${SAF_STANDBY_OF:-}" ]; then printf '  rôle         %ssecours%s de %s (ha status)\n' "$Y" "$N" "$SAF_STANDBY_OF"
+  elif [ -n "${SAF_PEER:-}" ] || [ -s "$DATA/replication.token" ]; then printf '  rôle         principal, haute disponibilité (ha status)\n'; fi
   if [ -s "$ETC/admin-initial-password" ]; then warn "mot de passe initial encore présent : $ETC/admin-initial-password"; fi
   health || exit 1   # code de retour exploitable par la supervision
 }
@@ -721,4 +828,5 @@ case "$CMD" in
   deploy) do_deploy ;;
   branding) do_branding ;;
   brand) do_brand ;;
+  ha) do_ha ;;
 esac

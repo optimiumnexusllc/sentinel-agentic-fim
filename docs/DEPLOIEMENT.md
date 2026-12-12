@@ -279,3 +279,52 @@ Références signées → ouvrir la version signée d'un hôte représentatif �
 - Sauvegarde : `sentinel-fim-server-setup backup` (quotidienne par défaut), restauration `restore`.
 - Mise à jour du serveur : `install.sh` de la nouvelle version (sauvegarde préalable, retour arrière automatique) ; le journal est rejoué et compacté au démarrage.
 - Rotation du secret d'un groupe : créer un nouveau secret, redéployer, révoquer l'ancien (les agents enrôlés ne sont pas affectés).
+
+## 7. Haute disponibilité (actif / passif)
+
+Deux serveurs : un **principal** et un **secours** qui copie en continu les données du principal (toutes les 10 s). En cas de panne, l'exploitation promeut le secours ; les agents basculent seuls.
+
+**Prérequis.**
+- Les deux noms (et adresses) figurent dans `--public-host` des deux installations : le secours présente le certificat du principal.
+- Port 8443 ouvert du secours vers le principal.
+
+**Mise en place.**
+
+```bash
+# sur le principal
+sudo sentinel-fim-server-setup ha token --peer secours.banque.local:8443   # affiche le jeton JETON:EMPREINTE_AC
+sudo sentinel-fim-server-setup ha agents principal.banque.local:8443,secours.banque.local:8443
+
+# sur le second serveur (installé normalement, avec --no-local-agent)
+sudo sentinel-fim-server-setup ha standby --primary principal.banque.local:8443 --token-file ha-token
+sudo sentinel-fim-server-setup ha status    # rôle, époque, retard de réplication
+```
+
+**Ce qui est copié.** Tout le répertoire de données : base, événements, archive scellée, audit, autorité de certification, clé de signature des politiques, marque.
+- Exclus : jetons locaux, état HA, verrous.
+- Le secours épingle l'empreinte de l'autorité du principal : un faux principal est refusé.
+- Le jeton de réplication est comparé en temps constant ; sans lui, `/api/repl/*` répond 403.
+
+**Agents.** La liste des serveurs est transmise dans la politique signée (Ed25519) et conservée par l'agent (`servers.json`).
+- Les agents déjà installés l'apprennent sans réinstallation.
+- Un agent passe au serveur suivant sur erreur réseau ou sur réponse « secours » (503, `X-SAF-Role: standby`), et le journalise.
+- Pendant la panne, les événements restent dans la file locale de l'agent : rien n'est perdu.
+
+**Bascule.**
+
+```bash
+# sur le secours, quand le principal est hors service
+sudo sentinel-fim-server-setup ha promote          # devient principal, époque +1
+# sur l'ancien principal, une fois réparé : il refuse de redémarrer en principal
+sudo sentinel-fim-server-setup ha demote --primary secours.banque.local:8443 --token-file ha-token
+```
+
+**Anti double principal.** Chaque promotion incrémente l'époque (`ha.json`). Un serveur dont le pair (`SAF_PEER`) est principal avec une époque supérieure refuse de démarrer en principal.
+
+**Supervision.** `GET /healthz` donne `role`, `epoch` et, sur le secours, `lag_seconds`, `last_sync`, `last_error`.
+
+Recette : `e2e-ha`. Le principal est sur la machine de recette, le secours dans une VM, avec un agent réel. Elle vérifie :
+- la réplication ;
+- la bascule de l'agent et la promotion ;
+- le refus de l'ancien principal ;
+- son retour comme secours.

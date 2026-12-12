@@ -1,0 +1,112 @@
+# SENTINEL-AGENTIC-FIM — recette de la haute disponibilité (actif / passif).
+# Deux vrais serveurs : le principal sur la machine de recette, le secours dans
+# une VM Ubuntu 24.04 (KVM). Réplication continue, agent configuré avec les deux
+# serveurs, arrêt du principal, promotion du secours, bascule de l'agent, refus
+# de l'ancien principal de redémarrer en principal, retour comme secours.
+name: e2e-ha
+on:
+  workflow_dispatch:
+  push: { branches: [recette] }
+permissions:
+  contents: read
+
+jobs:
+  ha:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env:
+      S: ssh -p 2222 -i /home/runner/vm/key -o StrictHostKeyChecking=no operateur@localhost
+      HOSTS: localhost,127.0.0.1,10.0.2.2,fim-principal,fim-secours
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Paquet tout-en-un et VM du secours
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          make bundle ARCH=amd64 >/dev/null
+          echo "VER=$(cat build/agents/sentinel-fim-agent-bin.version)" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p ~/vm && cd ~/vm
+          curl -fsSLo base.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+          qemu-img create -q -f qcow2 -b base.img -F qcow2 disk.qcow2 16G
+          ssh-keygen -q -t ed25519 -N '' -f key
+          printf '#cloud-config\nhostname: fim-secours\nusers:\n  - name: operateur\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n    ssh_authorized_keys: [ "%s" ]\n' "$(cat key.pub)" > user-data
+          cloud-localds seed.img user-data
+          # the standby's console is reached from here as 127.0.0.1:8444; the VM reaches this machine as 10.0.2.2
+          qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 \
+            -drive file=disk.qcow2,if=virtio -drive file=seed.img,if=virtio,format=raw \
+            -netdev user,id=n0,hostfwd=tcp::2222-:22,hostfwd=tcp::8444-:8443 -device virtio-net-pci,netdev=n0 \
+            -display none -serial file:$HOME/vm/serial.log -daemonize
+          for i in $(seq 120); do ssh -q -p 2222 -i key -o StrictHostKeyChecking=no -o ConnectTimeout=3 operateur@localhost true && break; sleep 3; done
+          $S 'cloud-init status --wait >/dev/null; hostname'
+      - name: Principal (cette machine) — installation, réplication activée
+        run: |
+          mkdir -p /tmp/b && tar -C /tmp/b -xzf dist/sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz
+          sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-amd64/install.sh --public-host "$HOSTS" --no-local-agent --branding none -y >/tmp/p.log
+          sudo sentinel-fim-server-setup ha token --peer 127.0.0.1:8444 | tee /tmp/token.log
+          sudo cp /etc/sentinel-fim-server/ha-token /tmp/ha-token && sudo chmod 644 /tmp/ha-token
+          sudo sentinel-fim-server-setup ha agents 127.0.0.1:8443,127.0.0.1:8444
+          sudo sentinel-fim-server-setup ha status
+      - name: Secours (VM) — installation puis rattachement au principal
+        run: |
+          scp -P 2222 -i ~/vm/key -o StrictHostKeyChecking=no dist/sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz /tmp/ha-token operateur@localhost:
+          $S "tar xzf sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz && sudo ./sentinel-agentic-fim-server-$VER-linux-amd64/install.sh --public-host '$HOSTS' --no-local-agent --branding none -y >/tmp/s.log"
+          $S "sudo sentinel-fim-server-setup ha standby --primary 10.0.2.2:8443 --token-file ha-token" | tee /tmp/standby.log
+          grep -q "serveur de secours de https://10.0.2.2:8443" /tmp/standby.log
+          $S "sudo sentinel-fim-server-setup ha status" | tee /tmp/hs.log
+          grep -q "rôle        standby" /tmp/hs.log
+          # the standby answers agents with 503 + its role, and presents the primary's certificate
+          code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST https://127.0.0.1:8444/api/v1/osquery/config); test "$code" = 503
+          curl -sk -D- -o /dev/null https://127.0.0.1:8444/api/v1/osquery/config | grep -qi "x-saf-role: standby"
+          test "$(echo | openssl s_client -connect 127.0.0.1:8444 2>/dev/null | openssl x509 -fingerprint -sha256 -noout)" = "$(echo | openssl s_client -connect 127.0.0.1:8443 2>/dev/null | openssl x509 -fingerprint -sha256 -noout)"
+      - name: Agent avec les deux serveurs, changement détecté et répliqué
+        run: |
+          CMD=$(sudo sentinel-fim-server-setup join-command)
+          echo "$CMD" | grep -q "install/linux.sh"
+          sudo bash -c "$CMD" >/tmp/agent.log 2>&1 || { tail -30 /tmp/agent.log; exit 1; }
+          for i in $(seq 60); do sudo sentinel-fim-server-setup agents | grep -q "en ligne" && break; sleep 3; done
+          sudo sentinel-fim-server-setup agents | grep "en ligne"
+          # the server list reaches the agent through the signed policy (servers.json in its data directory)
+          DD=$(sudo sed -n 's/.*"data_dir": *"\([^"]*\)".*/\1/p' /etc/sentinel-fim/agent.json)
+          for i in $(seq 40); do sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null | grep -q '127.0.0.1:8444' && break; sleep 3; done
+          sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null | grep '127.0.0.1:8444'
+          sleep 15   # replication period
+          $S "sudo sentinel-fim-server-setup ha status" | tee /tmp/hs2.log
+          lag=$(sed -n 's/.*retard *\([0-9-]*\) s.*/\1/p' /tmp/hs2.log); test "$lag" -ge 0 && test "$lag" -le 30
+          # the enrolled agent is in the standby's copy of the data
+          $S "sudo cat /var/lib/sentinel-fim-server/db/snapshot.jsonl /var/lib/sentinel-fim-server/db/journal.jsonl 2>/dev/null | grep '\"t\":\"hosts\"' | grep -c '$(hostname)'" | tee /tmp/hosts.n
+          test "$(cat /tmp/hosts.n)" -ge 1
+      - name: Panne du principal, promotion du secours, bascule de l'agent
+        run: |
+          sudo systemctl stop sentinel-fim-server
+          $S "sudo sentinel-fim-server-setup ha promote" | tee /tmp/promote.log
+          grep -q "ce serveur est principal (époque 1)" /tmp/promote.log
+          curl -fsk https://127.0.0.1:8444/healthz | grep -q '"role":"primary"'
+          # the agent reaches the promoted server by itself
+          for i in $(seq 60); do $S "sudo sentinel-fim-server-setup agents" | grep -q "en ligne" && break; sleep 5; done
+          $S "sudo sentinel-fim-server-setup agents" | tee /tmp/agents2.log
+          grep -q "en ligne" /tmp/agents2.log
+          { sudo cat /var/log/sentinel-fim/*.log 2>/dev/null; sudo journalctl -u sentinel-fim-agent --no-pager; } | grep "bascule depuis"
+      - name: L'ancien principal refuse de redémarrer en principal, puis devient le secours
+        run: |
+          sudo systemctl start sentinel-fim-server || true
+          sleep 8
+          sudo journalctl -u sentinel-fim-server --no-pager --since "-2min" | tee /tmp/fence.log | tail -5
+          grep -q "a été remplacé" /tmp/fence.log
+          if curl -fsk https://127.0.0.1:8443/healthz | grep -q '"role":"primary"'; then echo "::error::deux principaux"; exit 1; fi
+          $S "sudo sentinel-fim-server-setup ha token" >/dev/null
+          $S "sudo cat /etc/sentinel-fim-server/ha-token" > /tmp/ha-token2
+          sudo sentinel-fim-server-setup ha demote --primary 127.0.0.1:8444 --token-file /tmp/ha-token2 | tee /tmp/demote.log
+          sudo sentinel-fim-server-setup ha status | tee /tmp/hs3.log
+          grep -q "rôle        standby" /tmp/hs3.log
+          curl -fsk https://127.0.0.1:8444/healthz | grep -q '"role":"primary"'
+      - name: Journaux
+        if: failure()
+        run: |
+          sudo journalctl -u sentinel-fim-server --no-pager | tail -60
+          $S "sudo journalctl -u sentinel-fim-server --no-pager | tail -60" || true
+          sudo tail -40 /var/log/sentinel-fim/agent.log || sudo journalctl -u sentinel-fim-agent --no-pager | tail -40

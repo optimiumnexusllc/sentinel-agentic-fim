@@ -55,7 +55,7 @@ echo "    version $(cat /opt/sentinel-fim/VERSION)"
 
 echo "==> Configuration"
 if [ "$(cat /opt/sentinel-fim/EDITION 2>/dev/null)" = "native" ]; then
-  /opt/sentinel-fim/sbin/sentinel-fim-configure --server "$SERVER" ${SAF_PROXY:+--proxy "$SAF_PROXY"}
+  /opt/sentinel-fim/sbin/sentinel-fim-configure --server "${SAF_SERVERS:-{{AGENT_SERVERS}}}" ${SAF_PROXY:+--proxy "$SAF_PROXY"}
 else
   /opt/sentinel-fim/sbin/sentinel-fim-configure --server "$SERVER" --realtime "${SAF_REALTIME:-auto}" --audit "${SAF_AUDIT:-off}"
 fi

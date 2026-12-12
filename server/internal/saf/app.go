@@ -46,6 +46,7 @@ type Config struct {
 	BrandFile     string
 	DevInsecure   bool   // serve plain HTTP (development only)
 	AgentsDir     string // agent packages shipped with the server (all-in-one bundle); <data>/dist takes precedence
+	AgentServers  string // servers given to agents, "host:port,host:port" (high availability)
 }
 
 // distPath finds an agent package: <data>/dist (published by the operator)

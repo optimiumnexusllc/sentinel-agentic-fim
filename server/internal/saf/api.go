@@ -26,7 +26,8 @@ func (a *App) Handler() http.Handler {
 
 	// --- public
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"status": "ok", "version": Version})
+		st := readHA(a.Cfg.DataDir)
+		writeJSON(w, 200, map[string]any{"status": "ok", "version": Version, "role": "primary", "epoch": st.Epoch})
 	})
 	mux.HandleFunc("GET /api/brand", a.apiBrand)
 	mux.HandleFunc("GET /brand/theme.css", a.brandThemeCSS)
@@ -174,6 +175,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/local/join", a.local(a.apiLocalJoin))
 	mux.HandleFunc("GET /api/local/agents", a.local(a.apiLocalAgents))
 	mux.HandleFunc("GET /api/local/summary", a.local(a.apiLocalSummary))
+	mux.HandleFunc("GET /api/repl/manifest", a.replAuth(a.apiReplManifest))
+	mux.HandleFunc("GET /api/repl/file", a.replAuth(a.apiReplFile))
 	mux.HandleFunc("GET /api/local/brand", a.local(a.apiLocalBrandList))
 	mux.HandleFunc("GET /api/local/brand/export", a.local(a.apiLocalBrandExport))
 	mux.HandleFunc("POST /api/local/brand/import", a.local(a.apiLocalBrandImport))
@@ -2106,12 +2109,15 @@ func (a *App) installScript(name string) http.HandlerFunc {
 			return
 		}
 		host := strings.Split(a.Cfg.PublicHost, ",")[0]
+		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
+		agentSrv := nz(strings.Join(a.agentServers(), ","), host+":"+nz(port, "443"))
 		if h := r.URL.Query().Get("host"); h != "" && a.certCovers(h) {
 			host = h // e.g. the agent of the server itself joins through localhost
+			agentSrv = host + ":" + nz(port, "443")
 		}
-		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
 		rep := strings.NewReplacer("{{SERVER_HOST}}", host, "{{SERVER_PORT}}", nz(port, "443"), "{{CA_SHA256}}", a.caFP,
-			"{{BRAND}}", a.brand().Name, "{{AGENT}}", a.brand().AgentName, "{{VERSION}}", Version)
+			"{{BRAND}}", a.brand().Name, "{{AGENT}}", a.brand().AgentName, "{{VERSION}}", Version,
+			"{{AGENT_SERVERS}}", agentSrv)
 		// the file carries a UTF-8 BOM so that Windows PowerShell 5.1 reads it
 		// correctly when saved and run locally; served text has none (iex)
 		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))

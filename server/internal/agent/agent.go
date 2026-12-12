@@ -114,7 +114,9 @@ type Event struct {
 type Agent struct {
 	cfg     *Config
 	client  *http.Client
-	base    string
+	base    string   // server in use
+	bases   []string // all servers (high availability), first preferred
+	baseMu  sync.Mutex
 	hostID  string
 	nodeKey string
 
@@ -178,9 +180,20 @@ func New(cfg *Config) (*Agent, error) {
 	if cfg.ScanMBps == 0 {
 		cfg.ScanMBps = 40
 	}
-	host, _, err := net.SplitHostPort(cfg.Server)
-	if err != nil {
-		return nil, fmt.Errorf("server doit être hôte:port : %v", err)
+	// "server" may list several servers (high availability): "fim1:8443,fim2:8443"
+	var servers []string
+	for _, sv := range strings.Split(cfg.Server, ",") {
+		sv = strings.TrimSpace(sv)
+		if sv == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(sv); err != nil {
+			return nil, fmt.Errorf("server doit être hôte:port[,hôte:port…] : %v", err)
+		}
+		servers = append(servers, sv)
+	}
+	if len(servers) == 0 {
+		return nil, errors.New("server : aucun serveur")
 	}
 	tr := &http.Transport{Proxy: http.ProxyFromEnvironment, MaxIdleConns: 4, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 15 * time.Second}
 	if cfg.ProxyURL != "" {
@@ -191,7 +204,9 @@ func New(cfg *Config) (*Agent, error) {
 		tr.Proxy = http.ProxyURL(pu)
 	}
 	if cfg.InsecureTest {
-		a.base = "http://" + cfg.Server
+		for _, sv := range servers {
+			a.bases = append(a.bases, "http://"+sv)
+		}
 	} else {
 		pem, err := os.ReadFile(cfg.CAFile)
 		if err != nil {
@@ -201,8 +216,26 @@ func New(cfg *Config) (*Agent, error) {
 		if !pool.AppendCertsFromPEM(pem) {
 			return nil, errors.New("autorité du serveur illisible")
 		}
-		tr.TLSClientConfig = &tls.Config{RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS12}
-		a.base = "https://" + cfg.Server
+		// the name checked is the one of each server address
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		for _, sv := range servers {
+			a.bases = append(a.bases, "https://"+sv)
+		}
+	}
+	a.base = a.bases[0]
+	// servers learnt from a previous signed policy (high availability)
+	if b, err := os.ReadFile(filepath.Join(cfg.DataDir, "servers.json")); err == nil {
+		var list []string
+		if json.Unmarshal(b, &list) == nil {
+			for _, sv := range list {
+				if _, _, err := net.SplitHostPort(sv); err == nil {
+					u := strings.SplitN(a.base, "://", 2)[0] + "://" + sv
+					if !containsStr(a.bases, u) {
+						a.bases = append(a.bases, u)
+					}
+				}
+			}
+		}
 	}
 	a.client = &http.Client{Transport: tr, Timeout: 60 * time.Second}
 	a.hostID = hostIdentifier(cfg.DataDir)
@@ -228,13 +261,14 @@ var errNodeInvalid = errors.New("clé d'agent refusée : nouvel enrôlement")
 
 func (a *Agent) post(ctx context.Context, path string, body any, out any) error {
 	b, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, "POST", a.base+path, bytes.NewReader(b))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "sentinel-fim-agent/"+Version)
-	resp, err := a.client.Do(req)
+	resp, err := a.do(ctx, func(base string) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, "POST", base+path, bytes.NewReader(b))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("User-Agent", "sentinel-fim-agent/"+Version)
+		}
+		return req, err
+	})
 	if err != nil {
 		return err
 	}
@@ -273,9 +307,13 @@ func (a *Agent) Enroll(ctx context.Context) error {
 		SigningKey  string `json:"sentinel_signing_key"`
 	}
 	b, _ := json.Marshal(body)
-	req, _ := http.NewRequestWithContext(ctx, "POST", a.base+"/api/v1/osquery/enroll", bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.client.Do(req)
+	resp, err := a.do(ctx, func(base string) (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, "POST", base+"/api/v1/osquery/enroll", bytes.NewReader(b))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		return req, err
+	})
 	if err != nil {
 		return err
 	}
@@ -1104,4 +1142,84 @@ func nzI(v, d int) int {
 		return d
 	}
 	return v
+}
+
+// do sends a request to the server in use and, when it cannot be reached or
+// answers that it is a standby (high availability), to the next one. The
+// server that answered becomes the one in use.
+func (a *Agent) do(ctx context.Context, build func(base string) (*http.Request, error)) (*http.Response, error) {
+	a.baseMu.Lock()
+	start := 0
+	for i, b := range a.bases {
+		if b == a.base {
+			start = i
+		}
+	}
+	a.baseMu.Unlock()
+	var last error
+	for k := 0; k < len(a.bases); k++ {
+		base := a.bases[(start+k)%len(a.bases)]
+		req, err := build(base)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := a.client.Do(req)
+		if err == nil && resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("X-SAF-Role") == "standby" {
+			resp.Body.Close()
+			last = fmt.Errorf("%s : serveur de secours (en attente)", base)
+			continue
+		}
+		if err != nil {
+			last = err
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			continue
+		}
+		a.baseMu.Lock()
+		if a.base != base {
+			log.Printf("serveur %s en service (bascule depuis %s)", base, a.base)
+			a.base = base
+		}
+		a.baseMu.Unlock()
+		return resp, nil
+	}
+	return nil, last
+}
+
+// setServers takes the server list of the signed policy (high availability):
+// the server in use stays first; the list is kept for the next start.
+func (a *Agent) setServers(list []string) {
+	scheme := "https://"
+	if strings.HasPrefix(a.base, "http://") {
+		scheme = "http://"
+	}
+	a.baseMu.Lock()
+	defer a.baseMu.Unlock()
+	next := []string{a.base}
+	for _, sv := range list {
+		if _, _, err := net.SplitHostPort(sv); err != nil {
+			continue
+		}
+		u := scheme + sv
+		if u != a.base && !containsStr(next, u) {
+			next = append(next, u)
+		}
+	}
+	if strings.Join(next, ",") == strings.Join(a.bases, ",") {
+		return
+	}
+	a.bases = next
+	b, _ := json.Marshal(list)
+	writeFileAtomic(filepath.Join(a.cfg.DataDir, "servers.json"), b, 0o600)
+	log.Printf("serveurs de la plateforme : %s", strings.Join(list, ", "))
+}
+
+func containsStr(l []string, v string) bool {
+	for _, x := range l {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }

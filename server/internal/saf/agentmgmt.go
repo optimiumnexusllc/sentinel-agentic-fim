@@ -89,7 +89,7 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 		"debounce_ms": p.DebounceMs, "windows_audit": p.WindowsAudit, "paused_until": p.PausedUntil, "tamper_protection": p.Tamper,
 		"extra_excludes": p.ExtraExcludes, "status_seconds": p.StatusSeconds, "commands": cmds,
 		"locks": p.Locks, "auto_restore": p.AutoRestore, "ransomware_response": nz(p.RansomResponse, "alert"), "decoy_dirs": p.DecoyDirs,
-		"verify_origin": !p.NoOrigin}
+		"verify_origin": !p.NoOrigin, "servers": a.agentServers()}
 	raw, _ := json.Marshal(doc)
 	return string(raw), base64.StdEncoding.EncodeToString(ed25519.Sign(a.signKey, raw))
 }

@@ -49,6 +49,7 @@ type Policy struct {
 	RansomResponse string   `json:"ransomware_response"` // alert | suspend | kill
 	DecoyDirs      []string `json:"decoy_dirs"`          // directories receiving a decoy file
 	VerifyOrigin   *bool    `json:"verify_origin"`       // package (Linux) / Authenticode (Windows) verification
+	Servers        []string `json:"servers,omitempty"`   // all servers, high availability (host:port)
 }
 
 // Command is a remote action, signed with the policy.
@@ -106,6 +107,9 @@ func (a *Agent) applyPolicy(ctx context.Context, p *Policy) {
 	}
 	if p.DebounceMs > 0 {
 		a.deb.setDelay(time.Duration(clampI(p.DebounceMs, 100, 60000)) * time.Millisecond)
+	}
+	if len(p.Servers) > 0 {
+		a.setServers(p.Servers)
 	}
 	a.mu.Lock()
 	old := a.policy
@@ -245,8 +249,9 @@ func (a *Agent) upgrade(ctx context.Context, c Command) (string, error) {
 	if c.Args["version"] == Version {
 		return "déjà en version " + Version, nil
 	}
-	req, _ := http.NewRequestWithContext(ctx, "GET", a.base+path, nil)
-	resp, err := a.client.Do(req)
+	resp, err := a.do(ctx, func(base string) (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, "GET", base+path, nil)
+	})
 	if err != nil {
 		return "", err
 	}

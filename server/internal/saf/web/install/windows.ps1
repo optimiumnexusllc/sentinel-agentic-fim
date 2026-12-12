@@ -161,7 +161,7 @@ if ($Edition -eq 'native') {
   if ($sig.Status -eq 'Valid') { Write-Host "    signature Authenticode valide : $($sig.SignerCertificate.Subject)" }
   else { Write-Warning "Agent non signé ($($sig.Status)) : signer le binaire avec le certificat de code de l'éditeur avant la production." }
   New-Item -ItemType Directory -Force -Path "$Data\state" | Out-Null
-  $cfg = [ordered]@{ server = $Server; ca_file = "$Data\ca.pem"; secret_file = "$Data\enroll_secret"; data_dir = "$Data\state"; log_file = "$Data\log\agent.log"; hash_max_mb = 256; scan_mbps = 40 }
+  $cfg = [ordered]@{ server = '{{AGENT_SERVERS}}'; ca_file = "$Data\ca.pem"; secret_file = "$Data\enroll_secret"; data_dir = "$Data\state"; log_file = "$Data\log\agent.log"; hash_max_mb = 256; scan_mbps = 40 }
   if ($env:SAF_PROXY) { $cfg.proxy = $env:SAF_PROXY }
   Set-Content -Path "$Data\agent.json" -Value ($cfg | ConvertTo-Json) -Encoding ascii
 

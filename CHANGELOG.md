@@ -5,6 +5,12 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Haute disponibilité actif / passif** (`sentinel-fim-server-setup ha …`).
+  - Le secours copie en continu tout le répertoire de données du principal : envoi des seuls ajouts, suppressions propagées.
+  - Jeton de réplication et autorité épinglée.
+  - Promotion en une commande ; époques contre le double principal ; l'ancien principal redevient secours.
+  - Agents multi-serveurs : la liste arrive par la politique signée, et la bascule est automatique.
+  - Recette `e2e-ha` sur deux serveurs réels. Voir [DEPLOIEMENT §7](docs/DEPLOIEMENT.md#7-haute-disponibilité-actif--passif).
 - **Archive des événements consultable sur toute la durée de rétention.**
   - Le journal des événements cherche au-delà de la fenêtre en mémoire : période libre, texte, hôte, action.
   - Résumé par jour (volumes, hôtes, actions, mots présents) : une recherche saute les jours qui ne peuvent pas correspondre.

@@ -38,6 +38,10 @@ func main() {
 	flag.IntVar(&cfg.MaxEvents, "max-events", 250000, "événements conservés en mémoire")
 	flag.StringVar(&cfg.AgentsDir, "agents-dir", env("SAF_AGENTS_DIR", ""), "paquets d'agents livrés avec le serveur (servis sous /download/ ; <données>/dist est prioritaire)")
 	flag.BoolVar(&cfg.DevInsecure, "dev-insecure-http", false, "servir en HTTP clair (développement uniquement)")
+	flag.StringVar(&cfg.AgentServers, "agent-servers", env("SAF_AGENT_SERVERS", ""), "serveurs donnés aux agents, hôte:port séparés par des virgules (haute disponibilité)")
+	standbyOf := flag.String("standby-of", env("SAF_STANDBY_OF", ""), "URL du serveur principal : ce serveur devient son secours (haute disponibilité)")
+	replToken := flag.String("repl-token-file", env("SAF_REPL_TOKEN_FILE", ""), "jeton de réplication (jeton:empreinte de l'autorité)")
+	peer := flag.String("peer", env("SAF_PEER", ""), "URL de l'autre serveur (haute disponibilité : refus de démarrer en principal s'il l'est déjà)")
 	version := flag.Bool("version", false, "afficher la version")
 	flag.Parse()
 	if *version {
@@ -45,6 +49,22 @@ func main() {
 		return
 	}
 
+	if *standbyOf != "" {
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			sig := make(chan os.Signal, 1)
+			signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+			<-sig
+			cancel()
+		}()
+		if err := saf.RunStandby(ctx, saf.StandbyConfig{DataDir: cfg.DataDir, Primary: *standbyOf, TokenFile: *replToken, Listen: cfg.Listen}); err != nil {
+			log.Fatalf("secours : %v", err)
+		}
+		return
+	}
+	if err := saf.CheckFencing(cfg.DataDir, *peer); err != nil {
+		log.Fatalf("haute disponibilité : %v", err)
+	}
 	app, err := saf.New(cfg)
 	if err != nil {
 		log.Fatalf("démarrage : %v", err)
