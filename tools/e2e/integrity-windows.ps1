@@ -39,6 +39,8 @@ if ($LASTEXITCODE) {
   Write-Host '--- diagnostic : SACL du fichier, stratégie d''audit, derniers 4656'
   (Get-Acl -Audit $locked).Sddl
   auditpol /get /subcategory:'{0CCE921D-69AE-11D9-BED3-505054503030}'
+  auditpol /get /subcategory:'{0CCE9223-69AE-11D9-BED3-505054503030}'
+  Get-WinEvent -FilterHashtable @{ LogName = 'Security'; StartTime = (Get-Date).AddMinutes(-4) } -ErrorAction SilentlyContinue | Group-Object Id | Format-Table Count, Name
   Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4656 } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, KeywordsDisplayNames, Message
   Get-Content $log -Tail 30
   throw 'tentative bloquée non signalée'

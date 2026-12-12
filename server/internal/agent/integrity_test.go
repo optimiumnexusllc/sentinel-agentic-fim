@@ -244,3 +244,17 @@ func TestDecoys(t *testing.T) {
 		t.Fatal("leurre non retiré")
 	}
 }
+
+func TestACEMatching(t *testing.T) {
+	sd := "D:AI(D;;DCLCRPCRSD;;;WD)(D;;0x10116;;;WD)(A;ID;0x1301bf;;;AU)(A;ID;FA;;;SY)"
+	if !hasACE(sd, "D", "", 0x10116, "WD") || hasACE(sd, "D", "ID", 0x10116, "WD") || hasACE(sd, "A", "", 0x10116, "WD") {
+		t.Fatal("reconnaissance de l'entrée de verrouillage")
+	}
+	out, ch := removeACE(sd, "D", "", 0x10116, "WD")
+	if !ch || out != "D:AI(A;ID;0x1301bf;;;AU)(A;ID;FA;;;SY)" {
+		t.Fatalf("retrait : %s", out)
+	}
+	if sddlMask("FW") != 0x120116 || sddlMask("DCLCRPCRSD") != 0x10116 {
+		t.Fatal("droits SDDL")
+	}
+}

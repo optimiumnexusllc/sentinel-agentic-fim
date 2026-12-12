@@ -349,3 +349,68 @@ func insertACE(sddl, prefix, ace string) string {
 	}
 	return prefix + rest[:i] + ace + rest[i:]
 }
+
+var sddlRights = map[string]uint64{"GA": 0x10000000, "GR": 0x80000000, "GW": 0x40000000, "GX": 0x20000000, "RC": 0x20000, "SD": 0x10000,
+	"WD": 0x40000, "WO": 0x80000, "RP": 0x10, "WP": 0x20, "CC": 0x1, "DC": 0x2, "LC": 0x4, "SW": 0x8, "LO": 0x80, "DT": 0x40, "CR": 0x100,
+	"FA": 0x1f01ff, "FR": 0x120089, "FW": 0x120116, "FX": 0x1200a0, "KA": 0xf003f, "KR": 0x20019, "KW": 0x20006, "KX": 0x20019}
+
+// sddlMask converts SDDL rights ("0x10116" or "DCLCRPCRSD") to an access mask.
+func sddlMask(r string) uint64 {
+	if strings.HasPrefix(r, "0x") || strings.HasPrefix(r, "0X") {
+		v, _ := strconv.ParseUint(r[2:], 16, 64)
+		return v
+	}
+	var m uint64
+	for i := 0; i+1 < len(r); i += 2 {
+		m |= sddlRights[r[i:i+2]]
+	}
+	return m
+}
+
+// splitACEs returns the entries of a DACL or SACL in SDDL form.
+func splitACEs(sddl string) []string {
+	var out []string
+	for {
+		i := strings.IndexByte(sddl, '(')
+		if i < 0 {
+			return out
+		}
+		j := strings.IndexByte(sddl[i:], ')')
+		if j < 0 {
+			return out
+		}
+		out = append(out, sddl[i:i+j+1])
+		sddl = sddl[i+j+1:]
+	}
+}
+
+// matchACE tells whether an entry is (type;flags;mask;;;sid), Windows
+// writing the mask either as hexadecimal or as rights letters.
+func matchACE(ace, typ, flags string, mask uint64, sid string) bool {
+	f := strings.Split(strings.Trim(ace, "()"), ";")
+	if len(f) < 6 {
+		return false
+	}
+	return f[0] == typ && f[1] == flags && sddlMask(f[2]) == mask && (f[5] == sid || (sid == "WD" && f[5] == "S-1-1-0"))
+}
+
+// hasACE / removeACE look for an exact entry, whatever the mask notation.
+func hasACE(sddl, typ, flags string, mask uint64, sid string) bool {
+	for _, a := range splitACEs(sddl) {
+		if matchACE(a, typ, flags, mask, sid) {
+			return true
+		}
+	}
+	return false
+}
+
+func removeACE(sddl, typ, flags string, mask uint64, sid string) (string, bool) {
+	changed := false
+	for _, a := range splitACEs(sddl) {
+		if matchACE(a, typ, flags, mask, sid) {
+			sddl = strings.Replace(sddl, a, "", 1)
+			changed = true
+		}
+	}
+	return sddl, changed
+}

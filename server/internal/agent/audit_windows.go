@@ -30,7 +30,12 @@ import (
 	"unsafe"
 )
 
-const fileSystemAuditGUID = "{0CCE921D-69AE-11D9-BED3-505054503030}"
+const (
+	fileSystemAuditGUID = "{0CCE921D-69AE-11D9-BED3-505054503030}"
+	// failed handle requests (4656 "Audit Failure") are only logged when
+	// handle manipulation auditing is enabled for failures as well
+	handleAuditGUID = "{0CCE9223-69AE-11D9-BED3-505054503030}"
+)
 
 var (
 	wevtapi                = syscall.NewLazyDLL("wevtapi.dll")
@@ -153,6 +158,7 @@ type auditState struct {
 	Roots          []string `json:"roots"`           // SACLs the agent modified
 	PolicyChanged  bool     `json:"policy_changed"`  // subcategory enabled by the agent
 	FailureChanged bool     `json:"failure_changed"` // failure auditing enabled by the agent (blocked attempts)
+	HandleChanged  bool     `json:"handle_changed"`  // handle manipulation failures enabled by the agent
 }
 
 func auditStatePath(dataDir string) string { return filepath.Join(dataDir, "audit-state.json") }
@@ -171,8 +177,10 @@ func (s *auditState) save(dataDir string) {
 }
 
 // auditpolFailure tells whether failures are audited ("Success and Failure" / "Failure").
-func auditpolFailure() bool {
-	out, err := exec.Command("auditpol.exe", "/get", "/subcategory:"+fileSystemAuditGUID, "/r").CombinedOutput()
+func auditpolFailure() bool { return auditpolFailureOf(fileSystemAuditGUID) }
+
+func auditpolFailureOf(guid string) bool {
+	out, err := exec.Command("auditpol.exe", "/get", "/subcategory:"+guid, "/r").CombinedOutput()
 	if err != nil {
 		return false
 	}
@@ -223,6 +231,15 @@ func startWinAudit(a *Agent, roots []string) (*winAuditor, error) {
 		}
 		st.PolicyChanged = true
 		log.Printf("audit « Système de fichiers » activé (succès) pour l'attribution")
+	}
+	if !auditpolFailureOf(handleAuditGUID) {
+		if out, err := exec.Command("auditpol.exe", "/set", "/subcategory:"+handleAuditGUID, "/failure:enable").CombinedOutput(); err == nil {
+			st.HandleChanged = true
+			st.save(a.cfg.DataDir)
+			log.Printf("audit « Manipulation de handle » activé (échecs) pour les tentatives bloquées")
+		} else {
+			log.Printf("audit de la manipulation de handle : %v %s", err, strings.TrimSpace(string(out)))
+		}
 	}
 	if !auditpolFailure() {
 		// refused writes on protected files are logged as audit failures (4656)
@@ -399,6 +416,9 @@ func RestoreAudit(dataDir string) error {
 	}
 	if st.FailureChanged {
 		exec.Command("auditpol.exe", "/set", "/subcategory:"+fileSystemAuditGUID, "/failure:disable").Run()
+	}
+	if st.HandleChanged {
+		exec.Command("auditpol.exe", "/set", "/subcategory:"+handleAuditGUID, "/failure:disable").Run()
 	}
 	os.Remove(auditStatePath(dataDir))
 	if len(errs) > 0 {

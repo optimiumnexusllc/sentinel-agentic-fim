@@ -25,6 +25,8 @@ var (
 	pNtSuspendProcess = ntdll.NewProc("NtSuspendProcess")
 )
 
+const lockMask = 0x10116
+
 func platformLock(p string) error {
 	sd, err := securityDescriptor(p, daclSecurityInfo)
 	if err != nil {
@@ -33,12 +35,12 @@ func platformLock(p string) error {
 	if i := strings.Index(sd, "D:"); i >= 0 {
 		sd = sd[i:]
 	}
-	if !strings.Contains(sd, lockDenyACE) {
+	if !hasACE(sd, "D", "", lockMask, "WD") {
 		if err := setDACL(p, insertACE(sd, "D:", lockDenyACE)); err != nil {
 			return err
 		}
 	}
-	if sacl, err := getSACL(p); err == nil && !strings.Contains(sacl, lockAuditACE) {
+	if sacl, err := getSACL(p); err == nil && !hasACE(sacl, "AU", "FA", lockMask, "WD") {
 		if i := strings.Index(sacl, "S:"); i >= 0 {
 			sacl = sacl[i:]
 		} else {
@@ -59,14 +61,16 @@ func platformUnlock(p string) error {
 	if i := strings.Index(sd, "D:"); i >= 0 {
 		sd = sd[i:]
 	}
-	if strings.Contains(sd, lockDenyACE) {
-		if err := setDACL(p, strings.ReplaceAll(sd, lockDenyACE, "")); err != nil {
+	if next, changed := removeACE(sd, "D", "", lockMask, "WD"); changed {
+		if err := setDACL(p, next); err != nil {
 			return err
 		}
 	}
-	if sacl, err := getSACL(p); err == nil && strings.Contains(sacl, lockAuditACE) {
+	if sacl, err := getSACL(p); err == nil {
 		if i := strings.Index(sacl, "S:"); i >= 0 {
-			setSACL(p, strings.ReplaceAll(sacl[i:], lockAuditACE, ""))
+			if next, changed := removeACE(sacl[i:], "AU", "FA", lockMask, "WD"); changed {
+				setSACL(p, next)
+			}
 		}
 	}
 	return nil
@@ -79,7 +83,7 @@ func hideFile(p string) {
 	}
 }
 
-func platformLocked(_ string, cur FileState) bool { return strings.Contains(cur.ACL, lockDenyACE) }
+func platformLocked(_ string, cur FileState) bool { return hasACE(cur.ACL, "D", "", lockMask, "WD") }
 
 func suspendProcess(pid int64) error {
 	h, err := syscall.OpenProcess(0x0800 /*PROCESS_SUSPEND_RESUME*/, false, uint32(pid))
