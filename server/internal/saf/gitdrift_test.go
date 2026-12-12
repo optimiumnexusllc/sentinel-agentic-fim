@@ -129,7 +129,7 @@ func TestGitDesiredState(t *testing.T) {
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		n := 0
-		for _, e := range a.Store.Events(nil, 50) {
+		for _, e := range a.Store.EventsCopy(nil, 50) { // drift events are processed in the background
 			if strings.Contains(e.Source, "git") && e.HostID == "h1" { // merged with the agent's event on the same file
 				n++
 			}
@@ -138,7 +138,7 @@ func TestGitDesiredState(t *testing.T) {
 			break
 		}
 		if time.Now().Add(60 * time.Millisecond).After(deadline) {
-			for _, e := range a.Store.Events(nil, 50) {
+			for _, e := range a.Store.EventsCopy(nil, 50) {
 				t.Logf("%s %s %s %s supp=%v", e.Source, e.Action, e.Path, e.Severity, e.Suppressed)
 			}
 			t.Fatalf("événements de dérive Git : %d (3 attendus)", n)
