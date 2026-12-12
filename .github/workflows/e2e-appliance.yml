@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: write   # publication des captures d'écran (branche « captures »)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Paquet tout-en-un amd64
@@ -164,7 +164,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Paquet tout-en-un arm64
@@ -212,7 +212,7 @@ jobs:
     env:
       SAF_PASSWORD: "E2e-Password-2026!"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Serveur et agent

@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { submodules: true }   # upstream licences shipped with the agent
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }

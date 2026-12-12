@@ -9,7 +9,7 @@ jobs:
   server:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { submodules: recursive }
       - uses: actions/setup-go@v5
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
@@ -49,7 +49,7 @@ jobs:
   powershell:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Analyse syntaxique (Windows PowerShell 5.1 et PowerShell 7)
         shell: pwsh
         run: |
