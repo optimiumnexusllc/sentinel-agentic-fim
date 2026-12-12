@@ -83,7 +83,8 @@ $sig = Get-Content $env:TEMP\signed.json -Raw
 if ($sig -notmatch '"status": "valid"' -or $sig -notmatch 'Microsoft') { throw "signature Authenticode non reconnue : $sig" }
 
 Step '8. Fichier leurre modifié'
-Add-Content $decoy.FullName 'chiffre'
+# from a separate short-lived process: touching a decoy makes the agent suspend its author
+cmd.exe /c "echo chiffre>> `"$($decoy.FullName)`""
 W --q $decoy.Name --finding decoy_touched
 
 Step '9. Rançongiciel simulé : chiffrement, renommage, notes de rançon (programme distinct)'

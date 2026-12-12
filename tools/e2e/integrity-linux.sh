@@ -4,7 +4,7 @@
 # réelle (commande système) et attend le constat de l'agent sur le serveur.
 set -euo pipefail
 S="python3 tools/e2e/safctl.py"
-W() { $S wait-event --timeout 120 "$@"; }
+W() { $S wait-event --timeout 120 "$@" || { echo "--- journal de l'agent"; sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -15; return 1; }; }
 step() { echo; echo "=== $*"; }
 LOG=/var/log/sentinel-fim/agent.log
 
@@ -106,6 +106,7 @@ grep -q '"status": "modified"' /tmp/pkg.json || { echo "::error::comparaison au 
 
 step "12. Fichier leurre modifié"
 DECOY=$(basename "$(find /srv/finance/compta -maxdepth 1 -iname '*comptes-clients*' | head -1)")
+# from a separate short-lived process: touching a decoy makes the agent suspend its author
 sudo sh -c "echo chiffre >> '/srv/finance/compta/$DECOY'"
 W --q "$DECOY" --finding decoy_touched
 
