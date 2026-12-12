@@ -91,7 +91,8 @@ func TestGitDesiredState(t *testing.T) {
 	if extra == nil || !strings.Contains(strings.Join(extra.Reasons, "|"), "absent du dépôt Git") {
 		t.Fatalf("fichier hors Git non signalé : %+v", extra)
 	}
-	if outside == nil || strings.Contains(strings.Join(outside.Reasons, "|"), "Git") {
+	// (the campaign correlation may still mention the Git deployment seen on srv-web-01)
+	if r := strings.Join(outside.Reasons, "|"); outside == nil || strings.Contains(r, "Conforme à Git") || strings.Contains(r, "version Git attendue") || strings.Contains(r, "dépôt Git de référence") {
 		t.Fatalf("hôte hors périmètre comparé à Git : %+v", outside)
 	}
 
