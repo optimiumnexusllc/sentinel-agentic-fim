@@ -2060,6 +2060,9 @@ func (a *App) installScript(name string) http.HandlerFunc {
 			return
 		}
 		host := strings.Split(a.Cfg.PublicHost, ",")[0]
+		if h := r.URL.Query().Get("host"); h != "" && a.certCovers(h) {
+			host = h // e.g. the agent of the server itself joins through localhost
+		}
 		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
 		rep := strings.NewReplacer("{{SERVER_HOST}}", host, "{{SERVER_PORT}}", nz(port, "443"), "{{CA_SHA256}}", a.caFP,
 			"{{BRAND}}", a.Brand.Name, "{{AGENT}}", a.Brand.AgentName, "{{VERSION}}", Version)

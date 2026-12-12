@@ -33,10 +33,13 @@ if (-not $JoinCommand -or $JoinCommand -notmatch 'SAF_SECRET') { throw 'commande
 
 $deploy = {
   param($cmd)
-  $ErrorActionPreference = 'Stop'
   $out = [ordered]@{ Ordinateur = $env:COMPUTERNAME; Résultat = ''; Service = ''; Démarrage = ''; Détail = '' }
   try {
-    $log = Invoke-Expression $cmd *>&1 | Out-String
+    # the installer's native commands write progress to stderr: not an error
+    $ErrorActionPreference = 'Continue'
+    $log = Invoke-Expression $cmd 2>&1 | Out-String
+    $ErrorActionPreference = 'Stop'
+
     $svc = Get-Service SentinelFimAgent -ErrorAction SilentlyContinue
     if (-not $svc) { throw "service SentinelFimAgent absent après l'installation : $($log.Trim() -split "`n" | Select-Object -Last 1)" }
     for ($i = 0; $i -lt 20 -and $svc.Status -ne 'Running'; $i++) { Start-Sleep 3; $svc.Refresh() }

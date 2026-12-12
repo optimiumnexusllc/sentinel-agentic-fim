@@ -57,10 +57,32 @@ func (a *App) local(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (a *App) joinCommands(s *EnrollSecret) map[string]string {
-	base := a.consoleURL()
+// certCovers tells whether the server certificate is valid for a name agents
+// may use: the public names, localhost, 127.0.0.1.
+func (a *App) certCovers(h string) bool {
+	if h == "localhost" || h == "127.0.0.1" {
+		return true
+	}
+	for _, p := range strings.Split(a.Cfg.PublicHost, ",") {
+		if strings.EqualFold(strings.TrimSpace(p), h) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) joinCommands(s *EnrollSecret) map[string]string { return a.joinCommandsVia(s, "") }
+
+// joinCommandsVia builds the join commands; via names the host the agent will
+// use (empty: the first public name).
+func (a *App) joinCommandsVia(s *EnrollSecret, via string) map[string]string {
+	base, q := a.consoleURL(), ""
+	if via != "" {
+		_, port, _ := net.SplitHostPort(a.Cfg.Listen)
+		base, q = "https://"+via+":"+nz(port, "443"), "?host="+via
+	}
 	return map[string]string{
-		"linux":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/linux.sh | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, s.Secret, a.caFP),
+		"linux":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/linux.sh%s | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, q, s.Secret, a.caFP),
 		"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; %s; iex ([SafBoot]::Get('%s/install/windows.ps1'))", s.Secret, a.caFP, winBootstrap(a.caFP), base),
 	}
 }
@@ -90,7 +112,12 @@ func (a *App) apiLocalJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Audit("root@"+hostnameOr("serveur")+" (local)", "127.0.0.1", "local.join_command", pick.Group, r.URL.Query().Get("for"))
-	c := a.joinCommands(pick)
+	via := r.URL.Query().Get("via")
+	if via != "" && !a.certCovers(via) {
+		writeJSON(w, 400, map[string]any{"error": "nom non couvert par le certificat du serveur : " + via})
+		return
+	}
+	c := a.joinCommandsVia(pick, via)
 	if os := r.URL.Query().Get("os"); os == "linux" || os == "windows" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintln(w, c[os])

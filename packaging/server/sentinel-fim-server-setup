@@ -426,6 +426,7 @@ join_cmd() {
   # commande de jointure sans « sudo » : elle est exécutée en root (local ou cible)
   local q="os=${1:-linux}"
   [ -n "$AGENT_GROUP" ] && q="$q&group=$AGENT_GROUP"
+  [ -n "${3:-}" ] && q="$q&via=$3"
   local_api "join?$q&for=${2:-}" | sed 's/| sudo /| /'
 }
 
@@ -441,8 +442,9 @@ local_agent_join() {
   if [ -s /etc/sentinel-fim/agent.json ] && systemctl is-active -q sentinel-fim-agent 2>/dev/null; then
     agent_online "$me" && { ok "déjà joint et en ligne"; return 0; }
   fi
-  local cmd; cmd=$(join_cmd linux "$me") || return 1
-  bash -c "$cmd" >>"$LOG" 2>&1 || { warn "installation de l'agent en échec (voir $LOG)"; return 1; }
+  # the agent of the server joins through localhost: no dependency on DNS
+  local cmd; cmd=$(join_cmd linux "$me" localhost) || return 1
+  bash -c "$cmd" >>"$LOG" 2>&1 || { warn "installation de l'agent en échec :"; tail -5 "$LOG" | sed 's/^/      /' >&2; return 1; }
   for _ in $(seq 60); do agent_online "$me" && break; sleep 3; done
   agent_online "$me" || { warn "agent installé mais pas encore en ligne"; return 1; }
   ok "agent installé, joint$( [ -n "$AGENT_GROUP" ] && echo " au groupe $AGENT_GROUP") et en ligne ; démarrage automatique : $(systemctl is-enabled sentinel-fim-agent 2>/dev/null)"
@@ -538,7 +540,9 @@ summary() {
   if [ -s /etc/sentinel-fim/agent.json ]; then printf '  Agent local      joint (cette machine est surveillée)\n'; fi
   printf '  Autres agents    sentinel-fim-server-setup deploy admin@srv1 admin@srv2 …   (Linux, par SSH)\n'
   printf '                   Console → Déploiement : commande Linux / PowerShell, MSI, script de déploiement Windows\n'
-  printf '  Démarrage auto.  serveur %s, agent %s : actifs à chaque reboot\n' "$(systemctl is-enabled "$SVC" 2>/dev/null)" "$(systemctl is-enabled sentinel-fim-agent 2>/dev/null || echo absent)"
+  local ea; ea=$(systemctl is-enabled sentinel-fim-agent 2>/dev/null) || true
+  case "$ea" in enabled) ;; "" | not-found) ea="non installé" ;; esac
+  printf '  Démarrage auto.  serveur %s, agent %s : actifs à chaque reboot\n' "$(systemctl is-enabled "$SVC" 2>/dev/null)" "$ea"
   printf '  Sauvegardes      %s (quotidienne, %s conservées)\n' "$BACKUP_DIR" "$BACKUP_KEEP"
   printf '  Exploitation     sentinel-fim-server-setup status | backup | restore | rollback\n\n'
 }

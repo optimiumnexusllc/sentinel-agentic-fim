@@ -42,6 +42,12 @@ func TestLocalAPI(t *testing.T) {
 	if c != 200 || m["group"] != "recette" || !strings.Contains(m["linux"].(string), "SAF_SECRET=") || !strings.Contains(m["windows"].(string), "install/windows.ps1") {
 		t.Fatalf("commande de jointure : %d %v", c, m)
 	}
+	if c, m := call("/api/local/join?via=localhost", "127.0.0.1:5555", good); c != 200 || !strings.Contains(m["linux"].(string), "https://localhost:") || !strings.Contains(m["linux"].(string), "linux.sh?host=localhost") {
+		t.Fatalf("jointure par localhost : %d %v", c, m)
+	}
+	if c, _ := call("/api/local/join?via=evil.example", "127.0.0.1:5555", good); c != 400 {
+		t.Fatalf("nom hors certificat accepté : %d", c)
+	}
 	if c, m := call("/api/local/join?group=inexistant", "[::1]:5555", good); c != 404 || m["groups"] == nil {
 		t.Fatalf("groupe inconnu : %d %v", c, m)
 	}
