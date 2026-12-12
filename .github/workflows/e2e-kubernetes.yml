@@ -32,7 +32,7 @@ jobs:
             - role: worker
           EOF2
           kind create cluster --config /tmp/kind.yaml --wait 180s
-          GW=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | tr ' ' '\n' | grep -m1 '^[0-9.]*$')
+          GW=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
           echo "GW=$GW" >> "$GITHUB_ENV"; echo "passerelle du réseau kind : $GW"
           kubectl get nodes -o wide
       - name: Serveur et image de l'agent

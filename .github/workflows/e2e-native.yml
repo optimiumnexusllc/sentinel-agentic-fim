@@ -48,7 +48,7 @@ jobs:
       - name: Partage réseau (NAS SMB monté en CIFS)
         if: matrix.os != 'ubuntu-24.04-arm'
         run: |
-          sudo apt-get install -y -q samba cifs-utils >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q samba cifs-utils >/dev/null
           sudo mkdir -p /srv/nas /mnt/nas && echo "plafond=1000" | sudo tee /srv/nas/limites.conf >/dev/null
           sudo useradd -M nasuser && (echo 'Nas-Pw-2026!x'; echo 'Nas-Pw-2026!x') | sudo smbpasswd -s -a nasuser >/dev/null && sudo chown -R nasuser /srv/nas
           printf '[nas]\n   path = /srv/nas\n   read only = no\n   valid users = nasuser\n' | sudo tee -a /etc/samba/smb.conf >/dev/null
