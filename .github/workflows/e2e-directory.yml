@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Annuaire OpenLDAP réel (LDAPS, StartTLS) et SSSD
         run: tools/e2e/lab-openldap.sh
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Contrôleur de domaine Active Directory réel (Samba AD DC)
         run: tools/e2e/lab-samba-ad.sh
