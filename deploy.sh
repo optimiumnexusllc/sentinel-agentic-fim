@@ -190,14 +190,19 @@ build_from_source() {
     step "Sources : clone courant ($src, $(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo '?'))"
   else
     step "Sources : git clone $REPO ($REF)"
-    if [ -d "$DIR/.git" ]; then
-      git_auth -C "$DIR" fetch -q --tags --force origin
+    # shallow fetch of exactly the requested branch, tag or commit; reused on updates
+    if [ ! -d "$DIR/.git" ]; then
+      rm -rf "$DIR"; install -d -m 0755 "$DIR"
+      git -C "$DIR" init -q
+      git -C "$DIR" remote add origin "$REPO"
     else
-      rm -rf "$DIR"; install -d -m 0755 "$(dirname "$DIR")"
-      git_auth clone -q --filter=blob:none --no-checkout "$REPO" "$DIR"
+      git -C "$DIR" remote set-url origin "$REPO"
     fi
-    git_auth -C "$DIR" fetch -q origin "$REF" 2>/dev/null || true
-    git -C "$DIR" -c advice.detachedHead=false checkout -q --force FETCH_HEAD 2>/dev/null || git -C "$DIR" -c advice.detachedHead=false checkout -q --force "$REF"
+    git_auth -C "$DIR" fetch -q --depth 1 --force origin "$REF" \
+      || git_auth -C "$DIR" fetch -q --force origin "$REF" \
+      || die "révision « $REF » introuvable dans $REPO (droits ? GITHUB_TOKEN pour un dépôt privé)"
+    git -C "$DIR" -c advice.detachedHead=false checkout -q --force FETCH_HEAD
+    git -C "$DIR" clean -qfdx -e dist -e build
     src=$DIR
     ok "révision $(git -C "$src" rev-parse --short HEAD) — $(git -C "$src" log -1 --format='%s' | cut -c1-70)"
   fi
