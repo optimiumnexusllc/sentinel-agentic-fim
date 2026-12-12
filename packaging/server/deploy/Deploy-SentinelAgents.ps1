@@ -35,10 +35,14 @@ $deploy = {
   param($cmd)
   $out = [ordered]@{ Ordinateur = $env:COMPUTERNAME; Résultat = ''; Service = ''; Démarrage = ''; Détail = '' }
   try {
-    # stderr of the installer's native commands is progress, not an error:
-    # it is not redirected (Windows PowerShell 5.1 would turn it into errors)
+    # In a remote session the stderr of native commands becomes error
+    # records: the installer runs in a local child PowerShell of the target,
+    # whose output comes back as text.
     $ErrorActionPreference = 'Continue'
-    $log = Invoke-Expression $cmd | Out-String
+    $tmp = Join-Path $env:TEMP ("sentinel-join-{0}.ps1" -f [guid]::NewGuid())
+    Set-Content -Path $tmp -Value $cmd -Encoding UTF8
+    $log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tmp 2>&1 | Out-String
+    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     $ErrorActionPreference = 'Stop'
 
     $svc = Get-Service SentinelFimAgent -ErrorAction SilentlyContinue

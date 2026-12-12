@@ -390,7 +390,7 @@ do_status() {
   st() { if eval "$2"; then printf '  %s✓%s %s\n' "$G" "$N" "$1"; else printf '  %s·%s %s\n' "$Y" "$N" "$1"; fi; }
   st "fiche /etc/sentinel-release" "[ -f /etc/sentinel-release ]"
   st "bannière console (/etc/issue)" "grep -q 'AGENTIC · FIM' /etc/issue 2>/dev/null"
-  st "bannière SSH avant authentification" "s=\$(sshd_bin) && \$s -T 2>/dev/null | grep -qi '^banner /etc/issue.net'"
+  st "bannière SSH avant authentification" "grep -rqsi '^\\s*Banner\\s\\+/etc/issue.net' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/"
   st "message d'accueil dynamique" "[ -x /usr/local/sbin/sentinel-fim-welcome ]"
   st "état partagé actualisé (minuterie)" "systemctl is-active -q sentinel-fim-welcome.timer 2>/dev/null"
   st "invite du shell" "[ -f /etc/profile.d/zz-sentinel-fim.sh ]"
