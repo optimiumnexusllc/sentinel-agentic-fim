@@ -404,6 +404,8 @@ func normNative(c map[string]any) *Event {
 	s := str(c["source"])
 	src, raw := "agent", s
 	switch {
+	case s == "db":
+		src, raw = "db", "catalogue de la base de données"
 	case strings.Contains(s, "fanotify"):
 		src = "agent:fanotify"
 	case s == "rdcw":
@@ -425,6 +427,7 @@ func normNative(c map[string]any) *Event {
 		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"]),
 		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"])), Identity: identityFrom(c["identity"])}
 	advancedFrom(e, c)
+	e.content, e.prevContent = str(c["content"]), str(c["prev_content"])
 	return e
 }
 

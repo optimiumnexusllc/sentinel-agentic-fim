@@ -46,18 +46,19 @@ var Version = "1.8.0"
 
 // Config is the local agent configuration (agent.json).
 type Config struct {
-	Server       string `json:"server"`       // host:port of the platform
-	CAFile       string `json:"ca_file"`      // CA pinned for the server
-	SecretFile   string `json:"secret_file"`  // enrolment secret
-	DataDir      string `json:"data_dir"`     // node key, state, spool
-	HashMaxMB    int    `json:"hash_max_mb"`  // larger files are not hashed
-	ScanMinutes  int    `json:"scan_minutes"` // catch-up scan period (0 = server value)
-	ScanMBps     int    `json:"scan_mbps"`    // hashing throughput cap during scans
-	ProxyURL     string `json:"proxy,omitempty"`
-	LogFile      string `json:"log_file,omitempty"`
-	KeepSecret   bool   `json:"keep_secret,omitempty"` // keep the enrolment secret after enrolment (default: erased)
-	HostIDFile   string `json:"-"`
-	InsecureTest bool   `json:"-"` // tests only: plain HTTP server
+	Server       string   `json:"server"`       // host:port of the platform
+	CAFile       string   `json:"ca_file"`      // CA pinned for the server
+	SecretFile   string   `json:"secret_file"`  // enrolment secret
+	DataDir      string   `json:"data_dir"`     // node key, state, spool
+	HashMaxMB    int      `json:"hash_max_mb"`  // larger files are not hashed
+	ScanMinutes  int      `json:"scan_minutes"` // catch-up scan period (0 = server value)
+	ScanMBps     int      `json:"scan_mbps"`    // hashing throughput cap during scans
+	ProxyURL     string   `json:"proxy,omitempty"`
+	LogFile      string   `json:"log_file,omitempty"`
+	KeepSecret   bool     `json:"keep_secret,omitempty"` // keep the enrolment secret after enrolment (default: erased)
+	DBHosts      []string `json:"db_hosts,omitempty"`    // remote database hosts this agent may read (default: local only)
+	HostIDFile   string   `json:"-"`
+	InsecureTest bool     `json:"-"` // tests only: plain HTTP server
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -108,6 +109,9 @@ type Event struct {
 	Package   *PkgCheck   `json:"package,omitempty"`    // comparison with the installing package (Linux)
 	Signature *SigCheck   `json:"signature,omitempty"`  // Authenticode (Windows executables)
 	Ransom    *RansomInfo `json:"ransomware,omitempty"` // consolidated ransomware evidence
+	// database objects: definitions before and after (diff in the console)
+	Content     string `json:"content,omitempty"`
+	PrevContent string `json:"prev_content,omitempty"`
 }
 
 // Agent is the running instance.
@@ -123,6 +127,8 @@ type Agent struct {
 	mu         sync.Mutex
 	scmLast    time.Time // last configuration assessment
 	scmVersion string
+	dbLast     map[string]time.Time // last catalog reading per database
+	dbErrAt    map[string]time.Time
 	patterns   *PatternSet
 	logs       []string
 	registry   []string
@@ -175,7 +181,8 @@ func New(cfg *Config) (*Agent, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy(), ready: make(chan struct{})}
+	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy(), ready: make(chan struct{}),
+		dbLast: map[string]time.Time{}, dbErrAt: map[string]time.Time{}}
 	if cfg.HashMaxMB == 0 {
 		cfg.HashMaxMB = 256
 	}
@@ -1071,6 +1078,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			a.locks.check()
 			go a.maybeAssess(ctx, false)
+			if dbRunning.CompareAndSwap(false, true) {
+				go func() { defer dbRunning.Store(false); a.maybeSnapshotDBs(ctx, false) }()
+			}
 		case <-tLogs.C:
 			a.sendLogSnapshot(ctx)
 		case <-tInv.C:

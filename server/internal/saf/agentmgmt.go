@@ -33,15 +33,16 @@ type AgentPolicy struct {
 	ExtraExcludes []string `json:"extra_excludes"`
 	StatusSeconds int      `json:"status_seconds"`
 	// advanced integrity and protection
-	Locks          []string  `json:"locks"`               // files made unmodifiable (globs)
-	AutoRestore    bool      `json:"auto_restore"`        // restore a protected file changed anyway
-	RansomResponse string    `json:"ransomware_response"` // alert | suspend | kill
-	DecoyDirs      []string  `json:"decoy_dirs"`          // directories receiving a decoy file
-	NoOrigin       bool      `json:"no_origin_check"`     // disable package / Authenticode verification
-	NoAssessment   bool      `json:"no_assessment"`       // disable the configuration assessment (CIS)
-	AssessHours    int       `json:"assess_hours"`        // assessment period (default 12 h)
-	UpdatedAt      time.Time `json:"updated_at"`
-	UpdatedBy      string    `json:"updated_by"`
+	Locks          []string   `json:"locks"`               // files made unmodifiable (globs)
+	AutoRestore    bool       `json:"auto_restore"`        // restore a protected file changed anyway
+	RansomResponse string     `json:"ransomware_response"` // alert | suspend | kill
+	DecoyDirs      []string   `json:"decoy_dirs"`          // directories receiving a decoy file
+	NoOrigin       bool       `json:"no_origin_check"`     // disable package / Authenticode verification
+	NoAssessment   bool       `json:"no_assessment"`       // disable the configuration assessment (CIS)
+	AssessHours    int        `json:"assess_hours"`        // assessment period (default 12 h)
+	Databases      []DBTarget `json:"databases,omitempty"` // database catalogs read by the agent
+	UpdatedAt      time.Time  `json:"updated_at"`
+	UpdatedBy      string     `json:"updated_by"`
 }
 
 // AgentCommand is a remote action queued for one host.
@@ -92,6 +93,9 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 		"extra_excludes": p.ExtraExcludes, "status_seconds": p.StatusSeconds, "commands": cmds,
 		"locks": p.Locks, "auto_restore": p.AutoRestore, "ransomware_response": nz(p.RansomResponse, "alert"), "decoy_dirs": p.DecoyDirs,
 		"verify_origin": !p.NoOrigin, "servers": a.agentServers()}
+	if len(p.Databases) > 0 {
+		doc["databases"] = p.Databases
+	}
 	if as := a.assessmentFor(h, p); as != nil {
 		doc["assessment"] = as
 	}
@@ -212,6 +216,15 @@ func policyWeakening(cur, nw AgentPolicy) []string {
 	if !cur.NoOrigin && nw.NoOrigin {
 		w = append(w, "vérification de l'origine des fichiers désactivée")
 	}
+	var names []string
+	for _, d := range nw.Databases {
+		names = append(names, d.Name)
+	}
+	for _, d := range cur.Databases {
+		if !contains(names, d.Name) {
+			w = append(w, "surveillance de la base « "+d.Name+" » retirée")
+		}
+	}
 	if !cur.NoAssessment && nw.NoAssessment {
 		w = append(w, "évaluation de la configuration (CIS) désactivée")
 	}
@@ -235,6 +248,11 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 	p.HashMaxMB, p.DebounceMs = clamp(nz0(p.HashMaxMB, 256), 1, 4096), clamp(nz0(p.DebounceMs, 1500), 100, 60000)
 	p.StatusSeconds = clamp(nz0(p.StatusSeconds, 60), 15, 3600)
 	p.AssessHours = clamp(nz0(p.AssessHours, 12), 1, 168)
+	var derr error
+	if p.Databases, derr = cleanDBTargets(p.Databases); derr != nil {
+		bad(w, derr.Error())
+		return
+	}
 	if p.PausedUntil > 0 && p.PausedUntil > time.Now().Add(72*time.Hour).Unix() {
 		bad(w, "suspension limitée à 72 heures")
 		return
@@ -276,7 +294,7 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, p)
 }
 
-var commandRole = map[string]string{"scan": "analyst", "diagnostics": "analyst", "assess": "analyst", "restart": "admin", "upgrade": "admin", "restore_audit": "admin", "unprotect": "admin"}
+var commandRole = map[string]string{"scan": "analyst", "diagnostics": "analyst", "assess": "analyst", "db_snapshot": "analyst", "restart": "admin", "upgrade": "admin", "restore_audit": "admin", "unprotect": "admin"}
 
 // upgradeArgs points the agents at the binaries published in <data>/dist,
 // with their SHA-256 inside the signed command.

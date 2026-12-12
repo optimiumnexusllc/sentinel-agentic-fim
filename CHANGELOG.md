@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Intégrité des bases de données** : PostgreSQL, MySQL/MariaDB, SQL Server et Oracle.
+  - Tables, vues, procédures, fonctions, déclencheurs, rôles, privilèges et mots de passe (empreinte seule).
+  - Différence du code d'une procédure dans la console ; risque relevé pour l'élévation de privilèges et le code qui sort de la base.
+  - SQL intégré à l'agent ; mots de passe sur l'hôte uniquement ; bases locales par défaut.
+  - Recette `e2e-database` sur les quatre moteurs réels. Voir [docs/BASES-DE-DONNEES.md](docs/BASES-DE-DONNEES.md).
 - **Évaluation de la configuration (durcissement CIS)** : 78 contrôles Linux et 55 contrôles Windows, évalués en lecture seule par l'agent à partir de tests déclaratifs signés.
   - Score par hôte, tendance, constats et remédiations.
   - Alerte de dérive quand un contrôle conforme ne l'est plus.

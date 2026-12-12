@@ -107,6 +107,7 @@ def main():
     w = sub.add_parser("wait-event")
     w.add_argument("--q", required=True); w.add_argument("--source", default="")
     w.add_argument("--need-process", action="store_true"); w.add_argument("--timeout", type=int, default=180)
+    w.add_argument("--diff-contains", default="", help="la différence de contenu capturée doit contenir ce texte")
     sub.add_parser("host-preflight")
     c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
     sub.add_parser("agent-status")
@@ -150,9 +151,19 @@ def main():
                     and (not a.action or e.get("action") == a.action)
                     and (not a.finding or any(f.get("code") == a.finding for f in (e.get("findings") or [])))
                     and (not a.contains or a.contains.split("=", 1)[1].lower() in str(e.get(a.contains.split("=", 1)[0], "")).lower())]
+            if hits and a.diff_contains:
+                ok = []
+                for e in hits:
+                    if not e.get("version_id"):
+                        continue
+                    _, v = call("GET", f"/api/versions/{e['version_id']}")
+                    if a.diff_contains in (v.get("diff") or ""):
+                        print(v.get("diff"))
+                        ok.append(e)
+                hits = ok
             if hits:
                 for e in hits[:5]:
-                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "pid", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta")}))  # ASCII: safe on any console
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "pid", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta", "category", "mitre", "diff_summary")}))  # ASCII: safe on any console
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
@@ -163,7 +174,7 @@ def main():
         code, r = call("PUT", "/api/agent-policies", {"group": "*", "policy": pol})
         if code != 200 or (isinstance(r, dict) and r.get("approval")):
             sys.exit(f"politique refusée ({code}) : {r}")
-        print(json.dumps({k: r.get(k) for k in ("locks", "auto_restore", "ransomware_response", "decoy_dirs", "no_origin_check")}))
+        print(json.dumps({k: r.get(k) for k in ("locks", "auto_restore", "ransomware_response", "decoy_dirs", "no_origin_check", "databases")}))
     elif a.cmd == "profile-merge":
         _, d = call("GET", "/api/profiles")
         lst = d.get("profiles", d) if isinstance(d, dict) else d

@@ -364,6 +364,8 @@
             <label class="sw"><input type="checkbox" id="por" ${p.no_origin_check ? "" : "checked"}> Vérifier l'origine des fichiers (paquet dpkg/rpm, signature Authenticode)</label>
             <label class="sw"><input type="checkbox" id="pas" ${p.no_assessment ? "" : "checked"}> Évaluer la configuration (durcissement CIS, lecture seule)</label>
             <label class="f">Période d'évaluation de la configuration (heures)<input class="input" type="number" id="pah" min="1" max="168" value="${p.assess_hours || 12}"></label>
+            <h4 class="full" style="margin:8px 0 0">Intégrité des bases de données</h4>
+            <label class="f full">Bases surveillées (JSON ; moteurs postgres, mysql, mssql, oracle ; les mots de passe restent sur l'hôte, dans le répertoire db/ de l'agent : <code>cred_file</code>)<textarea class="input mono" id="pdbs" style="min-height:110px" placeholder='[{"name": "core", "engine": "postgres", "os_user": "postgres"},&#10; {"name": "cartes", "engine": "mysql", "user": "fim_reader", "cred_file": "cartes.pw"}]'>${esc(p.databases && p.databases.length ? JSON.stringify(p.databases, null, 1) : "")}</textarea></label>
             <label class="f full">Répertoires recevant un fichier leurre (un par ligne ; toute modification du leurre déclenche l'alerte rançongiciel)<textarea class="input mono" id="pdc" placeholder="/srv/partage&#10;D:\Partages\Comptabilite">${esc((p.decoy_dirs || []).join("\n"))}</textarea></label>
             <div class="full row"><button class="btn pri" id="psave">Enregistrer et signer</button>${sel.value !== "*" ? `<button class="btn" id="pscan">Analyse complète sur le groupe</button><button class="btn" id="pupg">Mettre à jour les agents du groupe</button>` : ""}</div>`;
           $("#psave", c).addEventListener("click", async () => {
@@ -372,6 +374,7 @@
               windows_audit: $("#pwa", c).value, tamper_protection: $("#ptp", c).checked, paused_until: pu ? Math.floor(new Date(pu).getTime() / 1000) : 0, extra_excludes: $("#pex", c).value.split("\n"),
               locks: $("#plk", c).value.split("\n"), auto_restore: $("#par", c).checked, ransomware_response: $("#prr", c).value, decoy_dirs: $("#pdc", c).value.split("\n"), no_origin_check: !$("#por", c).checked,
               no_assessment: !$("#pas", c).checked, assess_hours: +$("#pah", c).value } };
+            try { body.policy.databases = $("#pdbs", c).value.trim() ? JSON.parse($("#pdbs", c).value) : []; } catch (e) { return SAF.toast("Bases de données : JSON invalide", e.message, "crit"); }
             try { const r = await SAF.put("/api/agent-policies", body); if (r && r.approval) { SAF.toast("Soumis à approbation", "Un second administrateur doit valider.", "info"); } else { d.policies[g] = r; SAF.toast("Politique signée et publiée", "Appliquée par les agents sous 60 s.", "ok"); draw(); } } catch (e) { SAF.err(e); }
           });
           const bulk = async (kind) => { try { const r = await SAF.post("/api/agents/command", { kind, group: g }); SAF.toast(`${r.queued} agent(s) ciblé(s)`, "Commande signée en file.", "ok"); } catch (e) { SAF.err(e); } };

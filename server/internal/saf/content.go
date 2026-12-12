@@ -448,6 +448,7 @@ func (a *App) storeVersion(h *Host, path string, data []byte, c *Carve) *FileVer
 	if prev != nil && prev.SHA256 == sum {
 		return nil
 	}
+	os.MkdirAll(a.versionsDir(), 0o700)
 	v := &FileVersion{ID: newID("ver"), HostID: h.ID, Hostname: h.Hostname, Path: path, SHA256: sum, Size: int64(len(data)), CapturedAt: time.Now().UTC()}
 	if strings.HasPrefix(c.RefID, "evt_") {
 		v.EventID = c.RefID

@@ -213,6 +213,8 @@ type Event struct {
 	VersionID   string             `json:"version_id,omitempty"` // captured content version
 	DiffSummary string             `json:"diff_summary,omitempty"`
 	Inode       int64              `json:"inode,omitempty"`
+	// database objects: definitions sent by the agent (stored as versions)
+	content, prevContent string
 }
 
 type Note struct {

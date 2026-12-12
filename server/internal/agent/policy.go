@@ -51,6 +51,7 @@ type Policy struct {
 	VerifyOrigin   *bool       `json:"verify_origin"`        // package (Linux) / Authenticode (Windows) verification
 	Servers        []string    `json:"servers,omitempty"`    // all servers, high availability (host:port)
 	Assessment     *Assessment `json:"assessment,omitempty"` // configuration benchmark (CIS-style)
+	Databases      []DBTarget  `json:"databases,omitempty"`  // database catalogs to monitor
 }
 
 // Command is a remote action, signed with the policy.
@@ -200,6 +201,13 @@ func (a *Agent) runCommand(ctx context.Context, c Command) {
 		a.ackCommand(ctx, c, "done", a.diagnostics())
 	case "assess":
 		a.ackCommand(ctx, c, "done", a.maybeAssess(ctx, true))
+	case "db_snapshot":
+		msg, failed := a.maybeSnapshotDBs(ctx, true)
+		st := "done"
+		if failed {
+			st = "error"
+		}
+		a.ackCommand(ctx, c, st, msg)
 	case "restore_audit":
 		err := RestoreAudit(a.cfg.DataDir)
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "audit et SACL d'origine restaurés"))

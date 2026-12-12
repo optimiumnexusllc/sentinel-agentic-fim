@@ -1,0 +1,115 @@
+# SENTINEL-AGENTIC-FIM — recette de l'intégrité des bases de données.
+# Vrais moteurs sur la machine de recette : PostgreSQL 16, MySQL 8, SQL Server 2022
+# (conteneur) et Oracle Database 23ai Free (conteneur). L'agent natif lit leurs
+# catalogues avec les clients des éditeurs, établit la référence, puis détecte
+# des modifications malveillantes typiques (procédure de paiement détournée,
+# compte administrateur ajouté, privilèges accordés), avec la différence du code.
+name: e2e-database
+on:
+  workflow_dispatch:
+  push: { branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+  DBPW: "Saf-Db-2026!x"
+
+jobs:
+  databases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Moteurs de bases de données
+        run: |
+          docker run -d --name mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DBPW" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest >/dev/null
+          docker run -d --name oracle -e ORACLE_PASSWORD="$DBPW" -p 1521:1521 gvenzl/oracle-free:23-slim-faststart >/dev/null
+          sudo systemctl start postgresql.service mysql.service
+          # clients: psql and mysql are on the image; sqlcmd (ODBC) and sqlplus (Instant Client)
+          if ! command -v sqlcmd >/dev/null && [ ! -x /opt/mssql-tools18/bin/sqlcmd ]; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg --yes
+            echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/prod noble main" | sudo tee /etc/apt/sources.list.d/mssql-release.list >/dev/null
+            sudo apt-get update -q >/dev/null && sudo ACCEPT_EULA=Y apt-get install -y -q mssql-tools18 unixodbc >/dev/null
+          fi
+          sudo apt-get install -y -q libaio1t64 unzip >/dev/null
+          sudo ln -sf /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+          curl -fsSLo /tmp/ic.zip https://download.oracle.com/otn_software/linux/instantclient/instantclient-basiclite-linuxx64.zip
+          curl -fsSLo /tmp/sp.zip https://download.oracle.com/otn_software/linux/instantclient/instantclient-sqlplus-linuxx64.zip
+          sudo mkdir -p /opt/oracle && sudo unzip -oq /tmp/ic.zip -d /opt/oracle && sudo unzip -oq /tmp/sp.zip -d /opt/oracle
+          IC=$(ls -d /opt/oracle/instantclient_* | head -1); echo "$IC" | sudo tee /etc/ld.so.conf.d/oracle-ic.conf >/dev/null && sudo ldconfig
+          echo "IC=$IC" >> "$GITHUB_ENV"
+      - name: Serveur et agent natif
+        run: |
+          packaging/native/build-native-agent.sh dist >/dev/null
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-linux-*.tar.gz /var/lib/saf/dist/
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+          bash -c "$(python3 tools/e2e/safctl.py deploy linux)"
+          systemctl is-active sentinel-fim-agent
+      - name: Schémas bancaires de départ
+        run: |
+          SQLCMD=$(command -v sqlcmd || echo /opt/mssql-tools18/bin/sqlcmd)
+          sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -c "CREATE DATABASE bank"
+          sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d bank -c "CREATE TABLE accounts(id int primary key, iban text not null, balance numeric default 0);
+            CREATE FUNCTION pay(a int, amount numeric) RETURNS void LANGUAGE sql AS \$\$ UPDATE accounts SET balance = balance - amount WHERE id = a \$\$;"
+          mysql -uroot -proot -e "CREATE DATABASE cards; USE cards; CREATE TABLE cards(pan_hash char(64) primary key, holder varchar(80));
+            CREATE PROCEDURE authorize(IN h CHAR(64)) SELECT holder FROM cards WHERE pan_hash = h;"
+          for i in $(seq 60); do $SQLCMD -S localhost -U sa -P "$DBPW" -C -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 3; done
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -Q "CREATE DATABASE swift"
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -d swift -Q "CREATE TABLE dbo.messages(id int primary key, mt varchar(3), body nvarchar(max));"
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -d swift -Q "CREATE PROCEDURE dbo.usp_release @id int AS UPDATE dbo.messages SET mt = mt WHERE id = @id;"
+          for i in $(seq 90); do docker logs oracle 2>&1 | grep -q "DATABASE IS READY TO USE" && break; sleep 4; done
+          printf "CREATE USER bank IDENTIFIED BY \"%s\" QUOTA UNLIMITED ON users;\nGRANT CREATE SESSION, CREATE TABLE, CREATE PROCEDURE TO bank;\nCREATE TABLE bank.ledger(id NUMBER PRIMARY KEY, amount NUMBER(12,2));\nCREATE OR REPLACE PROCEDURE bank.post(p_id NUMBER, p_amount NUMBER) IS\nBEGIN\n  INSERT INTO bank.ledger VALUES (p_id, p_amount);\nEND;\n/\nEXIT\n" "$DBPW" \
+            | sqlplus -S -L "system/\"$DBPW\"@//localhost:1521/FREEPDB1"
+          # credentials on the agent's host only (never in the policy)
+          sudo install -d -m 0700 /etc/sentinel-fim/db
+          echo root | sudo tee /etc/sentinel-fim/db/mysql.pw >/dev/null
+          echo "$DBPW" | sudo tee /etc/sentinel-fim/db/mssql.pw /etc/sentinel-fim/db/oracle.pw >/dev/null
+          sudo chmod 600 /etc/sentinel-fim/db/*.pw
+      - name: Politique signée et référence des catalogues
+        run: |
+          cat > /tmp/dbpol.json <<'EOF'
+          {"databases": [
+            {"name": "core", "engine": "postgres", "os_user": "postgres"},
+            {"name": "cards", "engine": "mysql", "host": "127.0.0.1", "port": 3306, "user": "root", "cred_file": "mysql.pw"},
+            {"name": "swift", "engine": "mssql", "host": "localhost", "user": "sa", "cred_file": "mssql.pw", "trust_cert": true},
+            {"name": "ledger", "engine": "oracle", "host": "localhost", "port": 1521, "service": "FREEPDB1", "user": "system", "cred_file": "oracle.pw"}]}
+          EOF
+          python3 tools/e2e/safctl.py policy-merge /tmp/dbpol.json
+          sleep 70   # the agent fetches the new signed policy
+          python3 tools/e2e/safctl.py agent-command db_snapshot --timeout 300 | tee /tmp/ref.log
+          for n in core cards swift ledger; do grep -q "base $n (" /tmp/ref.log || { echo "::error::référence $n"; exit 1; }; done
+      - name: Modifications malveillantes détectées, avec la différence du code
+        run: |
+          SQLCMD=$(command -v sqlcmd || echo /opt/mssql-tools18/bin/sqlcmd)
+          # PostgreSQL: the payment function now copies the IBANs; backdoor superuser
+          sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d bank -c "CREATE TABLE skim(iban text);
+            CREATE OR REPLACE FUNCTION pay(a int, amount numeric) RETURNS void LANGUAGE sql AS \$\$ UPDATE accounts SET balance = balance - amount WHERE id = a; INSERT INTO skim SELECT iban FROM accounts WHERE id = a \$\$;
+            CREATE ROLE intruder SUPERUSER LOGIN;"
+          # MySQL: authorisation procedure exports card holders; grant to an application account
+          mysql -uroot -proot -e "USE cards; DROP PROCEDURE authorize; CREATE PROCEDURE authorize(IN h CHAR(64)) SELECT holder INTO OUTFILE '/tmp/x' FROM cards WHERE pan_hash = h;
+            CREATE USER 'svc'@'%' IDENTIFIED BY 'Svc-2026!x'; GRANT ALL PRIVILEGES ON cards.* TO 'svc'@'%';"
+          # SQL Server: release procedure altered; sysadmin login added
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -d swift -Q "ALTER PROCEDURE dbo.usp_release @id int AS BEGIN UPDATE dbo.messages SET mt = mt WHERE id = @id; EXEC xp_cmdshell 'copy'; END"
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -Q "CREATE LOGIN shadow WITH PASSWORD = 'Shadow-2026!x'; ALTER SERVER ROLE sysadmin ADD MEMBER shadow;"
+          # Oracle: ledger posting writes a file; DBA granted
+          printf "CREATE OR REPLACE PROCEDURE bank.post(p_id NUMBER, p_amount NUMBER) IS\n  f UTL_FILE.FILE_TYPE;\nBEGIN\n  INSERT INTO bank.ledger VALUES (p_id, p_amount);\nEND;\n/\nGRANT DBA TO bank;\nEXIT\n" | sqlplus -S -L "system/\"$DBPW\"@//localhost:1521/FREEPDB1"
+          python3 tools/e2e/safctl.py agent-command db_snapshot --timeout 300 | tee /tmp/run2.log
+          w() { python3 tools/e2e/safctl.py wait-event --source db --timeout 120 "$@"; }
+          w --q 'db://postgres/core/bank/function/public.pay' --diff-contains 'INSERT INTO skim'
+          w --q 'db://postgres/core/role/intruder' --contains 'severity=high' || w --q 'db://postgres/core/role/intruder' --contains 'severity=critical'
+          w --q 'db://mysql/cards/procedure/cards.authorize' --diff-contains 'OUTFILE'
+          w --q "db://mysql/cards/grant/cards.'svc'@'%'"
+          w --q 'db://mssql/swift/swift/procedure/dbo.usp_release' --diff-contains 'xp_cmdshell'
+          w --q 'db://mssql/swift/login/shadow'
+          w --q 'db://oracle/ledger/FREEPDB1/procedure/BANK.POST' --diff-contains 'UTL_FILE'
+          w --q 'db://oracle/ledger/FREEPDB1/grant/role:BANK'
+      - name: Journaux
+        if: failure()
+        run: |
+          sudo tail -60 /var/log/sentinel-fim/agent.log || true
+          tail -40 /tmp/server.log
+          docker logs oracle 2>&1 | tail -20

@@ -198,6 +198,7 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 		if a.isDuplicate(h, e) {
 			continue
 		}
+		content, prevContent := e.content, e.prevContent
 		merged := false
 		if t := a.mergeTarget(h, e); t != nil {
 			e, merged = t, true
@@ -214,7 +215,20 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 			s.AppendEvent(e)
 		}
 		a.hub.Publish("event", e)
-		if e.VersionID == "" && !e.Suppressed {
+		if e.Source == "db" && int64(len(content)) <= int64(st.ContentMaxKB)*1024 {
+			// definitions of database objects come with the event: previous
+			// version first, so that the console shows the difference
+			if prevContent != "" && e.Action == "modified" {
+				a.storeVersion(h, e.Path, []byte(prevContent), &Carve{})
+			}
+			if content != "" && !e.Suppressed {
+				if v := a.storeVersion(h, e.Path, []byte(content), &Carve{RefID: e.ID}); v != nil {
+					if al := a.linkVersion(h, v, e.ID); al != nil {
+						newAlerts = append(newAlerts, al)
+					}
+				}
+			}
+		} else if e.VersionID == "" && !e.Suppressed && e.Source != "db" {
 			a.requestContent(h, e)
 		}
 		if (e.Authorized || e.Suppressed) && e.Reputation != "malicious" {
@@ -472,6 +486,9 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	if e.Source == "intel" && !matched {
 		e.Criticality, e.Category, matched = 3, "Renseignement sur la menace", true
 	}
+	if e.Source == "db" && !matched {
+		e.Criticality, e.Category, matched = dbCriticality(e.Path), "Base de données — "+dbKindFR(e.Path), true
+	}
 	if !matched {
 		if e.Category == "" {
 			e.Category = "Hors profil"
@@ -520,6 +537,9 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	}
 
 	minSev := ""
+	if e.Source == "db" {
+		dbRisk(e, &risk, &minSev, &reasons)
+	}
 	identityRisk(e, &risk, &minSev, &reasons)
 	noWaive := findingsRisk(e, &risk, &minSev, &reasons)
 	inventoryRisk(h, e, profiles, &risk, &minSev, &reasons)
