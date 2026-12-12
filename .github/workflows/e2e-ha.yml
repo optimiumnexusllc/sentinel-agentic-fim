@@ -72,8 +72,9 @@ jobs:
           sudo sentinel-fim-server-setup agents | grep "en ligne"
           # the server list reaches the agent through the signed policy (servers.json in its data directory)
           DD=$(sudo sed -n 's/.*"data_dir": *"\([^"]*\)".*/\1/p' /etc/sentinel-fim/agent.json)
-          for i in $(seq 40); do sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null | grep -q '127.0.0.1:8444' && break; sleep 3; done
-          sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null | grep '127.0.0.1:8444'
+          srv() { { sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null || true; } | grep '127.0.0.1:8444'; }
+          for i in $(seq 40); do srv >/dev/null && break; sleep 3; done
+          srv
           sleep 15   # replication period
           $S "sudo sentinel-fim-server-setup ha status" | tee /tmp/hs2.log
           lag=$(sed -n 's/.*retard *\([0-9-]*\) s.*/\1/p' /tmp/hs2.log); test "$lag" -ge 0 && test "$lag" -le 30
