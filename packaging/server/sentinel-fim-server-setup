@@ -457,7 +457,7 @@ do_brand() {
       out=$(local_api "brand/import?id=${BRAND_ID}&activate=${BRAND_ACTIVATE}" -X POST -H "Content-Type: application/json" --data-binary "@$f") \
         || die "pack refusé (voir le journal d'audit et « journalctl -u sentinel-fim-server »)"
       printf '%s\n' "$out" | sed -n 's/.*"profile":"\([^"]*\)".*"rev":\([0-9]*\).*/    ✓ profil « \1 », révision \2/p'
-      printf '%s\n' "$out" | grep -o '"notes":\[[^]]*\]' | sed 's/"notes":\[//;s/\]$//' | tr ',' '\n' | sed 's/^"//;s/"$//;/^$/d;s/^/      · /'
+      printf '%s\n' "$out" | grep -o '"notes":\[[^]]*\]' | sed 's/^"notes":\["//; s/"\]$//; s/","/\n/g' | sed '/^$/d; s/^/      · /'
       [ "$BRAND_ACTIVATE" = 1 ] && ok "marque activée" ;;
     activate)
       local id=${TARGETS[1]:-}; [ -n "$id" ] || die "profil à activer : brand activate ID|base"
