@@ -1,6 +1,8 @@
 # SENTINEL-AGENTIC-FIM — thème du menu de démarrage GRUB.
 # Installé par « sentinel-fim-server-setup branding apply » ; retiré par « … revert ».
 # Positions en pourcentage de l'écran : le fond contient le panneau du menu.
+# GRUB n'accepte pas les pourcentages décimaux (« 66.5% » invalide le thème entier) :
+# utiliser « 65%+6 » (pourcentage + pixels).
 
 title-text: ""
 desktop-image: "background.png"
@@ -28,22 +30,10 @@ message-bg-color: "#05080f"
   scrollbar = false
 }
 
-+ progress_bar {
-  id = "__timeout__"
-  left = 48%
-  top = 65%
-  width = 42%
-  height = 4
-  show_text = false
-  fg_color = "#22d3ee"
-  bg_color = "#1c2840"
-  border_color = "#1c2840"
-}
-
 + label {
   id = "__timeout__"
   left = 48%
-  top = 66.5%
+  top = 65%+6
   width = 42%
   height = 22
   align = "left"
@@ -54,7 +44,7 @@ message-bg-color: "#05080f"
 
 + label {
   left = 48%
-  top = 69%
+  top = 68%+6
   width = 42%
   height = 22
   align = "left"

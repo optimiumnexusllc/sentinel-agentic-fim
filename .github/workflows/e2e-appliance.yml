@@ -84,6 +84,11 @@ jobs:
           $S "sudo systemctl reboot" || true
           python3 tools/e2e/qmon.py ~/vm/mon.sock film ~/shots/boot 100
           for i in $(seq 60); do $S true 2>/dev/null && break; sleep 3; done
+          $S "cat /proc/cmdline; grep -E '^(set theme|terminal_output|set gfxmode)' /boot/grub/grub.cfg"
+          $S "cat /proc/cmdline" | tr ' ' '\n' | grep '^console=' | tail -1 | grep -q '^console=tty[0-9]'
+          # recette visuelle : thème GRUB réellement affiché, puis écran Plymouth
+          python3 -m pip install -q --user pillow 2>/dev/null || sudo apt-get install -y -q python3-pil
+          python3 tools/e2e/check-boot.py ~/shots/boot
           $S "uptime; systemctl is-active sentinel-fim-server sentinel-fim-agent sentinel-fim-welcome.timer"
           for i in $(seq 40); do $S "sudo sentinel-fim-server-setup agents" | grep -q "sentinel-appliance.*en ligne" && break; sleep 3; done
           $S "sudo sentinel-fim-server-setup agents; sudo sentinel-fim-server-setup status"
