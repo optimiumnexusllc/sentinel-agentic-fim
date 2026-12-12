@@ -199,3 +199,31 @@ modifié	modified
 hors Git	outside Git
 conforme(s)	compliant
 Un répertoire d'un dépôt Git (branche revue, fusionnée) décrit le contenu attendu d'un répertoire de vos serveurs. Toute modification identique à la branche est reconnue comme le déploiement d'un commit, avec son auteur ; toute autre est une dérive. Le contrôle de dérive interroge les agents et liste les fichiers modifiés, absents ou hors Git. PCI DSS 1.2.2, 2.2, 6.5.1 et 11.5.2 ; DORA art. 9.	A directory of a Git repository (reviewed, merged branch) describes the expected content of a directory on your servers. Any change identical to the branch is recognised as the deployment of a commit, with its author; any other is drift. The drift check queries the agents and lists files that are modified, missing or outside Git. PCI DSS 1.2.2, 2.2, 6.5.1 and 11.5.2; DORA art. 9.
+Attestation	Attestation
+Aucune SBOM ni signature importée.	No SBOM or signature imported.
+Aucune empreinte ne correspond.	No fingerprint matches.
+Clés de signature déclarées (cosign --key) — « nom: indice » puis la clé publique PEM	Declared signing keys (cosign --key) — "nom: hint" then the PEM public key
+Composant	Component
+Composant, empreinte, signataire…	Component, fingerprint, signer…
+Document	Document
+Document importé	Document imported
+Document retiré	Document withdrawn
+Empreintes	Fingerprints
+Import refusé	Import rejected
+Importer une SBOM ou un paquet Sigstore	Import an SBOM or a Sigstore bundle
+Importé	Imported
+Pipelines autorisés à signer (Sigstore) — une ligne par identité : émetteur OIDC, espace, expression de l'identité	Pipelines allowed to sign (Sigstore) — one line per identity: OIDC issuer, space, identity expression
+Provenance	Provenance
+Provenance SLSA	SLSA provenance
+Provenance logicielle (SBOM, Sigstore)	Software provenance (SBOM, Sigstore)
+Racine de confiance Sigstore privée (trusted_root.json, vide : instance publique)	Private Sigstore trusted root (trusted_root.json, empty: public instance)
+Retirer le document	Withdraw the document
+Répertoires où un binaire doit avoir une provenance (motifs, virgules)	Directories where a binary must have a provenance (patterns, commas)
+Ses empreintes ne seront plus reconnues comme de provenance connue.	Its fingerprints will no longer be recognised as of known provenance.
+Signature CI	CI signature
+clé(s) déclarée(s)	declared key(s)
+empreinte(s) de provenance connue · racine Sigstore :	fingerprint(s) of known provenance · Sigstore root:
+identité(s) de pipeline autorisée(s) ·	authorised pipeline identit(y/ies) ·
+Nomenclatures logicielles (CycloneDX, SPDX) et signatures de vos chaînes d'intégration (Sigstore : signature d'artefact, provenance SLSA), vérifiées hors ligne : autorité Fulcio, journal de transparence Rekor, identité du pipeline autorisée (Paramètres). Un fichier dont le contenu a une provenance connue l'indique, avec le pipeline, le dépôt source et le commit (−15) ; un binaire sans provenance dans un répertoire qui l'exige est signalé (+20).	Software bills of materials (CycloneDX, SPDX) and signatures from your CI pipelines (Sigstore: artifact signature, SLSA provenance), verified offline: Fulcio authority, Rekor transparency log, authorised pipeline identity (Settings). A file whose content has a known provenance says so, with the pipeline, source repository and commit (−15); a binary without provenance in a directory that requires one is flagged (+20).
+instance publique Sigstore (public-good)	public Sigstore instance (public-good)
+racine privée (Paramètres)	private root (Settings)

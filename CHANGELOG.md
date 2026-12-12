@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Provenance logicielle** ([détails](docs/PROVENANCE.md)) :
+  - import de SBOM CycloneDX et SPDX ;
+  - import de paquets Sigstore (signature d'artefact, provenance SLSA), vérifiés hors ligne : autorité Fulcio, horodatage signé Rekor, identité du pipeline ; instance publique ou privée ;
+  - un contenu de provenance connue est signalé avec le pipeline, le dépôt et le commit ;
+  - un binaire sans provenance est signalé dans les répertoires qui l'exigent.
 - **Dérive Git** ([détails](docs/DERIVE-GIT.md)) : une branche revue d'un dépôt décrit l'état attendu d'un répertoire de serveurs. Une modification identique à Git est reconnue comme le déploiement d'un commit, avec son auteur ; toute autre est une dérive. Le contrôle de dérive liste les fichiers modifiés, absents et hors Git. Accès HTTPS par jeton ou SSH par clé de déploiement ; clone nu, crochets désactivés.
 - **Preuve à long terme de l'archive** ([détails](docs/PREUVE-LONG-TERME.md)) :
   - chaque sceau quotidien est aussi signé en **SLH-DSA-SHA2-128s** (FIPS 205, post-quantique, validé contre les vecteurs NIST) ;

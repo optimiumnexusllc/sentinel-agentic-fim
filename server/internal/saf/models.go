@@ -5,6 +5,7 @@ package saf
 
 import (
 	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/preflight"
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/sigstore"
 
 	"encoding/json"
 	"time"
@@ -534,12 +535,16 @@ type Settings struct {
 	AutoInvestigate     bool                   `json:"auto_investigate"`
 	LLMEndpoint         string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
 	LLMModel            string                 `json:"llm_model"`
-	LLMKey              string                 `json:"llm_key"`                    // sealed at rest
-	TSAURL              string                 `json:"tsa_url,omitempty"`          // RFC 3161 time-stamping authority for the seals
-	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"`       // its root (PEM): tokens are then "trusted"
-	ContentLanguage     string                 `json:"content_language,omitempty"` // fr | en: texts written by the on-premise AI
-	LLMProvider         string                 `json:"llm_provider"`               // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
-	LLMCA               string                 `json:"llm_ca,omitempty"`           // PEM of the internal CA of the inference server
+	LLMKey              string                 `json:"llm_key"`                         // sealed at rest
+	SigstoreTrustedRoot string                 `json:"sigstore_trusted_root,omitempty"` // trusted_root.json of a private instance ("" = public instance)
+	SigstoreIdentities  []sigstore.Identity    `json:"sigstore_identities,omitempty"`   // accepted CI signers
+	SigstoreKeys        []SigstoreKey          `json:"sigstore_keys,omitempty"`         // declared signing keys
+	ProvenancePaths     string                 `json:"provenance_paths,omitempty"`      // globs where binaries need a known provenance
+	TSAURL              string                 `json:"tsa_url,omitempty"`               // RFC 3161 time-stamping authority for the seals
+	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"`            // its root (PEM): tokens are then "trusted"
+	ContentLanguage     string                 `json:"content_language,omitempty"`      // fr | en: texts written by the on-premise AI
+	LLMProvider         string                 `json:"llm_provider"`                    // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
+	LLMCA               string                 `json:"llm_ca,omitempty"`                // PEM of the internal CA of the inference server
 	LLMTimeoutSec       int                    `json:"llm_timeout_sec"`
 	LLMMaxSteps         int                    `json:"llm_max_steps"`
 	LLMConcurrency      int                    `json:"llm_concurrency"`

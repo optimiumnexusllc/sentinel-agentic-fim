@@ -144,7 +144,11 @@
     c.innerHTML = `<div class="page"><div class="grid g-kpi mb" id="k"></div>
       <div class="panel"><div class="hd"><h3>Catalogue de réputation (SHA-256)</h3><div class="sp"><div class="seg" id="vf"><button class="on" data-v="">Toutes</button><button data-v="malicious">Malveillantes</button><button data-v="trusted">De confiance</button></div>
         <input class="input" id="q" placeholder="Empreinte, libellé, source…" style="width:220px">${SAF.can("analyst") ? `<button class="btn pri" id="imp">${icon.plus} Importer</button>` : ""}</div></div>
-        <div class="bd"><p class="hint" style="margin-top:0">Empreinte <b>malveillante</b> : alerte critique immédiate, même pendant un changement autorisé, et recherche rétroactive dans l'historique et les références. Empreinte <b>de confiance</b> (éditeur, référence dorée) : −30 points de risque. Sources acceptées : listes sha256sum, CSV, flux d'IOC (CERT-FR, ISAC, TIP).</p><div id="list"></div></div></div></div>`;
+        <div class="bd"><p class="hint" style="margin-top:0">Empreinte <b>malveillante</b> : alerte critique immédiate, même pendant un changement autorisé, et recherche rétroactive dans l'historique et les références. Empreinte <b>de confiance</b> (éditeur, référence dorée) : −30 points de risque. Sources acceptées : listes sha256sum, CSV, flux d'IOC (CERT-FR, ISAC, TIP).</p><div id="list"></div></div></div>
+      <div class="panel mt"><div class="hd"><h3>Provenance logicielle (SBOM, Sigstore)</h3><div class="sp"><input class="input" id="pq" placeholder="Composant, empreinte, signataire…" style="width:220px">
+        ${SAF.can("admin") ? `<label class="btn pri">${icon.plus} Importer une SBOM ou un paquet Sigstore<input type="file" id="pf" accept=".json,.sigstore,.bundle" hidden></label>` : ""}</div></div>
+        <div class="bd"><p class="hint" style="margin-top:0">Nomenclatures logicielles (CycloneDX, SPDX) et signatures de vos chaînes d'intégration (Sigstore : signature d'artefact, provenance SLSA), vérifiées hors ligne : autorité Fulcio, journal de transparence Rekor, identité du pipeline autorisée (Paramètres). Un fichier dont le contenu a une provenance connue l'indique, avec le pipeline, le dépôt source et le commit (−15) ; un binaire sans provenance dans un répertoire qui l'exige est signalé (+20).</p>
+        <div id="pmeta" class="hint mb"></div><div id="pdocs"></div><div id="pitems" class="mt"></div></div></div></div>`;
     const load = async () => {
       const d = await SAF.get(`/api/hashes?verdict=${verdict}&q=${encodeURIComponent(q)}`);
       $("#k", c).innerHTML = `<div class="panel kpi crit"><div class="ic">${icon.alert}</div><div class="lb">Malveillantes (IOC)</div><div class="v">${SAF.fmtN(d.counts.malicious || 0)}</div></div>
@@ -162,6 +166,42 @@
         try { await SAF.del(`/api/hashes/${b.dataset.del}`); load(); } catch (e) { SAF.err(e); }
       }));
     };
+    let pq = "";
+    const KIND = { sbom: "SBOM", signature: "Signature CI", provenance: "Provenance SLSA", attestation: "Attestation" };
+    const loadProv = async () => {
+      const d = await SAF.get(`/api/provenance?q=${encodeURIComponent(pq)}`);
+      $("#pmeta", c).innerHTML = `${SAF.fmtN(d.total)} empreinte(s) de provenance connue · racine Sigstore : ${esc(d.trusted_root)} · ${(d.identities || []).length} identité(s) de pipeline autorisée(s) · ${d.keys} clé(s) déclarée(s)`;
+      $("#pdocs", c).innerHTML = SAF.table([
+        { h: "Document", f: (x) => `<b>${esc(x.name)}</b><div class="muted" style="font-size:12px">${esc(x.format)}</div>` },
+        { h: "Empreintes", f: (x) => `<span class="mono">${SAF.fmtN(x.count)}</span>` },
+        { h: "Détail", f: (x) => `<div class="muted trunc" style="max-width:420px;font-size:12px" title="${esc(x.detail || "")}">${esc(x.detail || "—")}</div>` },
+        { h: "Importé", f: (x) => `${SAF.fmtDate(x.imported_at)}<div class="muted" style="font-size:12px">${esc(x.imported_by)}</div>` },
+        { h: "", f: (x) => (SAF.can("admin") ? `<button class="icon-btn" data-pdel="${esc(x.id)}" title="Retirer">${icon.trash}</button>` : "") },
+      ], d.documents, { empty: "Aucune SBOM ni signature importée." });
+      $("#pitems", c).innerHTML = pq ? SAF.table([
+        { h: "Composant", f: (p) => `<b>${esc(p.name)}</b> ${esc(p.version || "")}<div class="muted" style="font-size:12px">${esc(KIND[p.kind] || p.kind)}${p.supplier ? " · " + esc(p.supplier) : ""}</div>` },
+        { h: "SHA-256", f: (p) => `<span class="mono" style="font-size:11px">${esc(p.sha256)}</span>` },
+        { h: "Provenance", f: (p) => (p.signer ? `${esc(p.signer)}<div class="muted" style="font-size:12px">${esc(p.source_uri || "")}${p.commit ? "@" + esc(p.commit.slice(0, 10)) : ""}${p.log_index ? " · journal n° " + p.log_index : ""}</div>` : `<span class="mono muted" style="font-size:11.5px">${esc(p.purl || "—")}</span>`) },
+      ], d.items, { empty: "Aucune empreinte ne correspond.", max: 300 }) : "";
+      $$("[data-pdel]", c).forEach((b) => b.addEventListener("click", async () => {
+        if (!(await SAF.confirm("Retirer le document", "Ses empreintes ne seront plus reconnues comme de provenance connue.", "Retirer"))) return;
+        try { const r = await SAF.del(`/api/provenance/${b.dataset.pdel}`); SAF.toast(r && r.approval_required ? "Soumis à approbation" : "Document retiré", "", "ok"); loadProv(); } catch (e) { SAF.err(e); }
+      }));
+    };
+    $("#pq", c).addEventListener("input", SAF.debounce((e) => { pq = e.target.value; loadProv(); }));
+    $("#pf", c)?.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const r = await fetch(`/api/provenance?name=${encodeURIComponent(f.name.replace(/\.(json|sigstore|bundle)$/i, ""))}`, { method: "POST", headers: { "X-SAF-Request": "1", "Content-Type": "application/json" }, credentials: "same-origin", body: await f.text() });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || r.statusText);
+        SAF.toast("Document importé", `${d.format} · ${d.count} empreinte(s)${d.detail ? " · " + d.detail : ""}`, "ok");
+      } catch (err) { SAF.toast("Import refusé", err.message, "crit"); }
+      e.target.value = "";
+      loadProv();
+    });
+    loadProv();
     $$("#vf button", c).forEach((b) => b.addEventListener("click", () => { verdict = b.dataset.v; $$("#vf button", c).forEach((x) => x.classList.toggle("on", x === b)); load(); }));
     $("#q", c).addEventListener("input", SAF.debounce((e) => { q = e.target.value; load(); }));
     $("#imp", c)?.addEventListener("click", async () => {

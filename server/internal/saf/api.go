@@ -81,6 +81,9 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/provenance", a.auth(R, a.apiProvenance))
+	mux.HandleFunc("POST /api/provenance", a.auth(D, a.apiProvenanceImport))
+	mux.HandleFunc("DELETE /api/provenance/{id}", a.auth(D, a.apiProvenanceDelete))
 	mux.HandleFunc("GET /api/gitsources", a.auth(R, a.apiGitSources))
 	mux.HandleFunc("GET /api/gitsources/{id}", a.auth(R, a.apiGitSource))
 	mux.HandleFunc("POST /api/gitsources", a.auth(D, a.apiGitSourceSave))
@@ -1815,6 +1818,10 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		st.LLMKey = cur.LLMKey
 	} else if st.LLMKey != "" {
 		st.LLMKey = a.seal(st.LLMKey)
+	}
+	if err := validSigstoreSettings(&st); err != nil {
+		bad(w, err.Error())
+		return
 	}
 	if err := validTSAURL(st.TSAURL); err != nil {
 		bad(w, err.Error())
