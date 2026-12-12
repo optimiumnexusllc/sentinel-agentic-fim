@@ -4,27 +4,64 @@
 
 <p align="center">
   <b>What changed · who did it · whether it was planned · how serious it is · and the evidence for the auditor.</b><br>
-  Linux (x64, arm64) and Windows Server — 100 % on-premise, air-gap ready — white label.<br>
+  Linux (x64, arm64), Windows, macOS, Kubernetes, databases, network devices — 100 % on-premise, air-gap ready, 10,000 agents per server — white label.<br>
   A product of Optimium Nexus LLC. · <a href="README.md">Français</a>
 </p>
+
+<p align="center"><img src="docs/images/console-tableau-de-bord.png" alt="SENTINEL command centre: security posture, open alerts, integrity activity, compliance" width="100%"></p>
 
 ## In short
 
 SENTINEL-AGENTIC-FIM is a file integrity monitoring (FIM) and configuration integrity platform built for banks and payment processors. It covers PCI DSS 4.0.1 (10.2, 10.3.4, 10.7.2, 11.5, 6.4.3, 11.6.1), DORA (art. 9, 10, 17–19), ISO/IEC 27001:2022 (A.8.9, A.8.15, A.8.16, A.8.32) and SWIFT CSCF (6.2, 6.4).
 
-**Console languages.** The console is available in **French and English**: open the account menu or the sign-in page and choose *English* (or add `?lang=en` to the URL). The choice is kept per browser; the browser language is used by default. The answers of the on-premise AI follow the *Settings → AI agent → Language of the AI answers* setting.
+**Console languages.** French and English: account menu, sign-in page or `?lang=en`. The on-premise AI answers in the configured language.
 
-## Capabilities
+## At a glance
 
 | Area | What you get |
 |---|---|
-| **Detect** | Real-time FIM on Linux (fanotify, eBPF) and Windows (NTFS journal, audit 4663), registry, payment pages (PCI 6.4.3 / 11.6.1), **database catalogs** (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle) with the code difference of stored procedures |
-| **Attribute** | Writing process, account, logon session, enterprise directory identity (AD / LDAP) |
-| **Decide** | Reconciliation with approved changes (ServiceNow, Jira), risk score explained, expert system and optional on-premise AI investigation agent |
-| **Harden** | **CIS-style configuration assessment**: 78 Linux and 55 Windows checks, score, drift alerts, dated exceptions under four eyes, auditor report |
+| **Detect** | Real-time FIM on Linux (fanotify, eBPF), Windows (NTFS journal, audit 4663) and macOS (kqueue), registry, Kubernetes nodes, network devices without agent, payment pages (PCI 6.4.3 / 11.6.1), **database catalogs** (PostgreSQL, MySQL, SQL Server, Oracle) |
+| **Attribute** | Writing process, account, logon session, enterprise directory identity (AD / LDAP), Kubernetes pod |
+| **Decide** | Reconciliation with ServiceNow, Jira **and Git**, **SBOM / Sigstore provenance**, multi-host campaigns, learned noise under analyst control, explained risk score, on-premise AI investigation agent |
+| **Correct** | **One-click rollback** from any event; created file quarantined; signed order |
+| **Harden** | CIS-style assessment: 133 Linux and Windows checks, score, drift alerts, exceptions under four eyes |
 | **Protect** | File locks, automatic restore, ransomware response, decoys, kernel write blocking |
-| **Prove** | Signed baselines (Ed25519), sealed event segments, chained audit log, compliance reports |
-| **Operate** | One-command deployment (`deploy.sh`), all-in-one offline appliance, **active/passive high availability** with automatic agent failover, backups, upgrade with rollback, full white label |
+| **Prove** | Ed25519-signed baselines, archive sealed with **post-quantum signatures and RFC 3161 timestamps**, **TPM 2.0 / IMA attestation**, chained audit log, compliance reports |
+| **Operate** | One-command deployment (`deploy.sh`), offline appliance, **10,000 agents per server**, active/passive HA, **tenants (MSSP)**, **MCP server**, full white label |
+
+## What no FIM on the market does
+
+| | Capability | In practice |
+|---|---|---|
+| 1 | **Ten-year tamper-proof archive** | Each day of events is signed with Ed25519 **and SLH-DSA** (FIPS 205, quantum-resistant), then **RFC 3161 timestamped** by a third-party authority, verifiable outside the platform ([doc](docs/PREUVE-LONG-TERME.md)). |
+| 2 | **Git drift** | The reviewed branch of a repository (Ansible, Puppet, Terraform) is the expected state. A matching deployment is recognised with its commit and author; anything else is drift ([doc](docs/DERIVE-GIT.md)). |
+| 3 | **Software provenance** | CycloneDX and SPDX SBOMs, **Sigstore** signatures of your pipelines verified offline: every binary is linked to the pipeline, repository and commit that built it ([doc](docs/PROVENANCE.md)). |
+| 4 | **Change campaigns** | The same content on several hosts is judged as a whole: legitimate deployment, out-of-scope deployment, or **lateral propagation** (MITRE T1570) ([doc](docs/CAMPAGNES.md)). |
+| 5 | **One-click rollback** | The exact previous version is restored, or the created file quarantined, by signed order; a newer change is never overwritten ([doc](docs/RETOUR-ARRIERE.md)). |
+| 6 | **Learned noise, human-governed** | Recurring benign changes are learned and proposed; they lower risk only after analyst approval ([doc](docs/BRUIT.md)). |
+| 7 | **TPM 2.0 and IMA attestation** | The TPM vouches for the boot chain and everything the kernel executed ([doc](docs/ATTESTATION.md)). |
+| 8 | **MCP server** | Your AI assistant queries the platform over the Model Context Protocol: read-only tools, revocable tokens, every call audited ([doc](docs/MCP.md)). |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-alerte-propagation.png" alt="Critical alert: web shell dropped on three front ends within an hour, lateral propagation T1570"></td>
+<td width="50%"><img src="docs/images/console-campagnes.png" alt="Change campaign: same content on three web servers, no justification"></td>
+</tr>
+<tr>
+<td align="center"><sub>The same web shell on three front ends within an hour: risk 100, T1570</sub></td>
+<td align="center"><sub>The matching campaign: three hosts, no change ticket, no Git commit, no package</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/console-derive-git.png" alt="Git drift against the reviewed branch"></td>
+<td width="50%"><img src="docs/images/console-sceaux.png" alt="Archive seals: chain intact, post-quantum signature valid, timestamp recognised"></td>
+</tr>
+<tr>
+<td align="center"><sub>Git drift, host by host, with the reference commit and its author</sub></td>
+<td align="center"><sub>Sealed archive: chain intact, SLH-DSA valid, timestamp recognised</sub></td>
+</tr>
+</table>
+
+Bank prerequisites: **10,000 agents** per server measured with zero errors ([doc](docs/PERFORMANCE.md)), isolated **tenants** for MSSPs ([doc](docs/MANDANTS.md)), releases signed with **Sigstore and SLSA** ([doc](docs/SIGNATURE-LIVRAISONS.md)), continuous security scans (govulncheck, staticcheck, OWASP ZAP), **CSPN** security target prepared ([doc](docs/cspn/CIBLE-DE-SECURITE.md)).
 
 ## Quick start
 
@@ -48,7 +85,7 @@ sudo sentinel-fim-server-setup ha promote
 
 ## Validated end to end
 
-Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, a KVM appliance that reboots, two-server high availability, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM.
+Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, macOS 13/14, a KVM appliance that reboots, a kind Kubernetes cluster, two-server high availability, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM, software TPM (swtpm), NIST ACVP vectors, 10,000-agent load test, OWASP ZAP.
 
 ## Documentation
 
@@ -56,12 +93,18 @@ The detailed documentation is written in French (`docs/`). Main entry points:
 
 | Document | Topic |
 |---|---|
-| [DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | deployment, agents, integrations, high availability (§7) |
-| [DURCISSEMENT.md](docs/DURCISSEMENT.md) | configuration assessment (CIS) |
-| [BASES-DE-DONNEES.md](docs/BASES-DE-DONNEES.md) | database integrity |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, flows, security model |
+| [DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | deployment, integrations, high availability |
+| [AGENTS.md](docs/AGENTS.md) | agents: Linux, Windows, macOS, AIX, Solaris |
+| [PREUVE-LONG-TERME.md](docs/PREUVE-LONG-TERME.md) | post-quantum seals, RFC 3161 timestamps |
+| [DERIVE-GIT.md](docs/DERIVE-GIT.md) · [PROVENANCE.md](docs/PROVENANCE.md) | Git reference; SBOM and Sigstore |
+| [CAMPAGNES.md](docs/CAMPAGNES.md) · [BRUIT.md](docs/BRUIT.md) · [RETOUR-ARRIERE.md](docs/RETOUR-ARRIERE.md) | campaigns, learned noise, rollback |
+| [ATTESTATION.md](docs/ATTESTATION.md) · [MCP.md](docs/MCP.md) | TPM attestation; MCP server |
+| [MANDANTS.md](docs/MANDANTS.md) · [PERFORMANCE.md](docs/PERFORMANCE.md) | tenants; 10,000 agents |
+| [DURCISSEMENT.md](docs/DURCISSEMENT.md) · [BASES-DE-DONNEES.md](docs/BASES-DE-DONNEES.md) | CIS assessment; database integrity |
 | [CONFORMITE.md](docs/CONFORMITE.md) | PCI DSS, DORA, ISO 27001, SWIFT mapping |
-| [SECURITY.md](SECURITY.md) | vulnerability reporting |
+| [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) | releases; vulnerability reporting |
 
 ## Licence
 
-Proprietary — © Optimium Nexus LLC. All rights reserved.
+Proprietary — © 2026 Optimium Nexus LLC. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

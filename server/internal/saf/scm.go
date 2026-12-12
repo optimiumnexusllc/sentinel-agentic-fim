@@ -367,6 +367,9 @@ func sortedBenchmarks() []*SCMBenchmark {
 func (a *App) apiSCM(w http.ResponseWriter, r *http.Request) {
 	bench, group := r.URL.Query().Get("benchmark"), r.URL.Query().Get("group")
 	hosts, checks := a.scmView(bench, group)
+	if hosts == nil {
+		hosts = []scmHostRow{} // the console expects a list, even before any assessment
+	}
 	var benches []map[string]any
 	for _, b := range sortedBenchmarks() {
 		benches = append(benches, map[string]any{"id": b.ID, "title": b.Title, "platform": b.Platform, "description": b.Description, "version": b.Version, "checks": len(b.Checks)})

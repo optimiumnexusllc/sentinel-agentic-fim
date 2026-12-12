@@ -7,7 +7,7 @@ Deux éditions d'agent sont fournies. Elles parlent le même protocole et sont g
 | | **Agent natif SENTINEL** (édition par défaut) | Édition osquery + Tetragon |
 |---|---|---|
 | Code | 100 % Optimium Nexus, Go, bibliothèque standard uniquement | osquery 5.25 (Linux), 5.24.1 (Windows : la 5.25.0 n'est pas publiée pour Windows) et Tetragon 1.8 renommés (Apache-2.0, GPL-2.0 pour le BPF) |
-| Plateformes | Linux amd64 et arm64, Windows x64 | Linux amd64, Windows x64 |
+| Plateformes | Linux amd64 et arm64, Windows x64, macOS (arm64, Intel) ; AIX et Solaris en analyses périodiques | Linux amd64, Windows x64 |
 | Taille | un binaire de 6 à 7 Mo | environ 60 Mo (Linux) |
 | Détection temps réel | inotify (Linux), ReadDirectoryChangesW (Windows) | inotify / audit, journal USN NTFS |
 | Attribution du processus — Linux | **fanotify** (4.20+) : écritures, et depuis 5.1 **créations, suppressions, renommages et droits** (mode FID) ; exécutable et son empreinte SHA-256, PID, parent, ligne de commande, compte, compte humain derrière `sudo` (loginuid), conteneur | audit, ou eBPF via Tetragon |
@@ -151,4 +151,4 @@ Impact : priorité CPU et E/S basses, plafond CPU 25 % et mémoire 512 Mo (syste
 - Linux : un processus très bref peut se terminer avant d'être identifié ; l'agent rapporte alors son nom et son **parent**. Sur un noyau antérieur à 5.1, créations et suppressions ne sont pas attribuées.
 - Linux : root peut arrêter le service (alerte émise) ; seul un module de sécurité (SELinux/AppArmor) ou l'édition eBPF empêche cela.
 - Édition osquery sous Windows : le binaire renommé doit être lancé avec `-D` (mode démon), sinon osquery démarre en shell et plante en service ; l'installeur le fait et la CI le vérifie.
-- macOS : non couvert par l'agent natif (édition osquery disponible).
+- macOS : pas d'attribution du programme auteur (Endpoint Security non utilisé) ; AIX et Solaris : pas de temps réel ni de verrouillage (voir plus haut).

@@ -21,12 +21,13 @@
 
 <p align="center">
   <b>Ce qui a changé · qui l'a fait · si c'était prévu · si c'est grave · et la preuve pour l'auditeur.</b><br>
-  Linux (x64, arm64), Windows Server et macOS — 100 % on-premise, compatible réseau isolé — marque blanche.<br>
+  Linux (x64, arm64), Windows, macOS, Kubernetes, bases de données, équipements réseau — 100 % on-premise, réseau isolé, 10 000 agents par serveur — marque blanche.<br>
   Un produit d'Optimium Nexus LLC. · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
   <a href="#en-un-coup-dœil">En un coup d'œil</a> ·
+  <a href="#ce-quaucun-fim-du-marché-ne-fait">Exclusivités</a> ·
   <a href="#les-atouts-de-sentinel-agentic-fim">Atouts</a> ·
   <a href="#visite-de-la-console">Console</a> ·
   <a href="#validé-en-conditions-réelles">Validation</a> ·
@@ -39,10 +40,12 @@
   <img src="docs/images/console-tableau-de-bord.png" alt="Centre de commande : posture de sécurité, alertes, activité d'intégrité sur 24 h, conformité continue" width="100%">
 </p>
 
-> **Nouveau en 1.8.0 — marque blanche complète.**
-> - La console, les rapports, les notifications et même l'écran de démarrage de l'appliance prennent votre marque.
-> - Tout se règle avec un aperçu en direct, sans reconstruire les paquets.
-> - [Voir la section](#10-marque-blanche-complète-de-la-console-jusquau-démarrage) · [toutes les versions](CHANGELOG.md)
+> **Nouveau dans la prochaine version : huit fonctions qu'aucun FIM du marché n'offre aujourd'hui.**
+> - Archive inviolable sur dix ans (signature post-quantique, horodatage tiers).
+> - Configuration attendue lue dans Git ; binaires reliés au pipeline qui les a construits (SBOM, Sigstore).
+> - Retour arrière en un clic ; détection des propagations sur plusieurs serveurs ; bruit appris sous contrôle humain.
+> - Attestation TPM de la chaîne de démarrage ; serveur MCP pour votre assistant IA.
+> - [Voir les exclusivités](#ce-quaucun-fim-du-marché-ne-fait) · [toutes les versions](CHANGELOG.md)
 
 ---
 
@@ -74,11 +77,58 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 |---|---|
 | **Détecter** | Agents natifs Linux (x64, arm64), Windows Server et macOS (AIX, Solaris en analyses périodiques) : temps réel, état persistant, changements faits agent arrêté, registre Windows, pages de paiement |
 | **Attribuer** | Programme auteur, empreinte, parent, compte, **personne réelle derrière `sudo`**, session, poste d'origine, compte Active Directory / LDAP |
-| **Qualifier** | Rapprochement ServiceNow / Jira, score de risque explicable 0–100, MITRE ATT&CK, enquête par une **IA hébergée chez vous** |
+| **Qualifier** | Rapprochement ServiceNow / Jira **et Git**, provenance **SBOM / Sigstore**, campagnes multi-hôtes, score explicable 0–100, MITRE ATT&CK, enquête par une **IA hébergée chez vous** |
 | **Protéger** | Fichiers verrouillés et restaurés, tentatives bloquées attribuées, rançongiciel suspendu, fichiers leurres |
-| **Prouver** | Références signées Ed25519 vérifiables avec OpenSSL, audit chaîné, rapports **PCI DSS 4.0.1, DORA, ISO 27001, SWIFT CSCF** |
-| **Exploiter** | Déploiement en une commande depuis GitHub (`deploy.sh`), appliance tout-en-un hors ligne, agents joints d'office, déploiement en masse, sauvegardes, mise à jour avec retour arrière |
+| **Corriger** | **Retour arrière en un clic** depuis n'importe quel événement, fichier créé mis en quarantaine, par ordre signé |
+| **Prouver** | Références signées Ed25519, archive scellée **post-quantique et horodatée RFC 3161**, attestation **TPM**, rapports **PCI DSS 4.0.1, DORA, ISO 27001, SWIFT CSCF** |
+| **Exploiter** | Déploiement en une commande depuis GitHub (`deploy.sh`), appliance tout-en-un hors ligne, **10 000 agents par serveur**, haute disponibilité, **mandants (MSSP)**, serveur **MCP** |
 | **Personnaliser** | Marque blanche de la page de connexion jusqu'au menu GRUB, plusieurs marques par serveur, packs signés |
+
+---
+
+## Ce qu'aucun FIM du marché ne fait
+
+Les solutions du cadran Gartner savent détecter qu'un fichier a changé. SENTINEL-AGENTIC-FIM va plus loin sur huit points.
+
+| | Fonction | En pratique |
+|---|---|---|
+| 1 | **Archive inviolable sur dix ans** | Chaque journée d'événements est signée en Ed25519 **et en SLH-DSA** (FIPS 205, résiste à l'ordinateur quantique), puis **horodatée RFC 3161** par une autorité tierce. Un administrateur ne peut ni réécrire ni antidater l'historique ; l'auditeur vérifie hors plateforme ([détails](docs/PREUVE-LONG-TERME.md)). |
+| 2 | **Dérive Git** | La branche revue d'un dépôt (Ansible, Puppet, Terraform) est la configuration attendue. Un déploiement conforme est reconnu avec son commit et son auteur ; tout le reste est une dérive ([détails](docs/DERIVE-GIT.md)). |
+| 3 | **Provenance logicielle** | SBOM CycloneDX et SPDX, signatures **Sigstore** de vos pipelines vérifiées hors ligne. Chaque binaire est relié au pipeline, au dépôt et au commit qui l'ont produit ([détails](docs/PROVENANCE.md)). |
+| 4 | **Campagnes de changement** | Un même contenu sur plusieurs serveurs est jugé dans son ensemble : déploiement légitime, déploiement hors périmètre, ou **propagation latérale** dès 3 serveurs en une heure (MITRE T1570) ([détails](docs/CAMPAGNES.md)). |
+| 5 | **Retour arrière en un clic** | La version exacte précédente est restaurée, ou le fichier créé est mis en quarantaine, par ordre signé. Un changement plus récent n'est jamais écrasé ([détails](docs/RETOUR-ARRIERE.md)). |
+| 6 | **Bruit appris, sous contrôle humain** | Les habitudes de vos serveurs sont apprises puis proposées ; elles n'abaissent le risque qu'après validation d'un analyste, et un incident confirmé les retire ([détails](docs/BRUIT.md)). |
+| 7 | **Attestation TPM 2.0 et IMA** | La puce TPM certifie la chaîne de démarrage et tout ce que le noyau a exécuté : un journal falsifié, un bootkit ou un programme malveillant exécuté sont vus même avec un noyau compromis ([détails](docs/ATTESTATION.md)). |
+| 8 | **Serveur MCP** | Votre assistant IA (Claude, copilote interne) interroge la plateforme par le Model Context Protocol, en lecture seule, avec des jetons révocables et chaque appel audité ([détails](docs/MCP.md)). |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-alerte-propagation.png" alt="Alerte critique : web shell déposé sur trois frontaux en moins d'une heure, propagation latérale T1570"></td>
+<td width="50%"><img src="docs/images/console-campagnes.png" alt="Campagne : le même contenu sur trois serveurs web, aucune justification"></td>
+</tr>
+<tr>
+<td align="center"><sub>Le même web shell déposé sur trois frontaux en moins d'une heure : risque 100, propagation T1570</sub></td>
+<td align="center"><sub>La campagne correspondante : trois hôtes, aucune justification (ni changement, ni Git, ni paquet)</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/console-derive-git.png" alt="Dérive Git : fichiers modifiés et absents par rapport à la branche main"></td>
+<td width="50%"><img src="docs/images/console-provenance.png" alt="Provenance logicielle : SBOM CycloneDX importée, composant et empreinte"></td>
+</tr>
+<tr>
+<td align="center"><sub>Dérive Git : écarts hôte par hôte avec le commit de référence et son auteur</sub></td>
+<td align="center"><sub>Provenance logicielle : SBOM importée, composants reconnus par leur empreinte</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/console-sceaux.png" alt="Sceaux de l'archive : intègres, signature post-quantique valide, horodatage reconnu"></td>
+<td width="50%"><img src="docs/images/console-bruit.png" alt="Réduction du bruit : habitude proposée, à approuver par un analyste"></td>
+</tr>
+<tr>
+<td align="center"><sub>Archive scellée : chaîne intègre, SLH-DSA valide, horodatage reconnu par l'autorité de la banque</sub></td>
+<td align="center"><sub>Habitude apprise (rotation nocturne) proposée à l'analyste, jamais appliquée seule</sub></td>
+</tr>
+</table>
+
+**Et les prérequis d'une banque** : tenue à **10 000 agents** par serveur mesurée (0 erreur, [détails](docs/PERFORMANCE.md)), **mandants** cloisonnés pour un MSSP ([détails](docs/MANDANTS.md)), livraisons signées **Sigstore et SLSA** ([détails](docs/SIGNATURE-LIVRAISONS.md)), analyses de sécurité continues (govulncheck, staticcheck, OWASP ZAP) et **dossier CSPN** préparé ([cible de sécurité](docs/cspn/CIBLE-DE-SECURITE.md)).
 
 ---
 
@@ -226,20 +276,12 @@ Les pages de paiement sont surveillées sous trois angles :
   - Service systemd durci et sauvegardes quotidiennes, chiffrables par GPG.
   - Mise à jour avec sauvegarde préalable et retour arrière automatique.
   - Rôle Ansible idempotent, image Docker tout-en-un.
+- **macOS, AIX et Solaris** : agent natif macOS (kqueue, launchd) ; AIX et Solaris en analyses périodiques ([détails](docs/AGENTS.md#macos-aix-et-solaris)).
 - **Kubernetes** : agent en DaemonSet ; pods statiques, PKI et kubelet surveillés, chaque modification attribuée au pod auteur ([détails](docs/KUBERNETES.md)).
 - **Équipements réseau sans agent** : configurations des routeurs, commutateurs et pare-feux (Cisco, Arista, Juniper, Fortinet) lues par SSH, clé d'hôte épinglée, différence de configuration ([détails](docs/RESEAU.md)).
 - **Surveillance des lectures** : toute lecture d'un fichier sensible (empreintes de mots de passe, clés privées, exports de cartes) est signalée avec le programme et le compte, sous Linux comme sous Windows.
 - **Intégrité des bases de données** : catalogues PostgreSQL, MySQL, SQL Server et Oracle (procédures, déclencheurs, rôles, privilèges), avec la différence du code ([détails](docs/BASES-DE-DONNEES.md)).
 - **Console en français et en anglais** : choix par utilisateur (menu du compte, page de connexion ou `?lang=en`), réponses de l'IA dans la langue réglée.
-- **Mandants (MSSP)** : une plateforme pour plusieurs banques. Les comptes sont cloisonnés par groupes d'hôtes, avec refus par défaut, et chaque route de l'API est vérifiée en CI ([détails](docs/MANDANTS.md)).
-- **Attestation TPM 2.0 et IMA** : le TPM de l'hôte certifie la chaîne de démarrage et tout ce que le noyau a exécuté. Un journal altéré, un bootkit ou un programme malveillant exécuté sont détectés, même avec un noyau compromis ([détails](docs/ATTESTATION.md)).
-- **Serveur MCP** : votre assistant IA (Claude, copilote interne) interroge la plateforme par le Model Context Protocol. Les outils sont en lecture seule, les jetons révocables et chaque appel est audité ([détails](docs/MCP.md)).
-- **Réduction du bruit apprise, sous gouvernance** : les habitudes de vos serveurs sont apprises puis proposées. Elles n'abaissent le risque qu'après approbation d'un analyste, et un incident confirmé les retire ([détails](docs/BRUIT.md)).
-- **Retour arrière universel** : depuis n'importe quel événement, la version exacte précédente est restaurée, ou le fichier créé est mis en quarantaine, par ordre signé. Un changement plus récent n'est jamais écrasé ([détails](docs/RETOUR-ARRIERE.md)).
-- **Campagnes de changement** : un même contenu sur plusieurs hôtes est jugé dans son ensemble, soit comme un déploiement (justifié ou hors périmètre), soit comme une propagation latérale (T1570) ([détails](docs/CAMPAGNES.md)).
-- **Provenance logicielle** : SBOM (CycloneDX, SPDX) et signatures **Sigstore** de vos pipelines, vérifiées hors ligne. Chaque binaire est relié au pipeline, au dépôt et au commit qui l'ont produit ; un binaire sans provenance est signalé ([détails](docs/PROVENANCE.md)).
-- **Dérive Git** : la branche revue d'un dépôt (Ansible, Puppet, Terraform) est l'état attendu. Un déploiement conforme est reconnu avec son commit et son auteur ; toute autre modification est une dérive ([détails](docs/DERIVE-GIT.md)).
-- **Preuve à long terme de l'archive** : sceaux quotidiens signés Ed25519 et **SLH-DSA (FIPS 205, post-quantique)**, **horodatés RFC 3161** par une autorité tierce, vérifiables hors plateforme par l'auditeur ([détails](docs/PREUVE-LONG-TERME.md)).
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Haute disponibilité actif / passif** : un secours répliqué en continu (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.
@@ -256,25 +298,37 @@ Les pages de paiement sont surveillées sous trois angles :
 | | |
 |---|---|
 | **Centre de commande** | Posture de sécurité, alertes ouvertes, activité d'intégrité sur 24 h, conformité continue, échéances DORA, flux temps réel. |
+| **Campagnes de changement** | Contenus identiques sur plusieurs hôtes : déploiements justifiés, hors périmètre, diffusions inexpliquées, propagations. |
 | **Alertes** | File de triage, score explicable, analyse de l'agent, hypothèses, actions recommandées, différences de contenu, enquête IA tracée étape par étape, assignation et notes. |
 | **Parc surveillé** | Fiche de chaque hôte : événements, alertes, télémétrie et commandes de l'agent, pré-contrôle du capteur noyau. |
 | **Investigation live** | Requêtes SQL en direct sur le parc, collecte de fichiers, chronologie. |
 | **Pages de paiement** | Inventaire des scripts, destinations réseau, en-têtes, client synthétique, navigateurs des clients. |
-| **Gouvernance** | Approbations (quatre yeux), changements ITSM, références signées, réputation des empreintes, conformité, journal d'audit chaîné. |
-| **Configuration** | Profils FIM, règles de détection, déploiement (commandes par groupe, déploiement en masse, jointures), politiques des agents, IA, SSO, annuaire AD / LDAP, utilisateurs. |
+| **Gouvernance** | Approbations (quatre yeux), changements ITSM, références signées, **dérive Git**, réputation des empreintes et **provenance logicielle**, conformité, durcissement CIS, journal d'audit chaîné et **sceaux de l'archive**. |
+| **Configuration** | Profils FIM, règles de détection, **réduction du bruit**, déploiement (commandes par groupe, déploiement en masse, jointures), politiques des agents, IA et **jetons MCP**, horodatage et Sigstore, SSO, annuaire AD / LDAP, utilisateurs et mandants. |
 | **Marque blanche** | Profils de marque, logos et images, couleurs et thème, connexion, console, communications, système de l'appliance, historique ; aperçu en direct. |
 
-<sub>Captures réelles de la console. Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 15 hôtes), plus un agent natif réel (<code>vm</code>) et une page de paiement de démonstration servie en local. Captures de l'appliance : VM de recette <code>e2e-appliance</code>.</sub>
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-evenements.png" alt="Journal des événements d'intégrité : sévérité, auteur, changement, risque"></td>
+<td width="50%"><img src="docs/images/console-mcp.png" alt="Jetons MCP : assistant IA externe, rôle, usage, validité"></td>
+</tr>
+<tr>
+<td align="center"><sub>Journal des événements : auteur, autorisation et risque de chaque changement</sub></td>
+<td align="center"><sub>Serveur MCP : jetons des assistants IA, rôle, usage et révocation</sub></td>
+</tr>
+</table>
+
+<sub>Captures réelles de la console (décembre 2026). Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 16 hôtes) ; l'alerte de la section 3 et la télémétrie d'agent viennent d'un agent natif réel ; captures de l'appliance : VM de recette <code>e2e-appliance</code>.</sub>
 
 ---
 
 ## Validé en conditions réelles
 
-Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **12/12/2026, version 1.8.0** (toutes les recettes réussies).
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **12/12/2026, version 1.8.0**. Les recettes marquées ⏳ couvrent les ajouts de la prochaine version et sont en cours d'exécution.
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
-| `ci` | Ubuntu, Windows | 64 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
+| `ci` | Ubuntu, Windows | Tests Go avec le détecteur de concurrence : vrai navigateur Chromium, **vecteurs NIST ACVP** (SLH-DSA), **TPM logiciel** (swtpm), autorité d'horodatage OpenSSL, paquet Sigstore réel, **isolement des mandants sur chaque route** ; compilation macOS, AIX, Solaris ; syntaxe PowerShell, disposition des paquets | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** · **macOS 14 (arm64), 13 (Intel)** ⏳ | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, **évaluation CIS complète et dérive détectée**, désinstallation propre | ✅ |
 | `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
 | `e2e-kubernetes` | cluster kind, 2 nœuds | **DaemonSet** généré par la console, agents joints sur chaque nœud, pod statique déposé par un pod (critique), écriture attribuée au pod (espace de noms, conteneur, image) | ✅ |
@@ -317,6 +371,13 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | [Équipements réseau](docs/RESEAU.md) | réseau, SOC | Cisco, Arista, Juniper, Fortinet par SSH ; clé d'hôte épinglée |
 | [Bases de données](docs/BASES-DE-DONNEES.md) | DBA, SOC, RSSI | catalogues PostgreSQL, MySQL, SQL Server, Oracle ; différences du code |
 | [Durcissement (CIS)](docs/DURCISSEMENT.md) | RSSI, auditeurs | 133 contrôles Linux et Windows, score, dérive, exceptions, rapport |
+| [Preuve à long terme](docs/PREUVE-LONG-TERME.md) | RSSI, auditeurs | sceaux post-quantiques, horodatage RFC 3161, vérification hors plateforme |
+| [Dérive Git](docs/DERIVE-GIT.md) · [Provenance](docs/PROVENANCE.md) | DevOps, SOC | dépôt de référence ; SBOM et Sigstore |
+| [Campagnes](docs/CAMPAGNES.md) · [Bruit](docs/BRUIT.md) · [Retour arrière](docs/RETOUR-ARRIERE.md) | SOC | corrélation multi-hôtes, habitudes apprises, restauration |
+| [Attestation TPM](docs/ATTESTATION.md) | RSSI, systèmes | TPM 2.0, IMA, chaîne de démarrage |
+| [Serveur MCP](docs/MCP.md) | SOC, IA | outils, jetons, pont stdio |
+| [Mandants](docs/MANDANTS.md) · [Performance](docs/PERFORMANCE.md) | MSSP, architectes | cloisonnement ; 10 000 agents |
+| [Signature des livraisons](docs/SIGNATURE-LIVRAISONS.md) · [Dossier CSPN](docs/cspn/CIBLE-DE-SECURITE.md) | RSSI, achats | Sigstore, SLSA, Authenticode ; cible de sécurité |
 | [IA on-premise](docs/IA.md) | RSSI, SOC | modèles, garde-fous, pseudonymisation, dimensionnement |
 | [Conformité](docs/CONFORMITE.md) | conformité, audit | PCI DSS, DORA, ISO 27001, SWIFT ; comparatif du marché |
 | [Marque blanche](docs/MARQUE-BLANCHE.md) | revendeur, banque | profils, packs signés, système, obligations de licence |
@@ -402,7 +463,8 @@ Pour l'IA, il suffit d'indiquer dans **Paramètres → IA** l'adresse du serveur
 ## Contenu du dépôt
 
 ```
-server/                 serveur, console, agent natif, relais, collecteur DMZ, simulateur (Go, bibliothèque standard)
+server/                 serveur, console, agent natif, relais, collecteur DMZ, simulateur, générateur de charge,
+                        vérificateur d'archive, pont MCP (Go, bibliothèque standard)
 packaging/server/       serveur tout-en-un : paquet, installeur, service systemd durci, sauvegardes
 packaging/native/       agents natifs : tar.gz, deb, rpm (amd64, arm64), zip et MSI
 deploy/ansible/         rôle Ansible du serveur (idempotent)
@@ -420,10 +482,10 @@ CHANGELOG.md            journal des versions          SECURITY.md   signalement 
 ## Statut
 
 **Prêt pour un pilote bancaire.** Avant la production, il reste à faire :
-- la signature de code (Authenticode et GPG) ;
+- le certificat de signature de code Windows et la notarisation Apple (la chaîne Sigstore et SLSA est en place) ;
 - la recette sur les images de référence de la banque ;
 - le choix et la validation du modèle IA sur son matériel ;
-- un test d'intrusion indépendant.
+- un test d'intrusion indépendant, puis l'évaluation CSPN par un CESTI agréé (dossier préparé).
 
 Le détail et les critères sont dans [docs/MISE-EN-PRODUCTION.md](docs/MISE-EN-PRODUCTION.md). Pour signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
 

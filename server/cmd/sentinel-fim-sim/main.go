@@ -18,6 +18,7 @@ import (
 	"log"
 	"math/rand"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -174,8 +175,26 @@ func (h *host) distributed() {
 		var rows []map[string]any
 		switch {
 		case strings.Contains(low, "join hash using"):
+			// only the files the query asks for (= path or LIKE prefix)
+			var want []string
+			for _, m := range regexp.MustCompile(`'([^']*)'`).FindAllStringSubmatch(sql, -1) {
+				if strings.HasPrefix(m[1], "/") || strings.Contains(m[1], `\`) {
+					want = append(want, m[1])
+				}
+			}
+			match := func(p string) bool {
+				for _, w := range want {
+					if p == w || (strings.Contains(w, "%") && strings.HasPrefix(p, strings.TrimRight(w, "%"))) {
+						return true
+					}
+				}
+				return len(want) == 0
+			}
 			h.mu.Lock()
 			for p, sha := range h.files {
+				if !match(p) {
+					continue
+				}
 				rows = append(rows, map[string]any{"path": p, "sha256": sha, "size": "4096", "mode": "0644", "uid": "0", "gid": "0", "mtime": "1733700000"})
 			}
 			h.mu.Unlock()
