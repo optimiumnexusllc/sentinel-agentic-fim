@@ -255,3 +255,27 @@ Mettre en quarantaine le fichier créé (déplacé dans le répertoire de l'agen
 seul le contenu d'un fichier est restauré (droits et attributs : correction manuelle)	only the content of a file is restored (permissions and attributes: manual correction)
 restauration réservée aux hôtes équipés de l'agent natif	rollback is available on hosts with the native agent only
 contenu précédent non capturé (capture de contenu désactivée, fichier trop volumineux ou antérieur à la surveillance)	previous content not captured (content capture disabled, file too large or older than monitoring)
+Approuvées	Approved
+Aucune habitude.	No habit.
+Aucune proposition pour l'instant : l'apprentissage a lieu toutes les heures sur l'historique en mémoire.	No proposal yet: learning runs every hour over the history in memory.
+Bénin	Benign
+Fréquence	Frequency
+Habitude	Habit
+Habitude approuvée	Habit approved
+Habitude rejetée	Habit rejected
+La plateforme apprend les changements récurrents et bénins de vos serveurs — même chemin (parties variables masquées), même programme, même action — et vous les propose. Une habitude est proposée à partir de 20 occurrences sur 5 jours, sans incident confirmé, majoritairement autorisée ou close en faux positif, ou concentrée sur quelques heures. Une habitude approuvée abaisse le risque de 20 points, jamais pour un interpréteur, un programme inconnu, la suppression d'un fichier critique, une empreinte malveillante ou un constat de sécurité élevé. Un incident confirmé sur l'une de ses occurrences la retire.	The platform learns the recurring, benign changes of your servers — same path (variable parts masked), same program, same action — and proposes them to you. A habit is proposed after 20 occurrences over 5 days, with no confirmed incident, mostly authorised or closed as false positive, or concentrated on a few hours. An approved habit lowers the risk by 20 points, never for an interpreter, an unknown program, the deletion of a critical file, a malicious fingerprint or a high security finding. A confirmed incident on one of its occurrences withdraws it.
+Propositions	Proposals
+Proposée	Proposed
+Rejetées	Rejected
+Réduction du bruit	Noise reduction
+Réduction du bruit apprise	Learned noise reduction
+Un second analyste doit l'approuver.	A second analyst must approve it.
+autorisé, supprimé ou faux positif	authorised, suppressed or false positive
+hôte(s)	host(s)
+Événements abaissés	Events lowered
+événement(s) abaissé(s)	event(s) lowered
+Approuvée	Approved
+heures fixes	fixed hours
+Apprendre maintenant	Learn now
+Apprentissage terminé	Learning completed
+nouvelle(s) proposition(s)	new proposal(s)

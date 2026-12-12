@@ -583,6 +583,7 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	a.applyReputation(e, &risk, &minSev, &reasons)
 	a.provenanceRisk(e, &risk, &reasons)
 	a.campaignRisk(h, e, &risk, &minSev, &reasons)
+	a.noiseRisk(e, &risk, &reasons)
 	if e.Action == "exfiltration" {
 		risk, minSev, e.Reputation = 100, "critical", "malicious"
 		e.Mitre = append(e.Mitre, "T1056.003", "T1041", "T1059.007")

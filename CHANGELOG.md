@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Réduction du bruit apprise** ([détails](docs/BRUIT.md)) : les changements récurrents et bénins (même chemin normalisé, même programme, même action) sont appris puis proposés. Après approbation d'un analyste, avec le principe des quatre yeux, ils abaissent le risque de 20 points ; jamais pour un interpréteur, une suppression critique, une empreinte malveillante ou un constat élevé. Un incident confirmé retire l'habitude.
 - **Retour arrière universel** ([détails](docs/RETOUR-ARRIERE.md)) : depuis un événement, la version précédente est restaurée (fichier modifié ou supprimé), ou le fichier créé est mis en quarantaine.
   - Le contenu est une copie exacte, scellée, transmise dans la politique signée avec son empreinte.
   - L'agent n'écrase jamais un changement plus récent et refuse tout chemin hors profil.

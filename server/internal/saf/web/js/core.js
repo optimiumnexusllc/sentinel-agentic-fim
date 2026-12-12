@@ -280,6 +280,7 @@ SAF.nav = [
   { sect: "Configuration" },
   { id: "profils", label: "Profils FIM", icon: "profile" },
   { id: "regles", label: "Règles de détection", icon: "rules" },
+  { id: "bruit", label: "Réduction du bruit", icon: "brain" },
   { id: "deploiement", label: "Déploiement", icon: "deploy", role: "analyst" },
   { id: "marque", label: "Marque blanche", icon: "brush", role: "admin" },
   { id: "parametres", label: "Paramètres", icon: "settings", role: "admin" },

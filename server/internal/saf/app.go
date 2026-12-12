@@ -77,6 +77,7 @@ type App struct {
 	pqKey, pqPub []byte // SLH-DSA-SHA2-128s: post-quantum signature of the seals
 	pqFP         string
 
+	habitsAt time.Time                // last learning of habits
 	campIdx  map[string]string        // campaigns: SHA-256 → campaign ID (guarded by Store.mu)
 	campCand map[string]campCandidate // content seen on one host only so far
 
@@ -631,6 +632,12 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			a.Store.mu.Lock()
 			a.pruneCampaigns(time.Now().UTC())
 			a.Store.mu.Unlock()
+			if time.Since(a.habitsAt) > time.Hour {
+				a.habitsAt = time.Now()
+				if n := a.learnHabits(); n > 0 {
+					a.Audit("system", "", "habit.learn", "", fmt.Sprintf("%d nouvelle(s) habitude(s) proposée(s)", n))
+				}
+			}
 			a.flushAutoPromotions()
 			a.scheduleDriftChecks()
 			if n := a.sealSegments(); n > 0 {
