@@ -291,6 +291,9 @@ for _sf_w in \${GRUB_CMDLINE_LINUX:-} \${GRUB_CMDLINE_LINUX_DEFAULT:-}; do
 done
 case " \${GRUB_CMDLINE_LINUX:-} \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in
   *" console=ttyS"*|*" console=hvc"*|*" console=ttyAMA"*)
+    # with a serial console Plymouth falls back to text everywhere ("details"): it keeps
+    # the graphical splash on the screen only when told to leave serial consoles alone
+    case " \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in *" plymouth.ignore-serial-consoles "*) ;; *) GRUB_CMDLINE_LINUX_DEFAULT="\$GRUB_CMDLINE_LINUX_DEFAULT plymouth.ignore-serial-consoles" ;; esac
     if [ -n "\$_sf_vt" ]; then
       _sf_a=""; for _sf_w in \${GRUB_CMDLINE_LINUX:-}; do [ "\$_sf_w" = "\$_sf_vt" ] || _sf_a="\${_sf_a:+\$_sf_a }\$_sf_w"; done; GRUB_CMDLINE_LINUX=\$_sf_a
       _sf_a=""; for _sf_w in \${GRUB_CMDLINE_LINUX_DEFAULT:-}; do [ "\$_sf_w" = "\$_sf_vt" ] || _sf_a="\${_sf_a:+\$_sf_a }\$_sf_w"; done; GRUB_CMDLINE_LINUX_DEFAULT="\$_sf_a \$_sf_vt"
