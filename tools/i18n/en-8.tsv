@@ -70,3 +70,48 @@ Lecture d'un fichier sensible surveillé par un programme non autorisé	Read of 
 ouverture en lecture d'un fichier sensible	sensitive file opened for reading
 Intégrité des bases de données	Database integrity
 Bases surveillées (JSON ; moteurs postgres, mysql, mssql, oracle ; les mots de passe restent sur l'hôte, dans le répertoire db/ de l'agent :	Monitored databases (JSON; engines postgres, mysql, mssql, oracle; passwords stay on the host, in the agent's db/ directory:
+Équipements réseau	Network devices
+Équipements réseau (sans agent)	Network devices (agentless)
+Ajouter un équipement	Add a device
+Routeurs, commutateurs et pare-feux : le serveur lit la configuration en cours par SSH (client OpenSSH du serveur), retire les lignes volatiles (horodatages, compteurs) et traite chaque différence comme un événement d'intégrité, avec la différence de configuration. La clé d'hôte de chaque équipement est épinglée à la première collecte : un changement est signalé comme une interception possible. PCI DSS 1.2.8 et 11.5.2.	Routers, switches and firewalls: the server reads the running configuration over SSH (the server's OpenSSH client), removes the volatile lines (timestamps, counters) and handles every difference as an integrity event, with the configuration difference. The host key of each device is pinned at the first collection: a change is reported as a possible interception. PCI DSS 1.2.8 and 11.5.2.
+Clé publique de la plateforme, à autoriser pour le compte de lecture de chaque équipement :	Platform public key, to authorise for the read account of each device:
+Équipement	Device
+Adresse	Address
+Configuration	Configuration
+Clé d'hôte	Host key
+Dernière collecte	Last collection
+Collecter	Collect
+Réépingler	Re-pin
+Collecté	Collected
+Clé d'hôte changée	Host key changed
+Jamais collecté	Never collected
+Générique (commande)	Generic (command)
+Aucun équipement réseau. Ajoutez un routeur, un commutateur ou un pare-feu.	No network device. Add a router, a switch or a firewall.
+Configuration collectée	Configuration collected
+Supprimer l'équipement	Delete the device
+Sa configuration ne sera plus surveillée (historique conservé).	Its configuration will no longer be monitored (history kept).
+Réépingler la clé d'hôte	Re-pin the host key
+À faire uniquement si l'équipe réseau confirme le remplacement ou la réinitialisation de l'équipement.	Only when the network team confirms the device was replaced or reset.
+Clé oubliée : la prochaine collecte épingle la nouvelle	Key forgotten: the next collection pins the new one
+Nouvel équipement réseau	New network device
+Type	Type
+Port SSH	SSH port
+Compte de lecture	Read account
+Mot de passe (vide : clé de la plateforme)	Password (empty: platform key)
+Commande de lecture (équipement générique)	Read command (generic device)
+Collecte toutes les (minutes)	Collect every (minutes)
+Surveillance active	Monitoring active
+Équipement enregistré	Device saved
+Première collecte à la prochaine minute, ou « Collecter ».	First collection within a minute, or "Collect".
+Configuration réseau	Network configuration
+Clé d'hôte SSH de l'équipement changée	Device SSH host key changed
+Compte d'administration ajouté ou modifié sur l'équipement	Administration account added or modified on the device
+Communauté SNMP ajoutée (accès en clair)	SNMP community added (clear-text access)
+Règle de filtrage élargie (permit any any / accept)	Filtering rule widened (permit any any / accept)
+Journalisation, AAA ou filtrage désactivé	Logging, AAA or filtering disabled
+Accès d'administration en clair ouvert (telnet / http)	Clear-text administration access opened (telnet / http)
+Route par défaut ou recopie de trafic (mirroring) modifiée	Default route or traffic mirroring changed
+clé	key
+mot de passe	password
+Échec	Failure
+suspendue	suspended

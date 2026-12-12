@@ -9,6 +9,7 @@ déploiement de la console, attente d'événements.
   safctl.py agent-command scan|diagnostics|restart|unprotect|restore_audit|upgrade
   safctl.py agent-status
   safctl.py scm [--drift CONTROLE] [--timeout 300]   (évaluation de configuration ; --drift : régression attendue)
+  safctl.py netdev-add FICHIER.json | netdev-key | netdev-collect NOM [--expect ok|error|hostkey]
   safctl.py directory-setup FICHIER.json        (annuaire AD/LDAP : réglages fusionnés puis test)
   safctl.py directory-test [--login U --password P]
   safctl.py directory-login U P [--role analyst | --refused]
@@ -112,6 +113,9 @@ def main():
     c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
     sub.add_parser("agent-status")
     sc = sub.add_parser("scm"); sc.add_argument("--drift", default=""); sc.add_argument("--timeout", type=int, default=300)
+    na = sub.add_parser("netdev-add"); na.add_argument("file")
+    sub.add_parser("netdev-key")
+    nc = sub.add_parser("netdev-collect"); nc.add_argument("name"); nc.add_argument("--expect", default="ok")
     sub.add_parser("hosts")
     w.add_argument("--need-identity", action="store_true")
     w.add_argument("--action", default=""); w.add_argument("--finding", default="")
@@ -267,6 +271,24 @@ def main():
                 sys.exit(f"{len(items)} résultats pour {bench['checks']} contrôles")
             if h["errors"]:
                 sys.exit("contrôles en erreur sur un hôte réel")
+    elif a.cmd == "netdev-add":
+        code, r = call("POST", "/api/netdevices", json.loads(pathlib.Path(a.file).read_text(encoding="utf-8")))
+        if code != 200:
+            sys.exit(f"équipement refusé ({code}) : {r}")
+        print(json.dumps({k: r.get(k) for k in ("id", "name", "vendor", "host", "port", "user")}))
+    elif a.cmd == "netdev-key":
+        _, r = call("GET", "/api/netdevices")
+        print(r["public_key"])
+    elif a.cmd == "netdev-collect":
+        _, r = call("GET", "/api/netdevices")
+        d = next((x for x in r["devices"] if x["name"] == a.name), None)
+        if not d:
+            sys.exit(f"équipement {a.name} inconnu")
+        code, r = call("POST", f"/api/netdevices/{d['id']}/collect")
+        dev = r.get("device", r)
+        print(json.dumps({k: dev.get(k) for k in ("name", "last_status", "last_error", "lines", "host_key_fp", "last_sha256")}, ensure_ascii=False))
+        if (dev.get("last_status") or "error") != a.expect:
+            sys.exit(f"état {dev.get('last_status')} au lieu de {a.expect}")
     elif a.cmd in ("directory-setup", "directory-test"):
         _, st = call("GET", "/api/settings")
         st = st["settings"]

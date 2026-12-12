@@ -266,6 +266,7 @@
   /* ================= EVENTS ================= */
   SAF.pages.evenements = async function (c) {
     const f = SAF.state.evFilter || (SAF.state.evFilter = { q: "", severity: "", action: "", authorized: "", hours: 24, source: "", from: "", to: "" });
+    if (SAF.routeQuery?.get("q")) Object.assign(f, { q: SAF.routeQuery.get("q"), hours: 0 });
     c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Journal des événements d'intégrité</h3>
       <div class="sp"><input class="input" id="q" placeholder="Chemin, hôte, processus, MITRE…" value="${esc(f.q)}" style="width:250px">
       <select class="input" id="sev"><option value="">Sévérité</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>

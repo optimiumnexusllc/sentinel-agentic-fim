@@ -520,7 +520,9 @@ func (a *Agent) snapMSSQL(ctx context.Context, t DBTarget) ([]dbObj, []string, e
 		srv += "," + strconv.Itoa(t.Port)
 	}
 	var env []string
-	base := []string{"-S", srv, "-b", "-h", "-1", "-y", "0", "-w", "65535", "-l", "15"}
+	// -y 0: no truncation of long values (incompatible with -h -1: the
+	// header line is skipped by the parser, which starts at the JSON)
+	base := []string{"-S", srv, "-b", "-y", "0", "-w", "65535", "-l", "15"}
 	switch {
 	case t.Integrated || t.User == "":
 		base = append(base, "-E")

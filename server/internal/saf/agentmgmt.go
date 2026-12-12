@@ -33,14 +33,14 @@ type AgentPolicy struct {
 	ExtraExcludes []string `json:"extra_excludes"`
 	StatusSeconds int      `json:"status_seconds"`
 	// advanced integrity and protection
-	Locks          []string   `json:"locks"`               // files made unmodifiable (globs)
-	AutoRestore    bool       `json:"auto_restore"`        // restore a protected file changed anyway
-	RansomResponse string     `json:"ransomware_response"` // alert | suspend | kill
-	DecoyDirs      []string   `json:"decoy_dirs"`          // directories receiving a decoy file
-	NoOrigin       bool       `json:"no_origin_check"`     // disable package / Authenticode verification
-	NoAssessment   bool       `json:"no_assessment"`       // disable the configuration assessment (CIS)
-	AssessHours    int        `json:"assess_hours"`        // assessment period (default 12 h)
-	Databases      []DBTarget `json:"databases,omitempty"` // database catalogs read by the agent
+	Locks          []string   `json:"locks"`                // files made unmodifiable (globs)
+	AutoRestore    bool       `json:"auto_restore"`         // restore a protected file changed anyway
+	RansomResponse string     `json:"ransomware_response"`  // alert | suspend | kill
+	DecoyDirs      []string   `json:"decoy_dirs"`           // directories receiving a decoy file
+	NoOrigin       bool       `json:"no_origin_check"`      // disable package / Authenticode verification
+	NoAssessment   bool       `json:"no_assessment"`        // disable the configuration assessment (CIS)
+	AssessHours    int        `json:"assess_hours"`         // assessment period (default 12 h)
+	Databases      []DBTarget `json:"databases,omitempty"`  // database catalogs read by the agent
 	ReadWatch      []string   `json:"read_watch,omitempty"` // sensitive files whose reads are reported
 	ReadAllow      []string   `json:"read_allow,omitempty"` // legitimate readers (program globs)
 	UpdatedAt      time.Time  `json:"updated_at"`

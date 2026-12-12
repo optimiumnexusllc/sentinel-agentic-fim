@@ -215,7 +215,7 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 			s.AppendEvent(e)
 		}
 		a.hub.Publish("event", e)
-		if e.Source == "db" && int64(len(content)) <= int64(st.ContentMaxKB)*1024 {
+		if (e.Source == "db" || e.Source == "ssh") && int64(len(content)) <= int64(st.ContentMaxKB)*1024 {
 			// definitions of database objects come with the event: previous
 			// version first, so that the console shows the difference
 			if prevContent != "" && e.Action == "modified" {
@@ -228,7 +228,7 @@ func (a *App) processEvents(h *Host, evs []*Event) {
 					}
 				}
 			}
-		} else if e.VersionID == "" && !e.Suppressed && e.Source != "db" {
+		} else if e.VersionID == "" && !e.Suppressed && e.Source != "db" && e.Source != "ssh" {
 			a.requestContent(h, e)
 		}
 		if (e.Authorized || e.Suppressed) && e.Reputation != "malicious" {
@@ -489,6 +489,9 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	if e.Action == "read" && !matched {
 		e.Criticality, e.Category, matched = 4, "Lecture de fichier sensible", true
 	}
+	if e.Source == "ssh" && !matched {
+		e.Criticality, e.Category, matched = 4, "Configuration réseau", true
+	}
 	if e.Source == "db" && !matched {
 		e.Criticality, e.Category, matched = dbCriticality(e.Path), "Base de données — "+dbKindFR(e.Path), true
 	}
@@ -547,6 +550,9 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	minSev := ""
 	if e.Source == "db" {
 		dbRisk(e, &risk, &minSev, &reasons)
+	}
+	if e.Source == "ssh" {
+		netRisk(e, &risk, &minSev, &reasons)
 	}
 	identityRisk(e, &risk, &minSev, &reasons)
 	noWaive := findingsRisk(e, &risk, &minSev, &reasons)

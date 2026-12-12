@@ -155,10 +155,10 @@ var treeProgress = syscall.NewCallback(func(name *uint16, status uint32, invoke 
 })
 
 type auditState struct {
-	Roots          []string `json:"roots"`           // SACLs the agent modified
-	PolicyChanged  bool     `json:"policy_changed"`  // subcategory enabled by the agent
-	FailureChanged bool     `json:"failure_changed"` // failure auditing enabled by the agent (blocked attempts)
-	HandleChanged  bool     `json:"handle_changed"`  // handle manipulation failures enabled by the agent
+	Roots          []string `json:"roots"`                // SACLs the agent modified
+	PolicyChanged  bool     `json:"policy_changed"`       // subcategory enabled by the agent
+	FailureChanged bool     `json:"failure_changed"`      // failure auditing enabled by the agent (blocked attempts)
+	HandleChanged  bool     `json:"handle_changed"`       // handle manipulation failures enabled by the agent
 	ReadFiles      []string `json:"read_files,omitempty"` // files given the read audit entry (read-access monitoring)
 }
 

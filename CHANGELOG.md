@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Intégrité des équipements réseau, sans agent** : Cisco IOS, NX-OS, Arista EOS, Junos, FortiOS et équipements génériques.
+  - Configuration lue par SSH, lignes volatiles retirées, différence de configuration.
+  - Clé d'hôte épinglée ; interception possible signalée en alerte critique.
+  - Risque relevé pour les comptes, SNMP, `permit any any`, la journalisation désactivée et telnet.
+  - Voir [docs/RESEAU.md](docs/RESEAU.md).
 - **Surveillance des lectures de fichiers sensibles (vol de secrets).**
   - Linux : fanotify en mode permission, qui attribue même les lecteurs brefs.
   - Windows : audit `ReadData` (4663).
@@ -48,6 +53,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 
 ### Modifié
 - Une réinstallation de la même version fait aussi une sauvegarde préalable.
+- Service de l'agent Linux : `CAP_SETUID` et `CAP_SETGID` ajoutés pour lancer un client de base de données sous son compte local (authentification *peer*).
 
 ## [1.8.0] — 2026-12-12 · Marque blanche
 

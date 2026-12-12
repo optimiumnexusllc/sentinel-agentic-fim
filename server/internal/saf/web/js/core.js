@@ -265,6 +265,7 @@ SAF.nav = [
   { id: "parc", label: "Parc surveillé", icon: "hosts" },
   { id: "requetes", label: "Investigation live", icon: "query", role: "analyst" },
   { id: "paiement", label: "Pages de paiement", icon: "card" },
+  { id: "reseau", label: "Équipements réseau", icon: "radar" },
   { sect: "Gouvernance" },
   { id: "approbations", label: "Approbations", icon: "inbox", badge2: true },
   { id: "changements", label: "Changements", icon: "change" },
@@ -286,7 +287,9 @@ SAF.route = function () {
   if (!SAF.state.me) return;
   if (SAF._lastHash !== location.hash && $("#modal-root")) $("#modal-root").innerHTML = ""; // a drawer or dialog never outlives its page
   SAF._lastHash = location.hash;
-  const [id, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
+  const [route, query] = location.hash.replace(/^#\/?/, "").split("?");
+  SAF.routeQuery = new URLSearchParams(query || "");
+  const [id, ...rest] = route.split("/");
   const page = SAF.pages[id] ? id : "dashboard";
   const item = SAF.nav.find((n) => n.id === page) || {};
   $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.id === page));

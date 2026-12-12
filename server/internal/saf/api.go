@@ -77,6 +77,12 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/netdevices", a.auth(R, a.apiNetDevices))
+	mux.HandleFunc("POST /api/netdevices", a.auth(D, a.apiNetDeviceSave))
+	mux.HandleFunc("PUT /api/netdevices/{id}", a.auth(D, a.apiNetDeviceSave))
+	mux.HandleFunc("DELETE /api/netdevices/{id}", a.auth(D, a.apiNetDeviceDelete))
+	mux.HandleFunc("POST /api/netdevices/{id}/collect", a.auth(A, a.apiNetDeviceCollect))
+	mux.HandleFunc("POST /api/netdevices/{id}/repin", a.auth(D, a.apiNetDeviceRepin))
 	mux.HandleFunc("GET /api/scm", a.auth(R, a.apiSCM))
 	mux.HandleFunc("GET /api/scm/hosts/{id}", a.auth(R, a.apiSCMHost))
 	mux.HandleFunc("GET /api/scm/checks/{id}", a.auth(R, a.apiSCMCheck))

@@ -1,0 +1,95 @@
+# SENTINEL-AGENTIC-FIM — recette de l'intégrité des équipements réseau (sans agent).
+# Un vrai serveur OpenSSH joue deux équipements (Cisco IOS avec la clé de la
+# plateforme, Juniper Junos avec mot de passe) : collecte de référence et
+# épinglage de la clé d'hôte, lignes volatiles ignorées, compte d'administration
+# et règle « permit any any » détectés avec la différence, équipement
+# « remplacé » (nouvelle clé d'hôte) signalé comme interception possible.
+name: e2e-network
+on:
+  workflow_dispatch:
+  push: { branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Serveur
+        run: |
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+      - name: Équipements simulés par OpenSSH (port 2222)
+        run: |
+          sudo apt-get install -y -q openssh-server >/dev/null
+          sudo mkdir -p /srv/dev /run/sshd /etc/saf-dev
+          printf 'Building configuration...\n\nCurrent configuration : 812 bytes\n! Last configuration change at 09:00:00 UTC\nhostname ios-edge\nusername admin privilege 15 secret 9 $9$x\ninterface GigabitEthernet0/1\n ip address 10.0.0.1 255.255.255.0\n ip access-group 101 in\naccess-list 101 permit tcp 10.0.0.0 0.0.0.255 any eq 443\nlogging host 10.0.0.5\nend\n' | sudo tee /srv/dev/ios.cfg >/dev/null
+          printf '## Last commit: 2026-12-01 09:00:00 UTC by admin\nset system host-name junos-fw\nset system services ssh\nset system syslog host 10.0.0.5 any any\nset security policies from-zone trust to-zone untrust policy p1 then permit\n' | sudo tee /srv/dev/junos.cfg >/dev/null
+          sudo useradd -m -s /bin/bash netro && sudo useradd -m -s /bin/bash netpw && echo 'netpw:Net-Pw-2026!x' | sudo chpasswd
+          sudo ssh-keygen -q -t ed25519 -N '' -f /etc/saf-dev/host_ed25519
+          cat <<'EOF2' | sudo tee /etc/saf-dev/sshd_config >/dev/null
+          Port 2222
+          ListenAddress 127.0.0.1
+          HostKey /etc/saf-dev/host_ed25519
+          PidFile /run/saf-dev-sshd.pid
+          AuthorizedKeysFile /etc/saf-dev/%u.keys
+          UsePAM yes
+          KbdInteractiveAuthentication no
+          PasswordAuthentication no
+          Match User netro
+            ForceCommand cat /srv/dev/ios.cfg
+          Match User netpw
+            PasswordAuthentication yes
+            ForceCommand cat /srv/dev/junos.cfg
+          EOF2
+          sudo sed -i 's/^          //' /etc/saf-dev/sshd_config
+          sudo /usr/sbin/sshd -f /etc/saf-dev/sshd_config
+      - name: Référence et épinglage de la clé d'hôte
+        run: |
+          python3 tools/e2e/safctl.py netdev-key | sudo tee /etc/saf-dev/netro.keys
+          echo '{"name": "ios-edge", "vendor": "cisco-ios", "host": "127.0.0.1", "port": 2222, "user": "netro", "enabled": true}' > /tmp/d1.json
+          echo '{"name": "junos-fw", "vendor": "junos", "host": "127.0.0.1", "port": 2222, "user": "netpw", "password": "Net-Pw-2026!x", "enabled": true}' > /tmp/d2.json
+          python3 tools/e2e/safctl.py netdev-add /tmp/d1.json
+          python3 tools/e2e/safctl.py netdev-add /tmp/d2.json
+          python3 tools/e2e/safctl.py netdev-collect ios-edge | tee /tmp/c1.json
+          python3 tools/e2e/safctl.py netdev-collect junos-fw | tee /tmp/c2.json
+          grep -q '"host_key_fp": "SHA256:' /tmp/c1.json
+          # volatile lines only: no event
+          sudo sed -i 's/09:00:00/10:30:00/' /srv/dev/ios.cfg /srv/dev/junos.cfg
+          python3 tools/e2e/safctl.py netdev-collect ios-edge
+          python3 tools/e2e/safctl.py netdev-collect junos-fw
+          if python3 tools/e2e/safctl.py wait-event --q netcfg:// --timeout 5; then echo "::error::lignes volatiles signalées"; exit 1; fi
+      - name: Modifications malveillantes détectées avec la différence
+        run: |
+          sudo sed -i 's/^username admin privilege 15 secret 9 \$9\$x$/&\nusername backdoor privilege 15 secret 0 P@ss/; s/^logging host 10.0.0.5$/access-list 102 permit ip any any/' /srv/dev/ios.cfg
+          echo 'set system services telnet' | sudo tee -a /srv/dev/junos.cfg >/dev/null
+          python3 tools/e2e/safctl.py netdev-collect ios-edge
+          python3 tools/e2e/safctl.py netdev-collect junos-fw
+          python3 tools/e2e/safctl.py wait-event --q netcfg://ios-edge/running-config --source ssh --diff-contains '+username backdoor privilege 15' --timeout 60 | tee /tmp/ev1.log
+          grep -q '"severity": "\(high\|critical\)"' /tmp/ev1.log
+          grep -q "Compte d'administration ajout" /tmp/ev1.log
+          grep -q -- '-logging host 10.0.0.5' /tmp/ev1.log
+          python3 tools/e2e/safctl.py wait-event --q netcfg://junos-fw/running-config --source ssh --diff-contains 'set system services telnet' --timeout 60
+      - name: "Équipement « remplacé » — nouvelle clé d'hôte"
+        run: |
+          sudo kill "$(cat /run/saf-dev-sshd.pid)"; sleep 1
+          sudo rm -f /etc/saf-dev/host_ed25519*; sudo ssh-keygen -q -t ed25519 -N '' -f /etc/saf-dev/host_ed25519
+          sudo /usr/sbin/sshd -f /etc/saf-dev/sshd_config
+          python3 tools/e2e/safctl.py netdev-collect ios-edge --expect hostkey
+          python3 - <<'EOF2'
+          import json, os, subprocess
+          out = subprocess.run(["python3", "-c", "import sys; sys.path.insert(0, 'tools/e2e'); import safctl; safctl.login(); import json; print(json.dumps(safctl.call('GET', '/api/alerts?q=netcfg://ios-edge')[1]))"], capture_output=True, text=True, check=True).stdout
+          al = [a for a in json.loads(out) if a["title"].startswith("Clé d'hôte SSH")]
+          assert al and al[0]["severity"] == "critical", out[:500]
+          print("alerte :", al[0]["title"], al[0]["severity"])
+          EOF2
+      - name: Journaux
+        if: failure()
+        run: tail -40 /tmp/server.log
