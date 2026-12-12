@@ -64,7 +64,7 @@ jobs:
           sudo journalctl -u sentinel-fim-agent --no-pager | tail -100 > agent-journal.txt || true
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true; cp /tmp/server.log . || true
           sudo chown "$(id -u):$(id -g)" agent.log agent-journal.txt 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-native-${{ matrix.os }}
@@ -166,7 +166,7 @@ jobs:
           $acl = Get-Acl -Audit C:\Windows\System32\drivers\etc
           $left = $acl.GetAuditRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq 'S-1-1-0' -and $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' }
           if ($left) { throw "Entrée d'audit de l'agent laissée après désinstallation : $($acl.Sddl)" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-native-${{ matrix.os }}

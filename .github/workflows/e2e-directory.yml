@@ -71,7 +71,7 @@ jobs:
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true
           sudo journalctl -u sssd -u slapd --no-pager | tail -100 > annuaire.txt || true
           sudo chown "$(id -u):$(id -g)" agent.log 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-openldap
@@ -116,7 +116,7 @@ jobs:
         run: |
           cp /tmp/server.log . || true
           sudo journalctl -u samba-ad-dc --no-pager | tail -150 > samba.txt || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-samba-ad

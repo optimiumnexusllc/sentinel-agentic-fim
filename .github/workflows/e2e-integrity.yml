@@ -45,7 +45,7 @@ jobs:
         run: |
           cp /tmp/server.log . || true
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null && sudo chown "$(id -u)" agent.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-integrite-linux
@@ -91,7 +91,7 @@ jobs:
         run: |
           Copy-Item C:\ProgramData\SENTINEL-FIM\log\agent.log . -ErrorAction SilentlyContinue
           Copy-Item C:\saf\server.err, C:\saf\server.out . -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-integrite-${{ matrix.os }}

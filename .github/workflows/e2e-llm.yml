@@ -32,6 +32,6 @@ jobs:
           SAF_LLM_ENDPOINT: http://127.0.0.1:11434/v1
           SAF_LLM_MODEL: ${{ env.MODEL }}
         run: go test -count=1 -run TestAIRealModel -v ./internal/saf/ 2>&1 | tee ../llm-e2e.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: recette-ia, path: llm-e2e.txt }
