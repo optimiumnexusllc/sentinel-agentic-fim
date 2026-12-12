@@ -242,8 +242,8 @@ Un seul paquet contient le serveur, la console et **tous les agents** (Linux deb
 
 ```bash
 make bundle                     # ou le paquet de la publication GitHub
-tar -xzf dist/sentinel-agentic-fim-server-1.7.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.7.0-linux-amd64
+tar -xzf dist/sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.8.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 

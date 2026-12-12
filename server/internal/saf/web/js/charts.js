@@ -22,17 +22,17 @@
       <defs><linearGradient id="${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="var(--sec)"/><stop offset="1" stop-color="${col}"/></linearGradient>
       <filter id="${id}f"><feGaussianBlur stdDeviation="3"/></filter></defs>
       <g transform="rotate(135 ${size / 2} ${size / 2})">
-        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(120,160,255,.12)" stroke-width="10" stroke-dasharray="${arc} ${c}" stroke-linecap="round"/>
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(var(--line-rgb),.12)" stroke-width="10" stroke-dasharray="${arc} ${c}" stroke-linecap="round"/>
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(arc * v) / 100} ${c}" filter="url(#${id}f)" opacity=".6">
           <animate attributeName="stroke-dasharray" from="0 ${c}" to="${(arc * v) / 100} ${c}" dur="1.2s" fill="freeze" calcMode="spline" keySplines=".2 .8 .2 1"/></circle>
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(arc * v) / 100} ${c}">
           <animate attributeName="stroke-dasharray" from="0 ${c}" to="${(arc * v) / 100} ${c}" dur="1.2s" fill="freeze" calcMode="spline" keySplines=".2 .8 .2 1"/></circle>
         ${Array.from({ length: 31 }, (_, i) => {
           const a = (i / 30) * 270 * (Math.PI / 180), r1 = r - 14, r2 = r - (i % 5 ? 17 : 21);
-          return `<line x1="${size / 2 + r1 * Math.cos(a)}" y1="${size / 2 + r1 * Math.sin(a)}" x2="${size / 2 + r2 * Math.cos(a)}" y2="${size / 2 + r2 * Math.sin(a)}" stroke="rgba(150,180,255,.25)" stroke-width="1"/>`;
+          return `<line x1="${size / 2 + r1 * Math.cos(a)}" y1="${size / 2 + r1 * Math.sin(a)}" x2="${size / 2 + r2 * Math.cos(a)}" y2="${size / 2 + r2 * Math.sin(a)}" stroke="rgba(var(--line-rgb),.25)" stroke-width="1"/>`;
         }).join("")}
       </g>
-      <text x="50%" y="50%" text-anchor="middle" dy=".1em" fill="#fff" font-size="${size / 4.2}" font-weight="800" font-family="var(--sans)">${v}</text>
+      <text x="50%" y="50%" text-anchor="middle" dy=".1em" fill="var(--tx-strong)" style="fill:var(--tx-strong)" font-size="${size / 4.2}" font-weight="800" font-family="var(--sans)">${v}</text>
       <text x="50%" y="50%" text-anchor="middle" dy="2.3em" fill="var(--tx3)" font-size="10" letter-spacing="2" font-weight="700">${esc(label)}</text></svg>`;
   };
 
@@ -58,12 +58,12 @@
     const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => Math.round(max * k));
     el.innerHTML = `<svg width="${W}" height="${H}" style="display:block">
       <defs>${series.map((s, i) => `<linearGradient id="${gid}${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".55"/><stop offset="1" stop-color="${s.color}" stop-opacity=".03"/></linearGradient>`).join("")}</defs>
-      ${ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(120,160,255,.08)"/><text x="${P.l - 8}" y="${y(t) + 4}" text-anchor="end" fill="var(--tx3)" font-size="10" font-family="var(--mono)">${t}</text>`).join("")}
+      ${ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(var(--line-rgb),.08)"/><text x="${P.l - 8}" y="${y(t) + 4}" text-anchor="end" fill="var(--tx3)" font-size="10" font-family="var(--mono)">${t}</text>`).join("")}
       ${points.map((p, i) => (i % 3 === 0 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" fill="var(--tx3)" font-size="10" font-family="var(--mono)">${String(new Date(p.t).getHours()).padStart(2, "0")}h</text>` : "")).join("")}
       ${layers.map((l, i) => `<path d="${l.d}" fill="url(#${gid}${i})"><animate attributeName="opacity" from="0" to="1" dur=".8s"/></path><path d="${l.line}" fill="none" stroke="${l.s.color}" stroke-width="2" style="filter:drop-shadow(0 0 6px ${l.s.color})"/>`).join("")}
       <line id="${gid}h" y1="${P.t}" y2="${H - P.b}" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 3" opacity="0"/>
       <rect x="${P.l}" y="0" width="${W - P.l - P.r}" height="${H}" fill="transparent" id="${gid}r"/></svg>
-      <div class="chart-tip" style="position:absolute;pointer-events:none;opacity:0;background:#0a1122;border:1px solid var(--line-hi);border-radius:9px;padding:7px 10px;font-size:12px;transition:opacity .15s;white-space:nowrap"></div>`;
+      <div class="chart-tip" style="position:absolute;pointer-events:none;opacity:0;background:var(--panel-solid);border:1px solid var(--line-hi);border-radius:9px;padding:7px 10px;font-size:12px;transition:opacity .15s;white-space:nowrap"></div>`;
     el.style.position = "relative";
     const tip = el.querySelector(".chart-tip"), hl = el.querySelector(`#${gid}h`);
     el.querySelector(`#${gid}r`).addEventListener("mousemove", (e) => {
@@ -94,7 +94,7 @@
   SAF.sevStack = function (o) {
     const tot = (o.critical || 0) + (o.high || 0) + (o.medium || 0) + (o.low || 0);
     const seg = (k, c) => (o[k] ? `<i title="${SAF.SEV_FR[k]} : ${o[k]}" style="width:${(o[k] / tot) * 100}%;background:${c};box-shadow:0 0 12px ${c}"></i>` : "");
-    return `<div style="display:flex;height:10px;border-radius:10px;overflow:hidden;background:rgba(120,160,255,.1);gap:2px">${tot ? seg("critical", "var(--crit)") + seg("high", "var(--hi)") + seg("medium", "var(--warn)") + seg("low", "var(--low)") : ""}</div>
+    return `<div style="display:flex;height:10px;border-radius:10px;overflow:hidden;background:rgba(var(--line-rgb),.1);gap:2px">${tot ? seg("critical", "var(--crit)") + seg("high", "var(--hi)") + seg("medium", "var(--warn)") + seg("low", "var(--low)") : ""}</div>
       <div class="legend mt" style="flex-wrap:wrap">${["critical", "high", "medium", "low"].map((k) => `<span><i style="background:${{ critical: "var(--crit)", high: "var(--hi)", medium: "var(--warn)", low: "var(--low)" }[k]}"></i>${SAF.SEV_FR[k]} <b>${o[k] || 0}</b></span>`).join("")}</div>`;
   };
 
@@ -106,7 +106,7 @@
     return `<div class="heat" style="grid-template-columns:minmax(120px,1fr) repeat(4,56px)"><span></span>${[1, 2, 3, 4].map((k) => `<span class="muted" style="text-align:center">C${k}</span>`).join("")}
       ${cats.map((c) => `<span class="trunc dim" title="${esc(c)}" style="align-self:center">${esc(c)}</span>${[1, 2, 3, 4].map((k) => {
         const v = h[c][k] || 0, a = v ? 0.15 + (0.85 * v) / max : 0.04;
-        const col = k >= 4 ? "244,63,94" : k === 3 ? "251,146,60" : k === 2 ? "34,211,238" : "96,165,250";
+        const col = k >= 4 ? "var(--crit-rgb)" : k === 3 ? "var(--hi-rgb)" : k === 2 ? "var(--pri-rgb)" : "var(--low-rgb)";
         return `<div class="c" style="background:rgba(${col},${a.toFixed(2)});${v ? `box-shadow:0 0 ${Math.round(a * 14)}px rgba(${col},.4)` : ""}">${v || ""}</div>`;
       }).join("")}`).join("")}</div>`;
   };

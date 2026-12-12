@@ -20,6 +20,13 @@
 #   sentinel-fim-server-setup agents                   agents joints, en ligne ou non
 #   sentinel-fim-server-setup join-command [--group G] [--os linux|windows]
 #   sentinel-fim-server-setup deploy [--group G] [--parallel N] [--ssh-key F] CIBLE… | --hosts FICHIER
+#
+# Marque blanche (module de la console, Configuration → Marque blanche) :
+#   sentinel-fim-server-setup brand [list]                     profils de marque, actif marqué *
+#   sentinel-fim-server-setup brand export [ID] [FICHIER]      pack de marque signé (JSON, images incluses)
+#   sentinel-fim-server-setup brand import FICHIER [--id ID] [--activate]
+#   sentinel-fim-server-setup brand activate ID|base           active un profil (console, rapports, système)
+#   sentinel-fim-server-setup brand sync                       applique tout de suite la marque au système
 #                                    installe et joint l'agent sur des machines Linux par SSH
 # Habillage du système (GRUB, écran de démarrage, bannières, accueil, shell) :
 #   sentinel-fim-server-setup branding apply [--full|--minimal] | status | revert
@@ -72,6 +79,8 @@ HOSTS_FILE=""
 TARGETS=()
 BRANDING=${SAF_BRANDING:-$(curb BRANDING)}; BRANDING=${BRANDING:-full}
 BRANDING_ARGS=()
+BRAND_ID=""
+BRAND_ACTIVATE=0
 
 usage() {
   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -105,7 +114,7 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
+    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding|brand) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
     apply|revert|refresh) if [ "$CMD" = branding ]; then BRANDING_ARGS=("$1" "${BRANDING_ARGS[@]}"); else TARGETS+=("$1"); fi ;;
     --full|--minimal) BRANDING_ARGS+=("$1") ;;
     --env-label|--grub-timeout|--shell-timeout) BRANDING_ARGS+=("$1" "$2"); shift ;;
@@ -117,6 +126,8 @@ while [ $# -gt 0 ]; do
     --parallel) PARALLEL=$2; shift ;;
     --ssh-key) SSH_KEY=$2; shift ;;
     --hosts) HOSTS_FILE=$2; shift ;;
+    --id) BRAND_ID=$2; shift ;;
+    --activate) BRAND_ACTIVATE=1 ;;
     --public-host) PUBLIC_HOST=$2; shift ;;
     --port) PORT=$2; LISTEN=""; shift ;;
     --listen) LISTEN=$2; shift ;;
@@ -135,7 +146,7 @@ while [ $# -gt 0 ]; do
     -y|--yes) YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1
-       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ]; then TARGETS+=("$1")
+       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ] || [ "$CMD" = brand ]; then TARGETS+=("$1")
        else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
   esac
   shift
@@ -418,8 +429,43 @@ local_api() {
   local name=${SAF_PUBLIC_HOST:-}; name=${name%%,*}; name=${name:-localhost}
   # certificate verified against the server's authority, connection forced to the loopback
   curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
-    -H "X-SAF-Local-Token: $tok" "https://$name:$PORT/api/local/$1" 2>/dev/null \
-  || curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" -H "X-SAF-Local-Token: $tok" "https://127.0.0.1:$PORT/api/local/$1"
+    -H "X-SAF-Local-Token: $tok" "${@:2}" "https://$name:$PORT/api/local/$1" 2>/dev/null \
+  || curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://127.0.0.1:$PORT/api/local/$1"
+}
+
+# ------------------------------------------------------------------ white label
+do_brand() {
+  need_root; load_env
+  local sub=${TARGETS[0]:-list} out
+  case "$sub" in
+    list)
+      printf '%s  %-22s %-34s %-6s %s\n' " " "PROFIL" "NOM" "RÉV." "NOMS D'HÔTE"
+      local_api brand | while IFS=$'\t' read -r act id name rev hosts; do
+        printf '%s  %-22s %-34s %-6s %s\n' "$act" "$id" "$name" "$rev" "$hosts"
+      done
+      echo "  (* = marque active ; édition : console → Configuration → Marque blanche)" ;;
+    export)
+      local id=${TARGETS[1]:-}; local f=${TARGETS[2]:-marque-${id:-active}.json}
+      [ -n "$id" ] || id=$(local_api brand | awk -F'\t' '$1=="*"{print $2}')
+      local_api "brand/export?id=${id:-base}" -o "$f" || die "export impossible (profil « ${id:-base} » ?)"
+      chmod 0600 "$f"
+      ok "pack de marque « ${id:-base} » : $f ($(du -h "$f" | cut -f1), signé par le serveur)" ;;
+    import)
+      local f=${TARGETS[1]:-}
+      [ -n "$f" ] && [ -r "$f" ] || die "fichier de pack à importer : brand import FICHIER [--id ID] [--activate]"
+      out=$(local_api "brand/import?id=${BRAND_ID}&activate=${BRAND_ACTIVATE}" -X POST -H "Content-Type: application/json" --data-binary "@$f") \
+        || die "pack refusé (voir le journal d'audit et « journalctl -u sentinel-fim-server »)"
+      printf '%s\n' "$out" | sed -n 's/.*"profile":"\([^"]*\)".*"rev":\([0-9]*\).*/    ✓ profil « \1 », révision \2/p'
+      printf '%s\n' "$out" | grep -o '"notes":\[[^]]*\]' | sed 's/"notes":\[//;s/\]$//' | tr ',' '\n' | sed 's/^"//;s/"$//;/^$/d;s/^/      · /'
+      [ "$BRAND_ACTIVATE" = 1 ] && ok "marque activée" ;;
+    activate)
+      local id=${TARGETS[1]:-}; [ -n "$id" ] || die "profil à activer : brand activate ID|base"
+      local_api "brand/activate?id=$id" -X POST >/dev/null || die "activation refusée (profil « $id » inconnu ?)"
+      ok "marque « $id » active (console, rapports, notifications ; système de l'appliance si habillé)" ;;
+    sync)
+      "$PREFIX/current/sbin/sentinel-fim-branding" sync ;;
+    *) die "brand : list, export, import, activate ou sync" ;;
+  esac
 }
 
 join_cmd() {
@@ -673,4 +719,5 @@ case "$CMD" in
   join-command) do_join_command ;;
   deploy) do_deploy ;;
   branding) do_branding ;;
+  brand) do_brand ;;
 esac

@@ -1,13 +1,13 @@
 # Appliance tout-en-un : agents joints d'office, démarrage automatique, habillage du système
 
-Version 1.7.0. Ce document complète [DEPLOIEMENT.md](DEPLOIEMENT.md) pour les paquets
+Version 1.8.0. Ce document complète [DEPLOIEMENT.md](DEPLOIEMENT.md) pour les paquets
 `sentinel-agentic-fim-server-<version>-linux-amd64.tar.gz` et `…-linux-arm64.tar.gz`.
 
 ## 1. Installation en une commande
 
 ```bash
-tar xzf sentinel-agentic-fim-server-1.7.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.7.0-linux-amd64
+tar xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.8.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --env-label PRODUCTION
 ```
 

@@ -4,6 +4,8 @@
 #                               [--shell-timeout S] [--shell-audit]
 #   sentinel-fim-branding status
 #   sentinel-fim-branding revert
+#   sentinel-fim-branding sync      applique la marque active publiée par le serveur
+#                                   (module de marque blanche de la console)
 #
 #   full     menu de démarrage GRUB (thème, nom), écran de démarrage et d'arrêt
 #            Plymouth (aussi pour la phrase de passe des disques chiffrés),
@@ -40,10 +42,11 @@ if [ -r "$CONF" ]; then
   ENV_LABEL=$(sed -n 's/^ENV_LABEL="\(.*\)"$/\1/p' "$CONF"); SHELL_TMOUT=$(sed -n 's/^SHELL_TMOUT="\(.*\)"$/\1/p' "$CONF")
   SHELL_AUDIT=$(sed -n 's/^SHELL_AUDIT="\(.*\)"$/\1/p' "$CONF"); SHELL_AUDIT=${SHELL_AUDIT:-0}
   GRUB_TMO=$(sed -n 's/^GRUB_TMO="\(.*\)"$/\1/p' "$CONF")
+  m=$(sed -n 's/^BRAND_MODE="\(.*\)"$/\1/p' "$CONF"); [ "$m" = minimal ] && MODE=minimal
 fi
 while [ $# -gt 0 ]; do
   case "$1" in
-    apply|status|revert|refresh) ACTION=$1 ;;
+    apply|status|revert|refresh|sync) ACTION=$1 ;;
     --full) MODE=full ;;
     --minimal) MODE=minimal ;;
     --env-label) ENV_LABEL=$2; shift ;;
@@ -55,6 +58,58 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# ------------------------------------------------------------------ brand
+# The console's white-label module publishes the active brand in
+# <data>/branding/os/ (brand.env + boot images). That directory belongs to the
+# server's service account: the file is parsed line by line, never executed,
+# and every value is stripped of shell characters again here.
+B_PRODUCT=$PRODUCT B_SHORT=SENTINEL B_SUFFIX="AGENTIC · FIM" B_VENDOR="Optimium Nexus LLC"
+B_WELCOME="Appliance de surveillance d'intégrité des fichiers"
+B_NOTICE="ACCÈS RÉSERVÉ — système d'information soumis au secret bancaire. Toute connexion et toute action sont journalisées et surveillées. L'accès non autorisé est passible de poursuites (art. 323-1 et suivants du Code pénal)."
+B_PROMPT=SENTINEL B_PRIMARY="#22d3ee" B_SECONDARY="#a78bfa" B_PROFILE=base B_REV=0 B_CUSTOM=0 B_SUPPORT=""
+brand_dir() {
+  local d
+  d=$(sed -n 's/^SAF_DATA="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/sentinel-fim-server/server.env 2>/dev/null)
+  echo "${SAF_BRAND_OS_DIR:-${d:-/var/lib/sentinel-fim-server}/branding/os}"
+}
+BRAND_DIR=$(brand_dir)
+load_brand() {
+  local f=$BRAND_DIR/brand.env line k v
+  [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  [ "$(stat -c %s "$f")" -lt 16384 ] || { warn "marque publiée ignorée : fichier trop volumineux"; return 0; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in [A-Z_]*=\"*\") ;; *) continue ;; esac
+    k=${line%%=*}; v=${line#*=\"}; v=${v%\"}
+    v=${v//[\$\`\\\"]/}; v=${v:0:900}
+    case "$k" in
+      PRODUCT) [ -n "$v" ] && B_PRODUCT=$v ;;
+      SHORT) [ -n "$v" ] && B_SHORT=$v ;;
+      SUFFIX) B_SUFFIX=$v ;;
+      VENDOR) [ -n "$v" ] && B_VENDOR=$v ;;
+      WELCOME) [ -n "$v" ] && B_WELCOME=$v ;;
+      NOTICE) [ -n "$v" ] && B_NOTICE=$v ;;
+      PROMPT_LABEL) [ -n "$v" ] && B_PROMPT=$v ;;
+      PRIMARY) [[ $v =~ ^#[0-9a-fA-F]{6}$ ]] && B_PRIMARY=$v ;;
+      SECONDARY) [[ $v =~ ^#[0-9a-fA-F]{6}$ ]] && B_SECONDARY=$v ;;
+      SUPPORT) B_SUPPORT=$v ;;
+      BRAND_PROFILE) [[ $v =~ ^[a-z0-9-]{1,40}$ ]] && B_PROFILE=$v ;;
+      BRAND_REV) [[ $v =~ ^[0-9]{1,9}$ ]] && B_REV=$v ;;
+      BRAND_CUSTOM) [ "$v" = 1 ] && B_CUSTOM=1 ;;
+    esac
+  done <"$f"
+  PRODUCT=$B_PRODUCT
+}
+# brand image published by the server, if it is a regular file of sane size
+brand_img() { local f=$BRAND_DIR/$1; [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %s "$f")" -lt 5000000 ] && head -c 8 "$f" | grep -q PNG && echo "$f"; }
+# xterm 256-colour index of #RRGGBB, and the mix of two colours (t in 0..100)
+c6q() { if [ "$1" -lt 48 ]; then echo 0; elif [ "$1" -lt 115 ]; then echo 1; else echo $(( ($1 - 35) / 40 )); fi; }
+c256() { local h=${1#\#}
+  echo $(( 16 + 36 * $(c6q $((16#${h:0:2}))) + 6 * $(c6q $((16#${h:2:2}))) + $(c6q $((16#${h:4:2}))) )); }
+cmix() { local a=${1#\#} b=${2#\#} t=$3 i out="#"
+  for i in 0 2 4; do out+=$(printf '%02x' $(( (16#${a:$i:2} * (100 - t) + 16#${b:$i:2} * t) / 100 ))); done; echo "$out"; }
+spaced() { local LC_ALL=C.UTF-8 u; u=${1^^}; printf '%s' "$u" | LC_ALL=C.UTF-8 sed 's/./& /g;s/ $//'; }
+is_light() { local h=${1#\#}; [ $(( 2126 * 16#${h:0:2} + 7152 * 16#${h:2:2} + 722 * 16#${h:4:2} )) -gt 1400000 ]; }
 
 # ------------------------------------------------------------------ manifest
 # lines: file|PATH|existed(0/1)   mode|PATH|OCTAL   meta|KEY|VALUE
@@ -83,9 +138,24 @@ apply_release() {
   write /etc/sentinel-release <<EOF
 $PRODUCT Appliance${VER:+ $VER}
 Base : $(os_name)
-Éditeur : Optimium Nexus LLC
+Éditeur : $B_VENDOR
+Marque : $B_PROFILE (révision $B_REV)
 EOF
   ok "/etc/sentinel-release"
+}
+
+# brand values for the welcome message and the shell (read at each login)
+apply_brand_env() {
+  local i c LC_ALL=C.UTF-8
+  {
+    echo "# $PRODUCT — marque active (sentinel-fim-branding, depuis la console) : ne pas modifier"
+    printf 'B_PRODUCT=%q\nB_SHORT=%q\nB_SUFFIX=%q\nB_VENDOR=%q\nB_WELCOME=%q\nB_PROMPT=%q\nB_SUPPORT=%q\nB_PROFILE=%q\nB_REV=%q\n' \
+      "$B_PRODUCT" "$B_SHORT" "$B_SUFFIX" "$B_VENDOR" "$B_WELCOME" "$B_PROMPT" "$B_SUPPORT" "$B_PROFILE" "$B_REV"
+    for i in 1 2 3 4 5 6; do printf 'B_C%d=%d\n' "$i" "$(c256 "$(cmix "$B_PRIMARY" "$B_SECONDARY" $(( (i - 1) * 20 )))")"; done
+    printf 'B_ACCENT=%d\n' "$(c256 "$B_PRIMARY")"
+    if is_light "$B_PRIMARY"; then c=16; else c=231; fi
+    printf 'B_ON_ACCENT=%d\n' "$c"
+  } | write /etc/sentinel-fim-server/brand.env 0644
 }
 
 apply_conf() {
@@ -96,6 +166,7 @@ ENV_LABEL="$ENV_LABEL"
 SHELL_TMOUT="$SHELL_TMOUT"
 SHELL_AUDIT="$SHELL_AUDIT"
 GRUB_TMO="$GRUB_TMO"
+BRAND_MODE="$MODE"
 EOF
 }
 
@@ -104,30 +175,28 @@ apply_issue() {
   host=$(sed -n 's/^SAF_PUBLIC_HOST="\{0,1\}\([^",]*\).*/\1/p' /etc/sentinel-fim-server/server.env 2>/dev/null)
   url="https://${host:-$(hostname)}:$(sed -n 's/^SAF_LISTEN="\{0,1\}[^:]*:\([0-9]*\).*/\1/p' /etc/sentinel-fim-server/server.env 2>/dev/null || echo 8443)"
   # console (agetty escapes: \n host, \l tty, \4 IPv4, \d date, \t time)
+  local c=() i notice
+  for i in 0 1 2 3 4 5; do c+=("$(c256 "$(cmix "$B_PRIMARY" "$B_SECONDARY" $((i * 20)))")"); done
+  notice=$(printf '%s\n' "$B_NOTICE" | fold -s -w 88 | sed 's/ *$//; s/^/ /')
   write /etc/issue <<EOF
 
-\e[38;5;51m   ▄▄████▄▄   \e[0m  \e[1;97mS E N T I N E L\e[0m   \e[38;5;45mAGENTIC · FIM\e[0m
-\e[38;5;45m ██▀▀    ▀▀██ \e[0m  \e[38;5;245mAppliance de surveillance d'intégrité des fichiers${VER:+ · v$VER}\e[0m
-\e[38;5;39m ██  ▄██▄  ██ \e[0m
-\e[38;5;63m ██  ▀██▀  ██ \e[0m  \e[38;5;245mHôte\e[0m     \n  ·  \4
-\e[38;5;99m  ▀██▄  ▄██▀  \e[0m  \e[38;5;245mConsole\e[0m  $url
-\e[38;5;135m     ▀██▀     \e[0m  \e[38;5;245mBase\e[0m     $(os_short)  ·  \l  ·  \d \t
+\e[38;5;${c[0]}m   ▄▄████▄▄   \e[0m  \e[1;97m$(spaced "$B_SHORT")\e[0m   \e[38;5;${c[1]}m$B_SUFFIX\e[0m
+\e[38;5;${c[1]}m ██▀▀    ▀▀██ \e[0m  \e[38;5;245m$B_WELCOME${VER:+ · v$VER}\e[0m
+\e[38;5;${c[2]}m ██  ▄██▄  ██ \e[0m
+\e[38;5;${c[3]}m ██  ▀██▀  ██ \e[0m  \e[38;5;245mHôte\e[0m     \n  ·  \4
+\e[38;5;${c[4]}m  ▀██▄  ▄██▀  \e[0m  \e[38;5;245mConsole\e[0m  $url
+\e[38;5;${c[5]}m     ▀██▀     \e[0m  \e[38;5;245mBase\e[0m     $(os_short)  ·  \l  ·  \d \t
 
- \e[1;38;5;214mACCÈS RÉSERVÉ\e[0m — système d'information soumis au secret bancaire. Toute connexion
- et toute action sont journalisées et surveillées. L'accès non autorisé est passible de
- poursuites (art. 323-1 et suivants du Code pénal).
+\e[1;38;5;214m${notice}\e[0m
 
 EOF
   # SSH, before authentication (plain text)
-  write /etc/issue.net <<EOF
-******************************************************************************
-  SENTINEL-AGENTIC-FIM — Appliance de surveillance d'intégrité des fichiers
-  ACCÈS RÉSERVÉ aux personnes autorisées. Système d'information soumis au
-  secret bancaire : toute connexion et toute action sont journalisées et
-  surveillées. L'accès non autorisé est passible de poursuites
-  (art. 323-1 et suivants du Code pénal).
-******************************************************************************
-EOF
+  {
+    printf '%s\n' "******************************************************************************"
+    printf '  %s — %s\n' "$B_PRODUCT" "$B_WELCOME" | fold -s -w 78
+    printf '%s\n' "$B_NOTICE" | fold -s -w 76 | sed 's/ *$//; s/^/  /'
+    printf '%s\n' "******************************************************************************"
+  } | write /etc/issue.net
   ok "bannière avant connexion (console : /etc/issue, SSH : /etc/issue.net)"
   apply_ssh_banner
 }
@@ -225,6 +294,34 @@ apply_shell() {
   ok "invite du shell${ENV_LABEL:+ (environnement $ENV_LABEL)}, historique horodaté, raccourcis sfim$( [ "$SHELL_AUDIT" = 1 ] && echo ", journal des commandes")$( [ -n "$SHELL_TMOUT" ] && echo ", déconnexion après $SHELL_TMOUT s d'inactivité")"
 }
 
+# a brand activated or changed in the console reaches the system by itself
+apply_sync() {
+  [ -d /run/systemd/system ] || return 0
+  local exe=$SELF
+  [ -x /opt/sentinel-fim-server/current/sbin/sentinel-fim-branding ] && exe=/opt/sentinel-fim-server/current/sbin/sentinel-fim-branding
+  write /etc/systemd/system/sentinel-fim-branding-sync.service <<EOF
+[Unit]
+Description=$PRODUCT — application au système de la marque publiée par la console
+After=sentinel-fim-server.service
+[Service]
+Type=oneshot
+ExecStart=$exe sync
+EOF
+  write /etc/systemd/system/sentinel-fim-branding-sync.path <<EOF
+[Unit]
+Description=$PRODUCT — suivi de la marque publiée par la console
+[Path]
+PathChanged=$BRAND_DIR/brand.env
+Unit=sentinel-fim-branding-sync.service
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable -q sentinel-fim-branding-sync.path 2>/dev/null
+  systemctl start sentinel-fim-branding-sync.path 2>/dev/null || true
+  ok "marque de la console suivie : un changement est appliqué au système automatiquement"
+}
+
 apply_hostname() {
   has hostnamectl || return 0
   local old; old=$(hostnamectl --pretty 2>/dev/null || true)
@@ -261,6 +358,20 @@ apply_grub() {
   save_meta grub_theme "$th"
   install -d -m 0755 "$th"
   install -m 0644 "$SHARE"/grub/* "$th/"
+  # white label: background drawn by the console, or a neutral one with the
+  # brand's name written by GRUB itself
+  local bg neutral=0
+  if bg=$(brand_img grub-background.png); then install -m 0644 "$bg" "$th/background.png"
+  elif [ "$B_CUSTOM" = 1 ]; then install -m 0644 "$th/background-neutral.png" "$th/background.png"; neutral=1; fi
+  sed -i "s/#22d3ee/$B_PRIMARY/g" "$th/theme.txt"
+  if [ $neutral = 1 ]; then
+    cat >>"$th/theme.txt" <<EOF
+
++ label { left = 8% top = 42% width = 36% height = 34 align = "left" color = "#eef3ff" font = "DejaVu Sans Regular 24" text = "$(spaced "$B_SHORT")" }
++ label { left = 8% top = 42%+44 width = 36% height = 22 align = "left" color = "$B_PRIMARY" font = "DejaVu Sans Regular 14" text = "$B_SUFFIX" }
++ label { left = 8% top = 42%+78 width = 36% height = 22 align = "left" color = "#9fb0cf" font = "DejaVu Sans Regular 14" text = "$B_WELCOME" }
+EOF
+  fi
   local tmo=""
   [ -n "$GRUB_TMO" ] && tmo="GRUB_TIMEOUT_STYLE=menu
 GRUB_TIMEOUT=$GRUB_TMO"
@@ -338,9 +449,14 @@ apply_plymouth() {
   fi
   has dnf && { rpm -q plymouth-plugin-script >/dev/null 2>&1 || timeout 300 dnf -y -q install plymouth-plugin-script >/dev/null 2>&1 || true; }
   has apt-get && { dpkg -s plymouth-label >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive timeout 300 apt-get -y -qq install plymouth-label >/dev/null 2>&1 || true; }
-  local td=/usr/share/plymouth/themes/sentinel old
+  local td=/usr/share/plymouth/themes/sentinel old before after f
+  before=$(cat "$td"/* 2>/dev/null | sha256sum)
   install -d -m 0755 "$td"
   install -m 0644 "$SHARE"/plymouth/* "$td/"
+  if f=$(brand_img boot-logo.png); then install -m 0644 "$f" "$td/logo.png"; fi
+  if f=$(brand_img boot-wordmark.png); then install -m 0644 "$f" "$td/wordmark.png"
+  elif [ "$B_CUSTOM" = 1 ]; then install -m 0644 "$td/blank.png" "$td/wordmark.png"; fi
+  after=$(cat "$td"/* | sha256sum)
   save_meta plymouth_theme_dir "$td"
   old=$(plymouth-set-default-theme 2>/dev/null || true)
   [ "$old" = sentinel ] || save_meta plymouth_previous "${old:-}"
@@ -354,7 +470,9 @@ apply_plymouth() {
   save_file /etc/plymouth/plymouthd.conf
   printf '[Daemon]\nTheme=sentinel\nShowDelay=0\n' >/etc/plymouth/plymouthd.conf
   if has plymouth-set-default-theme; then plymouth-set-default-theme sentinel >/dev/null 2>&1 || true; fi
-  if rebuild_initramfs; then ok "écran de démarrage et d'arrêt Plymouth (thème sentinel, phrase de passe des disques chiffrés incluse)"
+  if [ "$before" = "$after" ] && [ "$old" = sentinel ] && [ "${ACTION:-}" = sync ]; then
+    ok "écran de démarrage Plymouth inchangé"
+  elif rebuild_initramfs; then ok "écran de démarrage et d'arrêt Plymouth (thème sentinel, phrase de passe des disques chiffrés incluse)"
   else warn "reconstruction de l'initramfs impossible : l'écran de démarrage sera pris en compte au prochain noyau"; fi
 }
 
@@ -379,7 +497,10 @@ do_revert() {
   local grub_touched=0 ply=0 line kind path val
   grep -q '^file|/etc/default/grub' "$MAN" && grub_touched=1
   [ -n "$(meta plymouth_theme_dir)" ] && ply=1
-  if [ -d /run/systemd/system ]; then systemctl disable -q --now sentinel-fim-welcome.timer 2>/dev/null || true; fi
+  if [ -d /run/systemd/system ]; then
+    systemctl disable -q --now sentinel-fim-welcome.timer 2>/dev/null || true
+    systemctl disable -q --now sentinel-fim-branding-sync.path 2>/dev/null || true
+  fi
   while IFS='|' read -r kind path val; do
     case "$kind" in
       file) if [ "$val" = 1 ]; then cp -a "$BK$path" "$path"; else rm -f "$path"; fi ;;
@@ -413,25 +534,37 @@ do_revert() {
 # ------------------------------------------------------------------ status
 do_status() {
   printf '%s%s — habillage du système%s\n' "$B" "$PRODUCT" "$N"
+  printf '  marque : %s (révision %s)%s\n' "$B_PROFILE" "$B_REV" "$( [ -f "$BRAND_DIR/brand.env" ] && echo ", publiée par la console" )"
   st() { if eval "$2"; then printf '  %s✓%s %s\n' "$G" "$N" "$1"; else printf '  %s·%s %s\n' "$Y" "$N" "$1"; fi; }
   st "fiche /etc/sentinel-release" "[ -f /etc/sentinel-release ]"
-  st "bannière console (/etc/issue)" "grep -q 'AGENTIC · FIM' /etc/issue 2>/dev/null"
+  st "bannière console (/etc/issue)" "grep -qF \"\$(spaced \"\$B_SHORT\")\" /etc/issue 2>/dev/null"
   st "bannière SSH avant authentification" "grep -rqsi '^\\s*Banner\\s\\+/etc/issue.net' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/"
   st "message d'accueil dynamique" "[ -x /usr/local/sbin/sentinel-fim-welcome ]"
   st "état partagé actualisé (minuterie)" "systemctl is-active -q sentinel-fim-welcome.timer 2>/dev/null"
   st "invite du shell" "[ -f /etc/profile.d/zz-sentinel-fim.sh ]"
+  st "marque de la console suivie (synchronisation)" "systemctl is-enabled -q sentinel-fim-branding-sync.path 2>/dev/null"
   st "menu GRUB (thème)" "c=\$(grub_cfg) && grep -q 'themes/sentinel/theme.txt' \"\$c\""
   st "écran de démarrage Plymouth" "grep -qs '^Theme=sentinel' /etc/plymouth/plymouthd.conf || readlink -f /usr/share/plymouth/themes/default.plymouth 2>/dev/null | grep -q sentinel"
   st "initramfs avec le thème" "{ has lsinitramfs && lsinitramfs \$(ls -1t /boot/initrd.img-* 2>/dev/null | head -1) 2>/dev/null | grep -q themes/sentinel; } || { has lsinitrd && lsinitrd 2>/dev/null | grep -q themes/sentinel; }"
   [ -f "$MAN" ] && printf '  sauvegardes : %s (%s entrée(s), « revert » pour tout retirer)\n' "$BK" "$(wc -l <"$MAN")"
 }
 
+load_brand
+if [ "$ACTION" = sync ]; then
+  # brand changed in the console (sentinel-fim-branding-sync.path): re-applied
+  # only where the system look was installed
+  [ "$(id -u)" -eq 0 ] || die "à exécuter en root"
+  [ -s "$MAN" ] || { ok "habillage du système non installé : marque publiée, rien à appliquer"; exit 0; }
+  printf '%s==>%s Marque « %s » (révision %s) appliquée au système\n' "$B" "$N" "$B_PROFILE" "$B_REV"
+  ACTION=sync
+fi
 case "$ACTION" in
-  apply)
+  apply|sync)
     [ "$(id -u)" -eq 0 ] || die "à exécuter en root"
     [ -d "$SHARE" ] || die "ressources introuvables ($SHARE)"
     install -d -m 0700 "$STATE" "$BK"; touch "$MAN"; chmod 0600 "$MAN"
-    apply_conf; apply_release; apply_issue; apply_motd; apply_shell; apply_hostname
+    apply_conf; apply_release; apply_brand_env; apply_issue; apply_motd; apply_shell; apply_hostname
+    [ "$ACTION" = apply ] && apply_sync
     if [ "$MODE" = full ]; then apply_grub; apply_plymouth; fi
     ok "habillage appliqué ; « sentinel-fim-server-setup branding revert » remet le système d'origine"
     ;;

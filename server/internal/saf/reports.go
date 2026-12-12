@@ -33,6 +33,7 @@ type reportData struct {
 	Baselines, BaselineHosts, Drift               int
 	Audit                                         AuditVerify
 	KeyFP, CAFP                                   string
+	Classif                                       template.CSS
 	Controls                                      []control
 	TopUnauth                                     []*Event
 	Changes                                       []*Change
@@ -63,9 +64,10 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 	days := clamp(qInt(r, "days", 30), 1, 400)
 	from := time.Now().AddDate(0, 0, -days)
 	loc := a.loc
-	d := reportData{Brand: a.Brand, Org: a.Settings().OrgName, Framework: fw, FrameworkName: frameworks[fw], User: actor(r),
+	d := reportData{Brand: a.brand(), Org: a.Settings().OrgName, Framework: fw, FrameworkName: frameworks[fw], User: actor(r),
 		Period: from.In(loc).Format("02/01/2006") + " — " + time.Now().In(loc).Format("02/01/2006"), Generated: time.Now().In(loc).Format("02/01/2006 15:04 MST"),
-		KeyFP: a.signFP, CAFP: a.caFP, Primary: template.CSS(a.Brand.Primary), Secondary: template.CSS(a.Brand.Secondary)}
+		KeyFP: a.signFP, CAFP: a.caFP, Primary: template.CSS(a.brand().Primary), Secondary: template.CSS(a.brand().Secondary),
+		Classif: template.CSS(nz(a.brand().ClassificationColor, "#b45309"))}
 
 	evs := a.Store.EventsCopy(func(e *Event) bool { return e.TS.After(from) }, 0)
 	for _, e := range evs {
@@ -258,9 +260,7 @@ func (a *App) apiReport(w http.ResponseWriter, r *http.Request) {
 	if n > 0 {
 		d.Score = score / n
 	}
-	if a.Brand.LogoSVG != "" {
-		d.Logo = template.HTML(a.Brand.LogoSVG)
-	}
+	d.Logo = a.reportLogo(d.Brand)
 	a.Audit(actor(r), clientIP(r), "report.generate", fw, d.Period)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:")
@@ -287,6 +287,7 @@ var reportTpl = template.Must(template.New("r").Funcs(template.FuncMap{
 		return map[string]string{"critical": "critique", "high": "élevée", "medium": "moyenne", "low": "faible"}[s]
 	},
 	"join": strings.Join,
+	"nz":   nz,
 	"stlabel": func(s string) string {
 		return map[string]string{"ok": "Conforme", "warn": "À renforcer", "ko": "Écart", "na": "Non applicable"}[s]
 	},
@@ -308,9 +309,14 @@ th{background:#f8fafc;font-size:8.5pt;text-transform:uppercase;letter-spacing:.0
 .note{font-size:8.5pt;color:#64748b;margin-top:26px;border-top:1px solid #e2e8f0;padding-top:10px}
 .sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:30px}.sign div{border-top:1px solid #94a3b8;padding-top:6px;font-size:9pt;color:#475569;height:60px}
 .print{position:fixed;top:14px;right:14px;background:{{.Primary}};color:#0f172a;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer}
-@media print{.print{display:none}.wrap{padding:0}}
+.brand img,.brand svg{height:34px;width:auto;max-width:220px;display:block;margin-bottom:6px}
+.classif{text-align:center;font-weight:700;letter-spacing:.12em;font-size:8.5pt;text-transform:uppercase;color:#fff;background:{{.Classif}};padding:4px;margin:-28px -28px 18px}
+.wmark{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:90pt;font-weight:800;color:rgba(15,23,42,.05);transform:rotate(-30deg);pointer-events:none;z-index:0;text-transform:uppercase}
+.footer{font-size:8.5pt;color:#475569;margin-top:10px;white-space:pre-line}
+@media print{.print{display:none}.wrap{padding:0}.classif{margin:0 0 18px}}
 </style></head><body><div class="wrap">
-<header><div class="brand">{{.Logo}}{{.Brand.Name}}<small>Rapport de conformité — intégrité des fichiers</small></div>
+{{if .Brand.Classification}}<div class="classif">{{.Brand.Classification}}</div>{{end}}{{if .Brand.ReportWatermark}}<div class="wmark">{{.Brand.ReportWatermark}}</div>{{end}}
+<header><div class="brand">{{.Logo}}{{.Brand.Name}}<small>{{if .Brand.ReportTitle}}{{.Brand.ReportTitle}}{{else}}Rapport de conformité — intégrité des fichiers{{end}}</small></div>
 <div class="meta">{{.Org}}<br>Généré le {{.Generated}} par {{.User}}</div></header>
 <h1>{{.FrameworkName}}</h1>
 <p class="meta">Période analysée : {{.Period}} · Référentiel : {{up .Framework}}</p>
@@ -354,5 +360,6 @@ th{background:#f8fafc;font-size:8.5pt;text-transform:uppercase;letter-spacing:.0
 <tr><th>Autorité TLS des agents (SHA-256)</th><td class="mono">{{.CAFP}}</td></tr>
 </table>
 <div class="sign"><div>Responsable de la sécurité des systèmes d'information</div><div>Auditeur / évaluateur</div></div>
-<p class="note">Document produit par {{.Brand.Name}} {{.Brand.Version}} — {{.Brand.Vendor}}. Les références signées peuvent être vérifiées de manière indépendante avec OpenSSL (export depuis la console, rubrique Références).</p>
+{{if .Brand.ReportFooter}}<p class="footer">{{.Brand.ReportFooter}}</p>{{end}}
+<p class="note">Document produit par {{.Brand.Name}} {{.Brand.Version}} — {{nz .Brand.LegalName .Brand.Vendor}}{{if .Brand.Copyright}} · {{.Brand.Copyright}}{{end}}. Les références signées peuvent être vérifiées de manière indépendante avec OpenSSL (export depuis la console, rubrique Références).</p>
 </div><button class="print" onclick="window.print()">Imprimer / PDF</button></body></html>`))

@@ -106,7 +106,7 @@ func verifyTOTP(secret, code string, lastStep int64, now time.Time) (int64, bool
 }
 
 func (a *App) otpauthURI(user, secret string) string {
-	issuer := a.Brand.Short
+	issuer := a.brand().MFAIssuerName()
 	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
 		url.PathEscape(issuer), url.PathEscape(user), secret, url.QueryEscape(issuer))
 }

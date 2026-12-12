@@ -78,6 +78,7 @@ SAF.icon = {
   play: I('<path d="M5 3l14 9-14 9z"/>'),
   lock: I('<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
   file: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
+  brush: I('<path d="M9.06 11.9 17.2 3.8a2.1 2.1 0 0 1 3 3l-8.13 8.12"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>'),
   shield: I('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
   radar: I('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>'),
   linux: I('<path d="M12 2c-2 0-3 2-3 4.5S8 11 7 13s-3 4-2 6 3 1 4 2 2 1 3 1 2 0 3-1 3 0 4-2-1-4-2-6-2-4-2-6.5S14 2 12 2z"/><circle cx="10.5" cy="7" r=".6"/><circle cx="13.5" cy="7" r=".6"/>'),
@@ -89,7 +90,46 @@ SAF.icon = {
   clock: I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   apple: I('<path d="M16.5 13c0-2.6 2.1-3.4 2.2-3.5-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.4-.9C5.8 7.6 4 8.8 4 12.5c0 3.4 2.4 8 4.6 8 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c2 0 3.4-3.6 3.8-4.8-2.2-.9-1.9-2.7-1.9-2.7zM14.3 5.6c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/>'),
 };
-SAF.logo = () => `<svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--pri)"/><stop offset="1" stop-color="var(--sec)"/></linearGradient></defs><path d="M32 3 56 13v18c0 15-10 25-24 30C18 56 8 46 8 31V13z" fill="rgba(6,10,20,.9)" stroke="url(#lg)" stroke-width="3.5"/><circle cx="32" cy="31" r="10" fill="none" stroke="url(#lg)" stroke-width="3"/><circle cx="32" cy="31" r="3.4" fill="var(--pri)"><animate attributeName="r" values="3.4;5;3.4" dur="2.4s" repeatCount="indefinite"/></circle><path d="M32 13v6M32 43v6M14 31h6M44 31h6" stroke="url(#lg)" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+SAF.shield = () => `<svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--pri)"/><stop offset="1" stop-color="var(--sec)"/></linearGradient></defs><path d="M32 3 56 13v18c0 15-10 25-24 30C18 56 8 46 8 31V13z" fill="rgba(var(--shade-rgb),.9)" stroke="url(#lg)" stroke-width="3.5"/><circle cx="32" cy="31" r="10" fill="none" stroke="url(#lg)" stroke-width="3"/><circle cx="32" cy="31" r="3.4" fill="var(--pri)"><animate attributeName="r" values="3.4;5;3.4" dur="2.4s" repeatCount="indefinite"/></circle><path d="M32 13v6M32 43v6M14 31h6M44 31h6" stroke="url(#lg)" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+SAF.logo = () => {
+  const u = SAF.state.brand?.asset_urls?.logo;
+  if (u) return `<img class="brand-logo" src="${esc(u)}" alt="">`;
+  if (SAF.state.brand?.logo_svg) return `<span class="brand-logo">${SAF.state.brand.logo_svg}</span>`;
+  return SAF.shield();
+};
+/* ---------- white label: apply a brand to the page ---------- */
+SAF.applyBrand = function (b) {
+  SAF.state.brand = b;
+  const d = document.documentElement;
+  const theme = b.theme === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : b.theme || "dark";
+  d.dataset.theme = theme;
+  d.dataset.density = b.density || "comfortable";
+  d.dataset.backdrop = b.backdrop || "animated";
+  d.dataset.motion = b.no_motion ? "off" : "on";
+  const fav = document.querySelector('link[rel=icon]');
+  if (fav) fav.href = "/brand/favicon?r=" + (b.rev || 0);
+  SAF.nav.forEach((n) => {
+    if (!n.id) return;
+    if (n.label0 === undefined) n.label0 = n.label;
+    n.label = (b.nav_labels && b.nav_labels[n.id]) || n.label0;
+  });
+  SAF.setTitle();
+};
+SAF.setTitle = function (page) {
+  const b = SAF.state.brand || {};
+  if (page !== undefined) SAF._page = page;
+  const fmt = b.window_title || "{page} · {name}";
+  document.title = SAF._page ? fmt.replace("{page}", SAF._page).replace("{name}", b.name || "").replace("{short}", b.short || "").replace(/^\s*·\s*|\s*·\s*$/g, "") : b.name || "";
+};
+SAF.cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#22d3ee";
+SAF.brandLinks = function (b) {
+  const l = [];
+  if (b.support_url) l.push(`<a href="${esc(b.support_url)}" target="_blank" rel="noopener">Assistance</a>`);
+  if (b.help_url) l.push(`<a href="${esc(b.help_url)}" target="_blank" rel="noopener">Aide</a>`);
+  if (b.privacy_url) l.push(`<a href="${esc(b.privacy_url)}" target="_blank" rel="noopener">Confidentialité</a>`);
+  if (b.terms_url) l.push(`<a href="${esc(b.terms_url)}" target="_blank" rel="noopener">Conditions</a>`);
+  return l.join(" · ");
+};
 SAF.plat = (p) => `<span class="plat">${SAF.icon[p === "windows" ? "windows" : p === "darwin" ? "apple" : p === "web" ? "card" : "linux"]}${esc(p === "windows" ? "Windows" : p === "darwin" ? "macOS" : p === "web" ? "Page web" : "Linux")}</span>`;
 
 /* ---------- API ---------- */
@@ -236,6 +276,7 @@ SAF.nav = [
   { id: "profils", label: "Profils FIM", icon: "profile" },
   { id: "regles", label: "Règles de détection", icon: "rules" },
   { id: "deploiement", label: "Déploiement", icon: "deploy", role: "analyst" },
+  { id: "marque", label: "Marque blanche", icon: "brush", role: "admin" },
   { id: "parametres", label: "Paramètres", icon: "settings", role: "admin" },
 ];
 
@@ -249,6 +290,7 @@ SAF.route = function () {
   const item = SAF.nav.find((n) => n.id === page) || {};
   $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.id === page));
   $("#ptitle").textContent = item.label || "";
+  SAF.setTitle(item.label || "");
   $("#pcrumb").textContent = SAF.state.brand?.short || "";
   SAF.listeners.clear();
   ["_al", "_rt", "_ad", "_bl"].forEach((k) => clearTimeout(SAF[k]));
@@ -267,18 +309,19 @@ SAF.renderShell = function () {
     b = SAF.state.brand;
   const nav = SAF.nav
     .filter((n) => !n.role || SAF.can(n.role))
-    .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}${n.badge2 ? `<span class="badge" id="nav-badge2" style="background:var(--sec);box-shadow:0 0 12px rgba(167,139,250,.6)" hidden></span>` : ""}</a>`))
+    .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}${n.badge2 ? `<span class="badge" id="nav-badge2" style="background:var(--sec);box-shadow:0 0 12px rgba(var(--sec-rgb),.6)" hidden></span>` : ""}</a>`))
     .join("");
   const initials = ((me.name || me.username).match(/\p{L}+/gu) || ["?"]).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
   $("#root").innerHTML = `<div class="app" id="app">
-    <aside class="side"><div class="logo">${SAF.logo()}<div class="wm">${esc(b.short)}<small>AGENTIC · FIM</small></div></div>
+    <aside class="side"><div class="logo">${b.asset_urls?.logo_wide ? `<img class="brand-wide" src="${esc(b.asset_urls.logo_wide)}" alt="${esc(b.name)}">` : `${SAF.logo()}<div class="wm">${esc(b.short)}${b.suffix ? `<small>${esc(b.suffix)}</small>` : ""}</div>`}</div>
       <nav class="nav">${nav}</nav>
-      <div class="side-foot"><button class="icon-btn" id="collapse" title="Réduire le menu">${SAF.icon.menu}</button><span class="lbl hint">v${esc(b.version)}</span></div></aside>
+      <div class="side-foot"><button class="icon-btn" id="collapse" title="Réduire le menu">${SAF.icon.menu}</button><span class="lbl hint">${b.footer ? esc(b.footer) + " · " : ""}${b.hide_version ? "" : "v" + esc(b.version)}</span></div></aside>
     <main class="main"><header class="top"><div><h1 id="ptitle"></h1><div class="crumb" id="pcrumb"></div></div>
       <div class="search" id="open-palette">${SAF.icon.search}<span>Rechercher un hôte, une alerte, une page…</span><kbd>Ctrl K</kbd></div>
+      ${b.classification ? `<div class="classif" title="Classification">${esc(b.classification)}</div>` : ""}
       <div class="live off" id="live"><i></i><span>FLUX</span></div>
       <div class="user" id="usermenu"><div class="avatar">${esc(initials)}</div><div class="nm">${esc(me.name || me.username)}<small>${esc(ROLE_FR[me.role] || me.role)}</small></div></div>
-    </header><div class="content" id="content"></div></main></div>`;
+    </header>${b.banner ? `<div class="brand-banner ${esc(b.banner_level || "info")}">${SAF.icon[b.banner_level === "crit" ? "alert" : "shield"] || ""}<span>${esc(b.banner)}</span></div>` : ""}<div class="content" id="content"></div></main></div>`;
   $("#collapse").addEventListener("click", () => {
     $("#app").classList.toggle("collapsed");
     try { localStorage.setItem("saf.collapsed", $("#app").classList.contains("collapsed") ? "1" : ""); } catch (e) {}
@@ -286,6 +329,10 @@ SAF.renderShell = function () {
   try { if (localStorage.getItem("saf.collapsed")) $("#app").classList.add("collapsed"); } catch (e) {}
   $("#open-palette").addEventListener("click", () => SAF.palette());
   $("#usermenu").addEventListener("click", () => SAF.userMenu());
+  if (SAF.preview) {
+    location.hash = "#/dashboard";
+    return SAF.route();
+  }
   SAF.connectStream();
   SAF.refreshBadge();
   SAF.refreshApprovals();
@@ -393,22 +440,42 @@ SAF.palette = async function () {
 };
 
 /* ---------- login ---------- */
+SAF.loginHTML = function (b, preview) {
+  const foot = [b.hide_vendor ? "" : esc(b.vendor || ""), b.hide_version ? "" : "v" + esc(b.version || ""), esc(b.copyright || "")].filter(Boolean).join(" · ");
+  const links = SAF.brandLinks(b);
+  const card = `<div class="panel card">
+    ${b.login_layout === "split" ? "" : `<div class="rings"><span></span><span></span><span></span>${SAF.logo()}</div>`}
+    <h1>${esc(b.login_title || b.name || "")}</h1><div class="tag">${esc(b.login_subtitle || b.tagline || "")}</div>
+    <form id="${preview ? "lfp" : "lf"}"><label class="f">Identifiant<input class="input" name="u" autocomplete="username" ${preview ? "disabled" : "required"}></label>
+    <label class="f">Mot de passe<input class="input" type="password" name="p" autocomplete="current-password" ${preview ? "disabled" : "required"}></label>
+    ${b.login_notice ? `<div class="login-notice">${esc(b.login_notice)}</div>${b.login_notice_ack ? `<label class="ack"><input type="checkbox" ${preview ? "" : 'id="lack"'}> J'ai lu et j'accepte ces conditions d'accès</label>` : ""}` : ""}
+    <div class="err" id="${preview ? "lerrp" : "lerr"}"></div><button class="btn pri" style="justify-content:center;padding:11px" ${preview ? 'type="button"' : ""}>${SAF.icon.lock} ${esc(b.login_button || "Connexion sécurisée")}</button></form>
+    ${preview ? "" : `<div id="ssob" hidden><div class="sso-sep"><span>ou</span></div><a class="btn sso" href="/api/auth/sso/login" style="justify-content:center;padding:11px;width:100%">${SAF.icon.shield} <span id="ssol"></span></a></div>`}
+    <div class="foot">${foot}${links ? `<div class="links">${links}</div>` : ""}</div></div>`;
+  if (b.login_layout === "split")
+    return `<div class="login split"><div class="login-hero"><div class="hero-logo">${b.asset_urls?.logo_wide ? `<img src="${esc(b.asset_urls.logo_wide)}" alt="">` : SAF.logo()}</div>
+      <div class="hero-name">${esc(b.short || b.name || "")}</div>${b.suffix ? `<div class="hero-suffix">${esc(b.suffix)}</div>` : ""}<p>${esc(b.tagline || "")}</p>
+      ${b.classification ? `<div class="classif">${esc(b.classification)}</div>` : ""}</div>${card}</div>`;
+  return `<div class="login">${card}</div>`;
+};
+
 SAF.renderLogin = function () {
   if (SAF.es) SAF.es.close();
   const b = SAF.state.brand || {};
   $("#modal-root").innerHTML = "";
-  $("#root").innerHTML = `<div class="login"><div class="panel card">
-    <div class="rings"><span></span><span></span><span></span>${SAF.logo()}</div>
-    <h1>${esc(b.name || "")}</h1><div class="tag">${esc(b.tagline || "")}</div>
-    <form id="lf"><label class="f">Identifiant<input class="input" name="u" autocomplete="username" required></label>
-    <label class="f">Mot de passe<input class="input" type="password" name="p" autocomplete="current-password" required></label>
-    <div class="err" id="lerr"></div><button class="btn pri" style="justify-content:center;padding:11px">${SAF.icon.lock} Connexion sécurisée</button></form>
-    <div id="ssob" hidden><div class="sso-sep"><span>ou</span></div><a class="btn sso" href="/api/auth/sso/login" style="justify-content:center;padding:11px;width:100%">${SAF.icon.shield} <span id="ssol"></span></a></div>
-    <div class="foot">${esc(b.vendor || "")} · v${esc(b.version || "")}</div></div></div>`;
+  $("#root").innerHTML = SAF.loginHTML(b);
+  const ack = $("#lack");
+  if (ack) {
+    const btn = $("#lf button.pri");
+    const sync = () => (btn.disabled = !ack.checked);
+    ack.addEventListener("change", sync);
+    sync();
+  }
   $("#lf").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target;
     $("#lerr").textContent = "";
+    if ($("#lack") && !$("#lack").checked) return;
     try {
       const r = await SAF.api("POST", "/api/auth/login", { username: f.u.value, password: f.p.value });
       if (r.mfa_required) return SAF.mfaStep(r.mfa_token);
@@ -464,7 +531,7 @@ SAF.mfaSetup = async function (forced) {
   SAF.modal({
     title: forced ? "Authentification à deux facteurs obligatoire" : "Activer l'authentification à deux facteurs",
     body: `<div class="form"><p class="hint" style="margin:0">PCI DSS 8.4.2 impose une authentification multifacteur. Scannez ce code avec votre application (Microsoft Authenticator, Google Authenticator, FreeOTP, Okta Verify…).</p>
-      ${d.qr_svg ? `<div style="display:grid;place-items:center"><div style="background:#fff;padding:10px;border-radius:14px;box-shadow:0 0 30px rgba(34,211,238,.25)">${d.qr_svg}</div></div>` : ""}
+      ${d.qr_svg ? `<div style="display:grid;place-items:center"><div style="background:#fff;padding:10px;border-radius:14px;box-shadow:0 0 30px rgba(var(--pri-rgb),.25)">${d.qr_svg}</div></div>` : ""}
       <p class="hint" style="margin:0">Impossible de scanner ? Choisissez « Saisir une clé de configuration » et entrez :</p>
       <div class="copy" style="font-size:16px;letter-spacing:.12em;text-align:center">${esc(grp)}<button class="icon-btn" data-copy="${esc(d.secret)}">${SAF.icon.copy}</button></div>
       <div class="hint">Type : basé sur le temps · 6 chiffres · 30 secondes · compte : ${esc(SAF.state.me?.username || "")}. <a href="${esc(d.uri)}">Ouvrir dans l'application</a> (mobile).</div>

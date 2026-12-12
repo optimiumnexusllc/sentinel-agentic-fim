@@ -102,7 +102,7 @@ func (a *App) TetragonPolicy(h *Host) string {
 	}
 
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "# Généré par %s %s — %s\n# Hôte : %s — ne pas modifier à la main.\n", a.Brand.Name, Version, time.Now().UTC().Format(time.RFC3339), h.Hostname)
+	fmt.Fprintf(&sb, "# Généré par %s %s — %s\n# Hôte : %s — ne pas modifier à la main.\n", a.brand().Name, Version, time.Now().UTC().Format(time.RFC3339), h.Hostname)
 	sb.WriteString("apiVersion: cilium.io/v1alpha1\nkind: TracingPolicy\nmetadata:\n  name: \"sentinel-fim\"\nspec:\n  kprobes:\n")
 	// Writes through write(2)/writev (MAY_WRITE = 0x02) + sensitive reads (MAY_READ = 0x04).
 	sb.WriteString("  - call: \"security_file_permission\"\n    syscall: false\n    return: true\n    args:\n    - index: 0\n      type: \"file\"\n    - index: 1\n      type: \"int\"\n    returnArg:\n      index: 0\n      type: \"int\"\n    selectors:\n")

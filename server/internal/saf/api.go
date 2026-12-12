@@ -28,7 +28,11 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"status": "ok", "version": Version})
 	})
-	mux.HandleFunc("GET /api/brand", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Brand) })
+	mux.HandleFunc("GET /api/brand", a.apiBrand)
+	mux.HandleFunc("GET /brand/theme.css", a.brandThemeCSS)
+	mux.HandleFunc("GET /brand/favicon", a.brandFavicon)
+	mux.HandleFunc("GET /brand/manifest.webmanifest", a.brandManifest)
+	mux.HandleFunc("GET /brand/a/{file}", a.brandAsset)
 	mux.HandleFunc("POST /api/auth/login", a.apiLogin)
 	mux.HandleFunc("POST /api/auth/mfa", a.apiLoginMFA)
 	mux.HandleFunc("GET /api/auth/sso", a.apiSSOInfo)
@@ -134,6 +138,16 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/audit/verify", a.auth(R, a.apiAuditVerify))
 	mux.HandleFunc("GET /api/audit/export", a.auth(R, a.apiAuditExport))
 
+	mux.HandleFunc("GET /api/branding", a.auth(D, a.apiBranding))
+	mux.HandleFunc("POST /api/branding/profiles", a.auth(D, a.apiBrandingCreate))
+	mux.HandleFunc("PUT /api/branding/profiles/{id}", a.auth(D, a.apiBrandingSave))
+	mux.HandleFunc("DELETE /api/branding/profiles/{id}", a.auth(D, a.apiBrandingDelete))
+	mux.HandleFunc("POST /api/branding/activate", a.auth(D, a.apiBrandingActivate))
+	mux.HandleFunc("POST /api/branding/rollback", a.auth(D, a.apiBrandingRollback))
+	mux.HandleFunc("POST /api/branding/assets", a.auth(D, a.apiBrandingAsset))
+	mux.HandleFunc("POST /api/branding/validate", a.auth(D, a.apiBrandingValidate))
+	mux.HandleFunc("GET /api/branding/export", a.auth(D, a.apiBrandingExport))
+	mux.HandleFunc("POST /api/branding/import", a.auth(D, a.apiBrandingImport))
 	mux.HandleFunc("GET /api/settings", a.auth(D, a.apiSettings))
 	mux.HandleFunc("PUT /api/settings", a.auth(D, a.apiSettingsSave))
 	mux.HandleFunc("POST /api/settings/test-webhook", a.auth(D, a.apiTestWebhook))
@@ -159,6 +173,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/local/join", a.local(a.apiLocalJoin))
 	mux.HandleFunc("GET /api/local/agents", a.local(a.apiLocalAgents))
 	mux.HandleFunc("GET /api/local/summary", a.local(a.apiLocalSummary))
+	mux.HandleFunc("GET /api/local/brand", a.local(a.apiLocalBrandList))
+	mux.HandleFunc("GET /api/local/brand/export", a.local(a.apiLocalBrandExport))
+	mux.HandleFunc("POST /api/local/brand/import", a.local(a.apiLocalBrandImport))
+	mux.HandleFunc("POST /api/local/brand/activate", a.local(a.apiLocalBrandActivate))
 	mux.HandleFunc("GET /api/groups", a.auth(R, a.apiGroups))
 	mux.HandleFunc("GET /api/approvals", a.auth(R, a.apiApprovals))
 	mux.HandleFunc("GET /api/hashes", a.auth(R, a.apiHashes))
@@ -215,10 +233,16 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
+		// the console page may be framed by itself only for the live preview of
+		// the white-label editor (/?wlpreview); everything else is never framed
+		frame, xfo := "'none'", "DENY"
+		if r.URL.Path == "/" && r.URL.Query().Has("wlpreview") {
+			frame, xfo = "'self'", "SAMEORIGIN"
+		}
+		h.Set("X-Frame-Options", xfo)
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+frame+"; base-uri 'none'; form-action 'self'")
 		if !a.Cfg.DevInsecure {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
@@ -2065,7 +2089,7 @@ func (a *App) installScript(name string) http.HandlerFunc {
 		}
 		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
 		rep := strings.NewReplacer("{{SERVER_HOST}}", host, "{{SERVER_PORT}}", nz(port, "443"), "{{CA_SHA256}}", a.caFP,
-			"{{BRAND}}", a.Brand.Name, "{{AGENT}}", a.Brand.AgentName, "{{VERSION}}", Version)
+			"{{BRAND}}", a.brand().Name, "{{AGENT}}", a.brand().AgentName, "{{VERSION}}", Version)
 		// the file carries a UTF-8 BOM so that Windows PowerShell 5.1 reads it
 		// correctly when saved and run locally; served text has none (iex)
 		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))

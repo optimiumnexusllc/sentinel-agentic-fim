@@ -78,12 +78,15 @@ func (a *App) notify(al *Alert) {
 			continue
 		}
 		var body any
-		text := fmt.Sprintf("[%s] %s — %s\n%s\nHôte : %s · Chemin : %s · Risque : %d/100\n%s", strings.ToUpper(al.Severity), a.Brand.Name, al.Title, summary, al.Hostname, al.Path, al.Risk, link)
+		text := fmt.Sprintf("[%s] %s — %s\n%s\nHôte : %s · Chemin : %s · Risque : %d/100\n%s", strings.ToUpper(al.Severity), a.brand().NotifyName(), al.Title, summary, al.Hostname, al.Path, al.Risk, link)
+		if sig := strings.TrimSpace(a.brand().EmailSignature); sig != "" {
+			text += "\n—\n" + sig
+		}
 		switch wh.Kind {
 		case "slack", "teams":
 			body = map[string]any{"text": text}
 		default:
-			body = map[string]any{"source": a.Brand.Name, "alert": al, "link": link}
+			body = map[string]any{"source": a.brand().NotifyName(), "alert": al, "link": link}
 		}
 		b, _ := json.Marshal(body)
 		resp, err := httpClient.Post(wh.URL, "application/json", bytes.NewReader(b))
@@ -110,7 +113,7 @@ func (a *App) syslogCEF(al *Alert, st *Settings) {
 	sev := map[string]int{"low": 3, "medium": 5, "high": 8, "critical": 10}[al.Severity]
 	host, _ := os.Hostname()
 	cef := fmt.Sprintf("CEF:0|%s|%s|%s|%s|%s|%d|rt=%d dhost=%s filePath=%s cs1Label=mitre cs1=%s cn1Label=risk cn1=%d cs2Label=status cs2=%s externalId=%s",
-		cefHdr(a.Brand.Vendor), cefHdr(a.Brand.Name), Version, cefHdr(strings.Join(al.Rules, ",")), cefHdr(al.Title), sev,
+		cefHdr(a.brand().CEFVendorName()), cefHdr(a.brand().CEFProductName()), Version, cefHdr(strings.Join(al.Rules, ",")), cefHdr(al.Title), sev,
 		al.CreatedAt.UnixMilli(), cefEsc(al.Hostname), cefEsc(al.Path), cefEsc(strings.Join(al.Mitre, ",")), al.Risk, al.Status, al.ID)
 	msg := fmt.Sprintf("<%d>1 %s %s %s - - - %s", 8*4+4, time.Now().UTC().Format(time.RFC3339), host, "sentinel-fim", cef)
 	proto := nz(st.SyslogProto, "udp")

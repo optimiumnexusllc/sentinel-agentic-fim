@@ -166,7 +166,7 @@ func (a *App) signBaseline(b *Baseline) {
 		b.Version = 1
 	}
 	manifest := map[string]any{
-		"format": "saf-baseline/2", "issuer": a.Brand.Name, "baseline_id": b.ID, "name": b.Name, "version": b.Version,
+		"format": "saf-baseline/2", "issuer": a.brand().Name, "baseline_id": b.ID, "name": b.Name, "version": b.Version,
 		"parent_id": b.ParentID, "parent_manifest_sha256": b.ParentSHA256,
 		"host":       map[string]string{"id": b.HostID, "hostname": b.Hostname, "host_identifier": hid},
 		"profile_id": b.ProfileID, "created_at": b.CreatedAt.Format(time.RFC3339), "created_by": b.CreatedBy,
@@ -506,7 +506,7 @@ Résultat attendu : "Signature Verified Successfully".
 Contrôle de l'empreinte :
 
   sha256sum manifest.json
-`, a.Brand.Name, b.ID, b.Hostname, len(b.Items), b.ManifestSHA256, a.signFP)))
+`, a.brand().Name, b.ID, b.Hostname, len(b.Items), b.ManifestSHA256, a.signFP)))
 	if err := zw.Close(); err != nil {
 		return nil, err
 	}

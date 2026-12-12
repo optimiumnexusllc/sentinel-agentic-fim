@@ -43,9 +43,12 @@ fi
 [ -r "$CONF" ] && . "$CONF"
 # shellcheck disable=SC1090
 [ -r "$SUMMARY" ] && . "$SUMMARY"
+# shellcheck disable=SC1091
+[ -r /etc/sentinel-fim-server/brand.env ] && . /etc/sentinel-fim-server/brand.env   # marque active (console)
 ENV_LABEL=${ENV_LABEL:-}
 if [ -t 1 ] && [ "${NO_COLOR:-}" = "" ]; then
-  r=$'\e[0m' b=$'\e[1m' d=$'\e[2m' c1=$'\e[38;5;51m' c2=$'\e[38;5;45m' c3=$'\e[38;5;39m' c4=$'\e[38;5;63m' c5=$'\e[38;5;99m' c6=$'\e[38;5;135m'
+  r=$'\e[0m' b=$'\e[1m' d=$'\e[2m'
+  c1=$'\e[38;5;'${B_C1:-51}m c2=$'\e[38;5;'${B_C2:-45}m c3=$'\e[38;5;'${B_C3:-39}m c4=$'\e[38;5;'${B_C4:-63}m c5=$'\e[38;5;'${B_C5:-99}m c6=$'\e[38;5;'${B_C6:-135}m
   g=$'\e[38;5;42m' y=$'\e[38;5;214m' red=$'\e[38;5;203m' w=$'\e[38;5;255m' m=$'\e[38;5;245m'
 else r='' b='' d='' c1='' c2='' c3='' c4='' c5='' c6='' g='' y='' red='' w='' m=''; fi
 
@@ -88,8 +91,10 @@ if [ -n "$ENV_LABEL" ]; then
 fi
 
 printf '\n'
-printf '   %s   ▄▄████▄▄   %s  %s%sS E N T I N E L%s   %sAGENTIC · FIM%s  %s%s%s%s\n' "$c1" "$r" "$b" "$w" "$r" "$c2" "$r" "$m" "${ver:+v$ver}" "$r" "$label"
-printf '   %s ██▀▀    ▀▀██ %s  %sAppliance de surveillance d'"'"'intégrité des fichiers%s\n' "$c2" "$r" "$m" "$r"
+wm=${B_SHORT:-SENTINEL}; wm=$(LC_ALL=C.UTF-8 bash -c 'printf %s "${1^^}"' _ "$wm" | LC_ALL=C.UTF-8 sed 's/./& /g;s/ $//')
+printf '   %s   ▄▄████▄▄   %s  %s%s%s%s   %s%s%s  %s%s%s%s\n' "$c1" "$r" "$b" "$w" "$wm" "$r" "$c2" "${B_SUFFIX-AGENTIC · FIM}" "$r" "$m" "${ver:+v$ver}" "$r" "$label"
+desc="Appliance de surveillance d'intégrité des fichiers"
+printf '   %s ██▀▀    ▀▀██ %s  %s%s%s\n' "$c2" "$r" "$m" "${B_WELCOME:-$desc}" "$r"
 printf '   %s ██  ▄██▄  ██ %s\n' "$c3" "$r"
 printf '   %s ██  ▀██▀  ██ %s  %sHôte%s        %s%s%s  %s%s%s\n' "$c4" "$r" "$m" "$r" "$b" "$host" "$r" "$d" "$ip" "$r"
 printf '   %s  ▀██▄  ▄██▀  %s  %sSystème%s     %s · noyau %s · en marche depuis %s\n' "$c5" "$r" "$m" "$r" "${PRETTY_NAME:-Linux}" "$(uname -r | cut -d- -f1)" "${up:-?}"
@@ -100,4 +105,6 @@ printf '   %sAgents%s       %s   %sAgent local%s  %s\n' "$m" "$r" "$agents" "$m"
 printf '   %sAlertes%s      %s\n' "$m" "$r" "$alerts"
 printf '   %sSauvegarde%s   %s\n' "$m" "$r" "$(ago "${SAF_LAST_BACKUP:-0}")"
 printf '\n   %ssfim status · sfim agents · sfim deploy HÔTE · sfim backup · sfim-logs%s\n' "$d" "$r"
-printf '   %sAccès réservé aux personnes autorisées ; toute action est journalisée.%s\n\n' "$d" "$r"
+printf '   %sAccès réservé aux personnes autorisées ; toute action est journalisée.%s\n' "$d" "$r"
+[ -n "${B_SUPPORT:-}" ] && printf '   %sAssistance : %s%s\n' "$d" "$B_SUPPORT" "$r"
+printf '\n'

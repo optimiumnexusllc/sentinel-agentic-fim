@@ -108,10 +108,48 @@ jobs:
           $S -tt "exit" 2>&1 | tee motd.log || true
           grep -q "AGENTIC" motd.log
           $S "grep -c themes/sentinel /boot/grub/grub.cfg; sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -c themes/sentinel"
+      - name: Marque blanche (pack importé et activé, console, système, redémarrage filmé)
+        run: |
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
+          M=~/vm/mon.sock
+          python3 tools/e2e/make-brand-pack.py /tmp/pack.json /tmp/packimg
+          scp -P 2222 -i ~/vm/key -o StrictHostKeyChecking=no /tmp/pack.json operateur@localhost:/tmp/pack.json
+          $S "sudo sentinel-fim-server-setup brand import /tmp/pack.json --activate" | tee brand.log
+          grep -q "profil « banque-a »" brand.log
+          $S "sudo sentinel-fim-server-setup brand" | tee brands.log
+          grep -Eq '^\*  +banque-a ' brands.log
+          # console: brand, theme, assets
+          curl -fsk https://localhost:8443/api/brand | tee api-brand.json | grep -q '"name":"VIGIE Banque A"'
+          curl -fsk https://localhost:8443/brand/theme.css | grep -q -- '--pri:#2563eb'
+          curl -fsk -o /dev/null -w '%{http_code} %{content_type}\n' https://localhost:8443/brand/favicon -L | grep -q '^200 image/svg'
+          # system: applied by the sentinel-fim-branding-sync path unit, without any command
+          for i in $(seq 60); do $S "grep -q 'V I G I E' /etc/issue" && break; sleep 3; done
+          for i in $(seq 120); do [ "$($S systemctl is-active sentinel-fim-branding-sync.service)" = activating ] || break; sleep 3; done
+          $S "sudo journalctl -u sentinel-fim-branding-sync --no-pager -o cat | tail -15"
+          $S "grep -q 'V I G I E' /etc/issue && grep -q 'VIGIE Banque A' /etc/issue.net && grep -q '^B_PROMPT=VIGIE' /etc/sentinel-fim-server/brand.env && grep -q 'banque-a' /etc/sentinel-release"
+          $S "sudo cmp /var/lib/sentinel-fim-server/branding/os/grub-background.png /boot/grub/themes/sentinel/background.png"
+          $S "sudo cmp /var/lib/sentinel-fim-server/branding/os/boot-logo.png /usr/share/plymouth/themes/sentinel/logo.png"
+          $S "grep -q 'VIGIE Banque A' /boot/grub/grub.cfg && sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel/wordmark.png"
+          $S "sudo sentinel-fim-server-setup branding status" | tee branding2.log
+          grep -q "marque : banque-a" branding2.log
+          # reboot with the new brand: GRUB background and boot logo of the pack on screen
+          $S "sudo systemctl reboot" || true
+          python3 tools/e2e/qmon.py $M film ~/shots/brand-boot 100
+          for i in $(seq 60); do $S true 2>/dev/null && break; sleep 3; done
+          python3 tools/e2e/check-boot.py ~/shots/brand-boot --grub-ref /tmp/packimg/grub_bg.png --logo-ref /tmp/packimg/boot_logo.png
+          sleep 5
+          python3 tools/e2e/qmon.py $M shot ~/shots/brand-login-prompt.png
+          python3 tools/e2e/qmon.py $M type operateur --enter; sleep 2
+          python3 tools/e2e/qmon.py $M type 'Recette-2026!' --enter; sleep 6
+          python3 tools/e2e/qmon.py $M shot ~/shots/brand-console-welcome.png
+          $S -tt "exit" 2>&1 | tee motd2.log || true
+          grep -q "V I G I E" motd2.log
+          $S "systemctl is-active sentinel-fim-server sentinel-fim-agent"
       - name: Retrait de l'habillage
         run: |
           S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
           $S "sudo sentinel-fim-server-setup branding revert"
+          $S "! systemctl is-enabled -q sentinel-fim-branding-sync.path 2>/dev/null && test ! -e /etc/sentinel-fim-server/brand.env"
           $S "sudo cmp /etc/issue /root/issue.orig && ! grep -q themes/sentinel /boot/grub/grub.cfg && test ! -e /etc/profile.d/zz-sentinel-fim.sh && ! sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel"
       - name: Publication des captures (branche « captures »)
         if: always()
@@ -153,6 +191,17 @@ jobs:
         run: |
           sudo sentinel-fim-server-setup branding apply --full --env-label PRODUCTION | tee b.log
           sudo sentinel-fim-server-setup branding status
+          # white label: pack imported and activated, applied to the system by the path unit
+          python3 -c 'import PIL' 2>/dev/null || sudo apt-get install -y -q python3-pil >/dev/null
+          python3 tools/e2e/make-brand-pack.py /tmp/pack.json
+          sudo sentinel-fim-server-setup brand import /tmp/pack.json --id vigie --activate
+          for i in $(seq 60); do grep -q 'V I G I E' /etc/issue && break; sleep 3; done
+          for i in $(seq 120); do [ "$(systemctl is-active sentinel-fim-branding-sync.service)" = activating ] || break; sleep 3; done
+          grep -q 'V I G I E' /etc/issue && grep -q '^B_PROMPT=VIGIE' /etc/sentinel-fim-server/brand.env
+          sudo sentinel-fim-server-setup brand export vigie /tmp/vigie.json && sudo grep -q '"signature"' /tmp/vigie.json
+          sudo sentinel-fim-server-setup brand activate base
+          for i in $(seq 60); do grep -q 'S E N T I N E L' /etc/issue && break; sleep 3; done
+          grep -q 'S E N T I N E L' /etc/issue
           sudo sentinel-fim-server-setup branding revert
           sudo sentinel-fim-server-setup branding status | tee s.log
           test "$(grep -c '✓' s.log)" -eq 0

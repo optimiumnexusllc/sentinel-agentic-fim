@@ -53,10 +53,10 @@
         <div class="panel"><div class="hd"><h3>Sources de détection · 24 h</h3></div><div class="bd">${SAF.bars(Object.entries(d.sources).map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count), (x) => esc(SAF.SRC_FR[x] || x))}</div></div>
       </div></div>`;
     $$("[data-n]", c).forEach((el) => SAF.countUp(el, +el.dataset.n));
-    SAF.area($("#area", c), tl, [{ key: "unauthorized", label: "Non autorisées", color: "#f43f5e" }, { key: "authorized", label: "Autorisées", color: "#22d3ee" }]);
+    SAF.area($("#area", c), tl, [{ key: "unauthorized", label: "Non autorisées", color: SAF.cssVar("--crit") }, { key: "authorized", label: "Autorisées", color: SAF.cssVar("--pri") }]);
     const recent = $("#recent", c);
     const drawRecent = (list) => {
-      recent.innerHTML = list.length ? list.map((a) => `<a class="feed it" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px dashed rgba(120,160,255,.09);color:inherit" href="#/alertes/${esc(a.id)}">${SAF.sev(a.severity)}<div style="min-width:0"><div class="trunc"><b>#${a.seq}</b> ${esc(a.title)}</div><div class="m muted trunc">${esc(a.hostname)} · <span class="mono">${esc(a.path)}</span></div></div>${SAF.st(a.status)}</a>`).join("") : `<div class="empty">Aucune alerte — tout est calme.</div>`;
+      recent.innerHTML = list.length ? list.map((a) => `<a class="feed it" style="display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px dashed rgba(var(--line-rgb),.09);color:inherit" href="#/alertes/${esc(a.id)}">${SAF.sev(a.severity)}<div style="min-width:0"><div class="trunc"><b>#${a.seq}</b> ${esc(a.title)}</div><div class="m muted trunc">${esc(a.hostname)} · <span class="mono">${esc(a.path)}</span></div></div>${SAF.st(a.status)}</a>`).join("") : `<div class="empty">Aucune alerte — tout est calme.</div>`;
     };
     drawRecent(d.recent_alerts || []);
     const feed = $("#feed", c);
@@ -165,7 +165,7 @@
         <div>
           <div class="agent"><div class="tt">${icon.brain} Analyse de l'agent <span class="verdict ${esc(an.verdict)}" style="margin-left:auto">${esc(SAF.VERDICT_FR[an.verdict] || "—")} · ${an.confidence || 0}%</span></div>
             <p>${esc(an.summary || "Analyse en cours…")}</p>
-            ${an.ai_disagreement ? `<div class="callout mt" style="border-color:rgba(251,191,36,.45)">${icon.alert} ${esc(an.ai_disagreement)}</div>` : ""}
+            ${an.ai_disagreement ? `<div class="callout mt" style="border-color:rgba(var(--warn-rgb),.45)">${icon.alert} ${esc(an.ai_disagreement)}</div>` : ""}
             ${an.ai_error ? `<div class="callout bad mt">IA on-premise indisponible : ${esc(an.ai_error)} — analyse du système expert affichée.</div>` : ""}
             ${(an.evidence || []).length ? `<div class="mt"><div class="hint">Faits établis par l'enquête</div><ul class="clean">${an.evidence.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
             <div class="row" style="margin-top:10px;gap:8px"><span class="hint">Produit par ${esc(an.generated_by || "agent")} · ${SAF.fmtDate(an.generated_at)}${an.ai_model ? ` · ${(an.ai_trace || []).length} outil(s) · ${((an.ai_ms || 0) / 1000).toFixed(1)} s` : ""}</span>
@@ -240,7 +240,7 @@
     const vd = $("#vdiff", c);
     if (vd) {
       SAF.get(`/api/versions/${encodeURIComponent(vd.dataset.v)}`).then((v) => {
-        vd.innerHTML = (v.version.findings || []).map((f) => `<span class="chip" style="color:#ff8fa3;border-color:rgba(244,63,94,.4);margin:0 6px 8px 0">${esc(f)}</span>`).join("") +
+        vd.innerHTML = (v.version.findings || []).map((f) => `<span class="chip" style="color:var(--crit-tx);border-color:rgba(var(--crit-rgb),.4);margin:0 6px 8px 0">${esc(f)}</span>`).join("") +
           (v.version.prev_id ? SAF.renderDiff(v.diff) : `<div class="hint">Première version capturée de ce fichier (${v.version.redacted} secret(s) masqué(s)).</div><pre class="code" style="max-height:240px">${esc(v.content.slice(0, 4000))}</pre>`);
       }).catch((e) => (vd.innerHTML = `<div class="hint">${esc(e.message)}</div>`));
       $("#fullv", c).addEventListener("click", () => SAF.showVersion(vd.dataset.v));

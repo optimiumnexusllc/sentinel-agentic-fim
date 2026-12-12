@@ -18,8 +18,8 @@ Prérequis :
 ### Installation en une commande
 
 ```bash
-tar -xzf sentinel-agentic-fim-server-1.7.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.7.0-linux-amd64
+tar -xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.8.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 

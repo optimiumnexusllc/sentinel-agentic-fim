@@ -94,6 +94,8 @@ type App struct {
 	settings     atomic.Pointer[Settings]
 
 	loc *time.Location
+
+	wl *whiteLabel // white-label module (whitelabel.go)
 }
 
 func New(cfg Config) (*App, error) {
@@ -109,6 +111,7 @@ func New(cfg Config) (*App, error) {
 	}
 	a := &App{Cfg: cfg, Store: st, hub: NewHub(), sessions: NewSessions(), started: time.Now()}
 	a.Brand = LoadBrand(cfg.BrandFile)
+	a.initWhiteLabel()
 	if err := a.initSigningKey(); err != nil {
 		return nil, err
 	}
@@ -163,7 +166,7 @@ func (a *App) bootstrap() {
 	if s.SettingsKV["global"] == nil {
 		st := defaultSettings()
 		st.ITSMToken = randToken(24)
-		st.OrgName = a.Brand.DefaultOrg
+		st.OrgName = a.brand().DefaultOrg
 		s.SettingsKV["global"] = st
 		s.Put("settings", "global", st)
 	}
@@ -330,7 +333,7 @@ func (a *App) initTLS() error {
 		b, _ := os.ReadFile(a.Cfg.TLSCert)
 		a.caPEM = b
 	} else {
-		caCert, caKey, err := loadOrCreateCA(dir, a.Brand.Name)
+		caCert, caKey, err := loadOrCreateCA(dir, a.brand().Name)
 		if err != nil {
 			return err
 		}
@@ -473,7 +476,7 @@ func (a *App) initAudit() error {
 	}
 	a.auditFile = f
 	if a.auditHead.Seq == 0 {
-		a.Audit("system", "", "audit.genesis", a.Brand.Name, "Initialisation du journal d'audit chaîné")
+		a.Audit("system", "", "audit.genesis", a.brand().Name, "Initialisation du journal d'audit chaîné")
 	}
 	return nil
 }

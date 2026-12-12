@@ -13,6 +13,10 @@ __SENTINEL_SHELL=1
 
 # shellcheck disable=SC1091
 [ -r /etc/sentinel-fim-server/branding.conf ] && . /etc/sentinel-fim-server/branding.conf
+# shellcheck disable=SC1091
+[ -r /etc/sentinel-fim-server/brand.env ] && . /etc/sentinel-fim-server/brand.env   # marque active (console)
+__SG_LABEL=${B_PROMPT:-SENTINEL}; __SG_LABEL=${__SG_LABEL//[\$\`\\]/}
+__SG_ACC=${B_ACCENT:-45}; __SG_ON=${B_ON_ACCENT:-16}
 
 # ------------------------------------------------------------------ history (traceability)
 HISTSIZE=10000
@@ -50,8 +54,8 @@ __sentinel_prompt() {
   if [ "$(id -u)" -eq 0 ]; then who='\[\e[1;38;5;203m\]\u\[\e[0;38;5;245m\]@\[\e[1;38;5;203m\]\h'
   else who='\[\e[1;38;5;42m\]\u\[\e[0;38;5;245m\]@\[\e[1;38;5;42m\]\h'; fi
   [ $rc -ne 0 ] && status="\[\e[38;5;203m\]$__SG_KO $rc \[\e[0m\]"
-  printf '\e]0;SENTINEL · %s@%s:%s\a' "$(id -un)" "$(hostname -s)" "${PWD/#$HOME/\~}"
-  PS1="\[\e[1;38;5;16;48;5;45m\] $__SG_MARK SENTINEL \[\e[0m\] ${__SENTINEL_BADGE}${who}\[\e[0;38;5;245m\]:\[\e[1;38;5;111m\]\w\[\e[0m\] ${status}\n\[\e[38;5;45m\]$__SG_ARROW\[\e[0m\] "
+  printf '\e]0;%s · %s@%s:%s\a' "$__SG_LABEL" "$(id -un)" "$(hostname -s)" "${PWD/#$HOME/\~}"
+  PS1="\[\e[1;38;5;${__SG_ON};48;5;${__SG_ACC}m\] $__SG_MARK $__SG_LABEL \[\e[0m\] ${__SENTINEL_BADGE}${who}\[\e[0;38;5;245m\]:\[\e[1;38;5;111m\]\w\[\e[0m\] ${status}\n\[\e[38;5;${__SG_ACC}m\]$__SG_ARROW\[\e[0m\] "
   return $rc
 }
 case "${PROMPT_COMMAND:-}" in *__sentinel_prompt*) ;; *) PROMPT_COMMAND="__sentinel_prompt${PROMPT_COMMAND:+; $PROMPT_COMMAND}" ;; esac

@@ -1,6 +1,7 @@
 {
   "name": "SENTINEL-AGENTIC-FIM",
   "short": "SENTINEL",
+  "suffix": "AGENTIC · FIM",
   "tagline": "Intégrité des fichiers, analysée par agent, prouvée par signature.",
   "vendor": "Optimium Nexus LLC",
   "support_url": "https://github.com/optimiumnexusllc",
@@ -9,6 +10,17 @@
   "primary": "#22d3ee",
   "secondary": "#a78bfa",
   "danger": "#f43f5e",
+  "success": "#34d399",
+  "warning": "#fbbf24",
+  "info": "#60a5fa",
+  "theme": "dark",
+  "font": "system",
+  "density": "comfortable",
+  "backdrop": "animated",
+  "login_layout": "centered",
+  "window_title": "{page} · {name}",
   "logo_svg": "",
-  "default_org": "Banque"
+  "default_org": "Banque",
+  "os_welcome": "Appliance de surveillance d'intégrité des fichiers",
+  "os_notice": "ACCÈS RÉSERVÉ — système d'information soumis au secret bancaire. Toute connexion et toute action sont journalisées et surveillées. L'accès non autorisé est passible de poursuites (art. 323-1 et suivants du Code pénal)."
 }

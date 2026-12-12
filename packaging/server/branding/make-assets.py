@@ -82,9 +82,14 @@ def background(w, h):
     return img
 
 
-def grub_background(w=1920, h=1080):
+def grub_background(w=1920, h=1080, neutral=False):
     img = background(w, h).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
+    if neutral:
+        # white label without boot images of its own: no product name or logo
+        # (GRUB writes the brand's name with the theme's labels)
+        menu_panel(d, w, h)
+        return img.convert("RGB")
     s = shield(int(h * 0.2))
     lx, ly = int(w * 0.08), int(h * 0.29)
     img.alpha_composite(s, (lx, ly))
@@ -95,16 +100,20 @@ def grub_background(w=1920, h=1080):
     f3 = ImageFont.truetype(SANS, int(h * 0.019))
     d.text((lx + 2, ly + s.height + int(h * 0.18)), "Surveillance d'intégrité des fichiers", font=f3, fill=(150, 165, 195, 255))
     d.text((lx + 2, ly + s.height + int(h * 0.21)), "Appliance de sécurité · Optimium Nexus", font=f3, fill=(110, 125, 155, 255))
+    menu_panel(d, w, h)
+    f5 = ImageFont.truetype(SANS, int(h * 0.015))
+    foot = "Démarrage contrôlé  ·  PCI DSS 4.0.1  ·  DORA  ·  ISO 27001  ·  SWIFT CSP"
+    d.text((int(w * 0.08), int(h * 0.93)), foot, font=f5, fill=(95, 110, 140, 255))
+    return img.convert("RGB")
+
+
+def menu_panel(d, w, h):
     # menu panel (the GRUB boot_menu is drawn on top of it, see theme.txt)
     px0, py0, px1, py1 = int(w * 0.47), int(h * 0.25), int(w * 0.92), int(h * 0.73)
     d.rounded_rectangle([px0, py0, px1, py1], radius=int(h * 0.018), fill=(8, 13, 26, 215), outline=(60, 90, 140, 140), width=2)
     d.rounded_rectangle([px0, py0, px1, py0 + 4], radius=2, fill=CYAN + (200,))
     f4 = ImageFont.truetype(BOLD, int(h * 0.017))
     spaced(d, (px0 + int(w * 0.018), py0 + int(h * 0.028)), "DÉMARRAGE DU SYSTÈME", f4, (150, 200, 230, 255), 3)
-    f5 = ImageFont.truetype(SANS, int(h * 0.015))
-    foot = "Démarrage contrôlé  ·  PCI DSS 4.0.1  ·  DORA  ·  ISO 27001  ·  SWIFT CSP"
-    d.text((int(w * 0.08), int(h * 0.93)), foot, font=f5, fill=(95, 110, 140, 255))
-    return img.convert("RGB")
 
 
 def plymouth_assets():
@@ -149,6 +158,10 @@ def grub_fonts():
 
 
 if __name__ == "__main__":
+    grub_background(neutral=True).save(os.path.join(GRUB, "background-neutral.png"), optimize=False)
+    Image.new("RGBA", (1, 1), (0, 0, 0, 0)).save(os.path.join(PLY, "blank.png"))
+    if "--neutral-only" in sys.argv:
+        sys.exit(0)
     grub_background().save(os.path.join(GRUB, "background.png"), optimize=False)
     grub_background(1024, 768).save(os.path.join(GRUB, "background-1024.png"), optimize=False)
     plymouth_assets()

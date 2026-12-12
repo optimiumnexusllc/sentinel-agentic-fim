@@ -20,7 +20,7 @@
       <div class="path mb">${esc(v.path)}</div>
       <div class="row mb">${v.prev_id ? `<span class="chip" style="color:#86efc5">+${v.added}</span><span class="chip" style="color:#ff9fb0">−${v.removed}</span>` : `<span class="chip">Première version capturée</span>`}
         ${v.redacted ? `<span class="chip" title="Valeurs secrètes masquées avant stockage">${icon.lock.replace("<svg", '<svg width="12" height="12"')} ${v.redacted} secret(s) masqué(s)</span>` : ""}
-        ${(v.findings || []).map((f) => `<span class="chip" style="color:#ff8fa3;border-color:rgba(244,63,94,.4)">${esc(f)}</span>`).join(" ")}
+        ${(v.findings || []).map((f) => `<span class="chip" style="color:var(--crit-tx);border-color:rgba(var(--crit-rgb),.4)">${esc(f)}</span>`).join(" ")}
         <span class="muted mono" style="margin-left:auto">${SAF.fmtDate(v.captured_at, true)} · ${esc(v.hostname)}</span></div>
       ${v.binary ? `<div class="hint">Fichier binaire : seule l'empreinte est conservée (${esc(v.sha256)}).</div>` : `
       <div class="tabs" id="vt"><button class="on" data-t="d">Différence</button><button data-t="c">Contenu (masqué)</button><button data-t="h">Historique (${d.history.length})</button></div>
@@ -58,7 +58,7 @@
     } else if (!inc.major) {
       html += `<div class="row"><span class="chip">Non majeur</span><span class="hint">Qualifié le ${SAF.fmtDate(inc.classified_at)} par ${esc(inc.classified_by)} — conserver dans le registre des incidents.</span></div>`;
     } else {
-      const step = (label, due, sent, key) => `<div class="l" style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed rgba(120,160,255,.1)"><div><b>${label}</b><div class="hint">échéance ${SAF.fmtDate(due)}</div></div>
+      const step = (label, due, sent, key) => `<div class="l" style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed rgba(var(--line-rgb),.1)"><div><b>${label}</b><div class="hint">échéance ${SAF.fmtDate(due)}</div></div>
         <div style="text-align:right">${sent && !sent.startsWith("0001") ? `<span class="st resolved">Transmis ${SAF.fmtDate(sent)}</span>` : `${SAF.countdown(due)}${canA ? ` <button class="btn sm" data-stage="${key}">Marquer transmis</button>` : ""}`}</div></div>`;
       html += `<div class="row mb"><span class="sev critical">Incident majeur</span>${inc.reference ? `<span class="chip">Réf. ${esc(inc.reference)}</span>` : ""}<span class="hint">qualifié le ${SAF.fmtDate(inc.classified_at)} · détecté le ${SAF.fmtDate(inc.detected_at)}</span></div>
         ${step("Notification initiale", inc.initial_due, inc.initial_sent_at, "initial")}
