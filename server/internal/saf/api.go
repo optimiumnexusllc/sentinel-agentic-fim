@@ -47,6 +47,7 @@ func (a *App) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /install/linux.sh", a.installScript("linux.sh"))
 	mux.HandleFunc("GET /install/windows.ps1", a.installScript("windows.ps1"))
+	mux.HandleFunc("GET /install/macos.sh", a.installScript("macos.sh"))
 	mux.HandleFunc("GET /download/{file}", a.download)
 
 	// --- osquery TLS API
@@ -2109,7 +2110,7 @@ func (a *App) apiDeploy(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		c := a.joinCommands(s)
-		groups = append(groups, map[string]string{"group": s.Group, "name": s.Name, "linux": c["linux"], "windows": c["windows"]})
+		groups = append(groups, map[string]string{"group": s.Group, "name": s.Name, "linux": c["linux"], "windows": c["windows"], "macos": c["macos"]})
 	}
 	a.Store.mu.RUnlock()
 	sort.Slice(groups, func(i, j int) bool { return groups[i]["group"] < groups[j]["group"] })

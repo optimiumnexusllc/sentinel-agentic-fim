@@ -84,6 +84,7 @@ func (a *App) joinCommandsVia(s *EnrollSecret, via string) map[string]string {
 	return map[string]string{
 		"linux":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/linux.sh%s | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, q, s.Secret, a.caFP),
 		"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; %s; iex ([SafBoot]::Get('%s/install/windows.ps1'))", s.Secret, a.caFP, winBootstrap(a.caFP), base),
+		"macos":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/macos.sh%s | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, q, s.Secret, a.caFP),
 	}
 }
 

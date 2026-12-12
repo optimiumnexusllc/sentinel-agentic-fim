@@ -98,6 +98,30 @@ Recette : `e2e-native` vérifie :
 - Linux : un partage Samba monté en CIFS, modifié côté serveur ;
 - Windows : un partage SMB lu par son chemin UNC.
 
+## macOS, AIX et Solaris
+
+**macOS 12 et plus (Apple Silicon et Intel).** La console affiche une troisième commande d'installation par groupe. Elle :
+
+- vérifie l'empreinte de l'autorité de certification ;
+- dépose le binaire dans `/usr/local/sentinel-fim/bin` ;
+- installe le démon launchd `com.optimiumnexus.sentinel-fim-agent` (redémarrage automatique, priorité basse).
+
+```bash
+curl -fsSk --pinnedpubkey '…' https://fim.banque.local/install/macos.sh | sudo SAF_SECRET='…' SAF_CA_SHA256='…' bash
+```
+
+La détection en temps réel passe par kqueue (un descripteur par fichier surveillé, plafonné à 8 000 ; au-delà, l'analyse périodique prend le relais). Les attributs BSD (`uchg`/`schg`, `uappnd`) entrent dans l'état d'intégrité et le verrouillage utilise `chflags`.
+
+Le profil intégré « macOS — socle critique » couvre :
+
+- sudoers, PAM et SSH ;
+- les démons et agents launchd (persistance) ;
+- `/usr/local/bin` et `/usr/local/etc`.
+
+Le programme auteur d'une modification n'est pas attribué : cela demanderait le framework Endpoint Security et un droit Apple signé. Le binaire n'est pas encore notarié ; l'installateur retire l'attribut de quarantaine.
+
+**AIX (ppc64) et Solaris (amd64).** Les binaires sont produits par `build-native-agent.sh` et compilés à chaque intégration continue, mais ils ne sont pas validés sur une machine réelle. Ils n'ont pas de surveillance en temps réel : l'intégrité repose sur les analyses périodiques (contenu, propriétaire, droits, liens), à l'intervalle fixé par la politique. Le verrouillage, l'attribution et les contrôles CIS ne sont pas disponibles sur ces systèmes. Installation manuelle : copier le binaire, écrire `agent.json` comme sous Linux, puis lancer `sentinel-fim-agent run` depuis le gestionnaire de services du système (SRC pour AIX, SMF pour Solaris).
+
 ## Gestion centrale
 
 **Console → Paramètres → Agents** : une politique par groupe (et une par défaut) — période de l'analyse de rattrapage, débit et taille de hachage, regroupement des rafales, fréquence de télémétrie, attribution Windows, protection contre l'arrêt, exclusions supplémentaires, **suspension planifiée** (maintenance, 72 h au plus). La politique est **signée Ed25519** par le serveur ; l'agent la vérifie avec la clé épinglée à l'enrôlement et rejette toute politique non signée (alerte d'altération). Toute réduction de la surveillance (protection levée, audit désactivé, suspension, exclusions ajoutées, analyse espacée) passe par le **principe des quatre yeux** dès que deux administrateurs existent.

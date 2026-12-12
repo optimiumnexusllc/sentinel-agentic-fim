@@ -1507,6 +1507,7 @@ window.SAF_I18N_EN = {
 "jour(s) sur disque dont": "day(s) on disk of which",
 "l'applique seul : menu GRUB, écran de démarrage, bannières, accueil et invite du shell. Rien n'est modifié sur les postes des agents.": "applies it by itself: GRUB menu, boot screen, banners, welcome and shell prompt. Nothing is changed on the agents' machines.",
 "ligne(s)": "line(s)",
+"macOS 12+ (Apple Silicon, Intel) — Terminal administrateur ; détection par kqueue et analyses, sans attribution du programme": "macOS 12+ (Apple Silicon, Intel) — administrator Terminal; detection by kqueue and scans, without program attribution",
 "min · dernière :": "min · last:",
 "mot de passe": "password",
 "ne pourra plus transmettre d'événements sans nouvel enrôlement.": "will no longer be able to send events without a new enrolment.",

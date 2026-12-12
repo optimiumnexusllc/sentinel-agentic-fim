@@ -153,6 +153,19 @@ func defaultProfiles() []*Profile {
 			Excludes: []string{"/var/lib/kubelet/pki/kubelet-client-current.pem"},
 		},
 		{
+			ID: "prf_macos_core", Name: "macOS — socle critique", Platform: "darwin", Builtin: true, Enabled: true, Realtime: true,
+			Description: "Comptes et authentification, sudo, SSH, démons et agents launchd (persistance), hôtes, binaires installés localement. Chemins réels (/private/etc).",
+			Groups:      []string{"*"}, Frameworks: []string{"pci", "dora", "iso27001"}, UpdatedAt: now, CaptureContent: true,
+			Paths: []PathSpec{
+				{"/private/etc/sudoers", "Identités & privilèges", 4}, {"/private/etc/sudoers.d/%%", "Identités & privilèges", 4},
+				{"/private/etc/pam.d/%%", "Authentification", 4}, {"/private/etc/ssh/%%", "Accès distant (SSH)", 4}, {"/private/var/root/.ssh/%%", "Accès distant (SSH)", 4},
+				{"/private/etc/hosts", "Réseau", 3}, {"/private/etc/resolv.conf", "Réseau", 2},
+				{"/Library/LaunchDaemons/%%", "Démarrage automatique", 4}, {"/Library/LaunchAgents/%%", "Démarrage automatique", 4},
+				{"/private/var/at/tabs/%%", "Tâches planifiées", 4}, {"/usr/local/bin/%%", "Binaires système", 3}, {"/usr/local/etc/%%", "Configuration applicative", 3},
+				{"/usr/local/sentinel-fim/bin/%%", "Intégrité de l'agent", 4}, {"/private/etc/sentinel-fim/agent.json", "Intégrité de l'agent", 4},
+			},
+		},
+		{
 			ID: "prf_windows_core", Name: "Windows — socle critique (PCI DSS 11.5.2)", Platform: "windows", Builtin: true, Enabled: true,
 			Description: "Fichiers système, tâches planifiées, démarrage automatique, stratégies de groupe et clés de registre de persistance.",
 			Groups:      []string{"*"}, Frameworks: []string{"pci", "dora", "iso27001"}, UpdatedAt: now,

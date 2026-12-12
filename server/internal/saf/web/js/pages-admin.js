@@ -164,7 +164,8 @@
     c.innerHTML = `<div class="page"><div class="grid g-dash"><div>
       ${d.groups.map((g) => `<div class="panel mb"><div class="hd"><h3>Groupe « ${esc(g.group)} »</h3><div class="sp"><span class="muted">${esc(g.name)}</span></div></div><div class="bd">
         <div class="row mb">${SAF.plat("linux")} <span class="hint">RHEL, Rocky, Alma, Debian, Ubuntu, SUSE — agent d'inventaire + capteur eBPF optionnel</span></div>${copy(g.linux)}
-        <div class="row mb mt">${SAF.plat("windows")} <span class="hint">Windows Server 2016+ / Windows 10+ — PowerShell administrateur</span></div>${copy(g.windows)}</div></div>`).join("")}
+        <div class="row mb mt">${SAF.plat("windows")} <span class="hint">Windows Server 2016+ / Windows 10+ — PowerShell administrateur</span></div>${copy(g.windows)}
+        ${g.macos ? `<div class="row mb mt">${SAF.plat("darwin")} <span class="hint">macOS 12+ (Apple Silicon, Intel) — Terminal administrateur ; détection par kqueue et analyses, sans attribution du programme</span></div>${copy(g.macos)}` : ""}</div></div>`).join("")}
       <div class="panel mb"><div class="hd"><h3>Déploiement en masse et jointure automatique</h3></div><div class="bd">
         <p class="hint" style="margin-top:0">L'agent du serveur lui-même est installé et joint d'office par l'installeur tout-en-un. Pour les autres machines, chaque méthode installe l'agent, le joint au groupe choisi et l'active au démarrage ; la jointure est vérifiée (agent en ligne dans la console).</p>
         <b class="dim" style="font-size:12px">${SAF.plat("linux")} Linux, par SSH, depuis le serveur (root ou sudo sans mot de passe sur les cibles)</b>

@@ -106,7 +106,7 @@ def main():
             pass
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("deploy"); d.add_argument("platform", choices=["linux", "windows"])
+    d = sub.add_parser("deploy"); d.add_argument("platform", choices=["linux", "windows", "macos"])
     w = sub.add_parser("wait-event")
     w.add_argument("--q", required=True); w.add_argument("--source", default="")
     w.add_argument("--need-process", action="store_true"); w.add_argument("--timeout", type=int, default=180)

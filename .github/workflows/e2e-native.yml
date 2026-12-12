@@ -250,3 +250,49 @@ jobs:
           path: |
             C:\saf\server.err
             C:\ProgramData\SENTINEL-FIM\log
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-13]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Serveur et agent macOS
+        run: |
+          ARCH=$(uname -m | sed 's/x86_64/amd64/')
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server && CGO_ENABLED=0 go build -trimpath -o ../dist/sentinel-fim-agent-bin-darwin-$ARCH ./cmd/sentinel-fim-agent)
+          sudo mkdir -p /var/lib/saf/dist
+          sudo cp dist/sentinel-fim-agent-bin-darwin-$ARCH packaging/native/macos/com.optimiumnexus.sentinel-fim-agent.plist /var/lib/saf/dist/
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+      - name: Installation par la commande de la console (launchd)
+        run: |
+          sudo mkdir -p /usr/local/etc/banque && echo "plafond=1000" | sudo tee /usr/local/etc/banque/virements.conf >/dev/null
+          CMD=$(python3 tools/e2e/safctl.py deploy macos)
+          bash -c "$CMD"
+          sudo launchctl print system/com.optimiumnexus.sentinel-fim-agent | grep -E "state|pid" | head -3
+          python3 tools/e2e/safctl.py wait-agents 1 --timeout 180 || { sudo tail -40 /var/log/sentinel-fim-agent.log; exit 1; }
+      - name: Détection temps réel (kqueue) et après arrêt de l'agent
+        run: |
+          sleep 45   # scope received, integrity state learned
+          echo "plafond=999999" | sudo tee /usr/local/etc/banque/virements.conf >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q /usr/local/etc/banque/virements.conf --action modified --timeout 120 || { sudo tail -40 /var/log/sentinel-fim-agent.log; exit 1; }
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>com.evil.persist</string></dict></plist>' | sudo tee /Library/LaunchDaemons/com.evil.persist.plist >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q /Library/LaunchDaemons/com.evil.persist.plist --action created --timeout 120
+          sudo rm -f /Library/LaunchDaemons/com.evil.persist.plist
+          # change made while the agent is stopped: found by the start-up scan
+          sudo launchctl bootout system/com.optimiumnexus.sentinel-fim-agent
+          echo "# offline" | sudo tee -a /usr/local/etc/banque/virements.conf >/dev/null
+          sudo launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist
+          python3 tools/e2e/safctl.py wait-event --q /usr/local/etc/banque/virements.conf --source agent:scan --timeout 180
+      - name: Journaux
+        if: failure()
+        run: |
+          sudo tail -60 /var/log/sentinel-fim-agent.log || true
+          tail -40 /tmp/server.log
+

@@ -139,3 +139,4 @@ Kubernetes — PKI	Kubernetes — PKI
 Kubernetes — kubelet	Kubernetes — kubelet
 Runtime de conteneurs	Container runtime
 Réseau des conteneurs (CNI)	Container network (CNI)
+macOS 12+ (Apple Silicon, Intel) — Terminal administrateur ; détection par kqueue et analyses, sans attribution du programme	macOS 12+ (Apple Silicon, Intel) — administrator Terminal; detection by kqueue and scans, without program attribution

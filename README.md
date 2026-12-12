@@ -21,7 +21,7 @@
 
 <p align="center">
   <b>Ce qui a changé · qui l'a fait · si c'était prévu · si c'est grave · et la preuve pour l'auditeur.</b><br>
-  Linux (x64, arm64) et Windows Server — 100 % on-premise, compatible réseau isolé — marque blanche.<br>
+  Linux (x64, arm64), Windows Server et macOS — 100 % on-premise, compatible réseau isolé — marque blanche.<br>
   Un produit d'Optimium Nexus LLC. · <a href="README.en.md">English</a>
 </p>
 
@@ -72,7 +72,7 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 
 | | |
 |---|---|
-| **Détecter** | Agents natifs Linux (x64, arm64) et Windows Server : temps réel, état persistant, changements faits agent arrêté, registre Windows, pages de paiement |
+| **Détecter** | Agents natifs Linux (x64, arm64), Windows Server et macOS (AIX, Solaris en analyses périodiques) : temps réel, état persistant, changements faits agent arrêté, registre Windows, pages de paiement |
 | **Attribuer** | Programme auteur, empreinte, parent, compte, **personne réelle derrière `sudo`**, session, poste d'origine, compte Active Directory / LDAP |
 | **Qualifier** | Rapprochement ServiceNow / Jira, score de risque explicable 0–100, MITRE ATT&CK, enquête par une **IA hébergée chez vous** |
 | **Protéger** | Fichiers verrouillés et restaurés, tentatives bloquées attribuées, rançongiciel suspendu, fichiers leurres |
@@ -266,7 +266,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 64 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
-| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, **évaluation CIS complète et dérive détectée**, désinstallation propre | ✅ |
+| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** · **macOS 14 (arm64), 13 (Intel)** ⏳ | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, **évaluation CIS complète et dérive détectée**, désinstallation propre | ✅ |
 | `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
 | `e2e-kubernetes` | cluster kind, 2 nœuds | **DaemonSet** généré par la console, agents joints sur chaque nœud, pod statique déposé par un pod (critique), écriture attribuée au pod (espace de noms, conteneur, image) | ⏳ |
 | `e2e-network` | Ubuntu 24.04 + OpenSSH | **Équipements réseau sans agent** : référence et épinglage, lignes volatiles ignorées, compte d'administration et `permit any any` détectés avec la différence, équipement « remplacé » signalé | ⏳ |

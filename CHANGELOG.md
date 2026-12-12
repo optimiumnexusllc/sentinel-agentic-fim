@@ -5,6 +5,12 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Agent macOS** (Apple Silicon et Intel) :
+  - surveillance kqueue, attributs BSD, verrouillage `chflags` ;
+  - inventaire par les outils système ;
+  - démon launchd, commande d'installation dans la console, profil « macOS — socle critique » ;
+  - recette sur macOS 14 (arm64) et macOS 13 (Intel).
+- **AIX et Solaris** : binaires compilés à chaque intégration continue, intégrité par analyses périodiques. Non validés sur une machine réelle.
 - **Kubernetes** : agent natif en DaemonSet, manifeste généré par la console.
   - Profil des nœuds : pods statiques, PKI, kubelet, runtime, CNI.
   - Règles « pod statique déposé » et « PKI modifiée ».

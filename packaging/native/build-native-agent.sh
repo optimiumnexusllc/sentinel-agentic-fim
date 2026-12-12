@@ -120,6 +120,14 @@ build windows amd64 "$W/sentinel-fim-agent.exe"
 sign_win "$W/sentinel-fim-agent.exe"
 cp "$ROOT/LICENSE" "$W/LICENSE.txt"
 cp "$W/sentinel-fim-agent.exe" "$OUT/sentinel-fim-agent-bin-windows-amd64.exe"
+echo "==> macOS (arm64, amd64)"
+for ARCH in arm64 amd64; do
+  build darwin "$ARCH" "$OUT/sentinel-fim-agent-bin-darwin-$ARCH"
+done
+echo "==> Unix sans temps réel (AIX ppc64, Solaris amd64) — analyses périodiques"
+build aix ppc64 "$OUT/sentinel-fim-agent-bin-aix-ppc64"
+build solaris amd64 "$OUT/sentinel-fim-agent-bin-solaris-amd64"
+cp "$ROOT/packaging/native/macos/com.optimiumnexus.sentinel-fim-agent.plist" "$OUT/"
 echo "$VER" > "$OUT/sentinel-fim-agent-bin.version"
 ( cd "$W" && python3 -c "import shutil; shutil.make_archive('../agent-win','zip','.')" )
 cp "$WORK/agent-win.zip" "$OUT/sentinel-fim-agent-windows-amd64.zip"

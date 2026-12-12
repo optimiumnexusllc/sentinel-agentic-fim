@@ -22,6 +22,10 @@ jobs:
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           GOOS=linux GOARCH=arm64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
+          for t in darwin/arm64 darwin/amd64 aix/ppc64 solaris/amd64 freebsd/amd64; do
+            echo "vet $t"; GOOS=${t%/*} GOARCH=${t#*/} go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
+            GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/sentinel-fim-agent/
+          done
           go test -race -count=1 ./...
       - name: Console en anglais (dictionnaire à jour, couverture des textes)
         run: |
