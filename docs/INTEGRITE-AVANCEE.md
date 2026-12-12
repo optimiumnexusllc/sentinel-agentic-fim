@@ -14,6 +14,8 @@ Version 1.6.0. Ces contrôles sont faits par l'**agent natif** (Linux et Windows
 | Liens | **cible des liens symboliques**, **nombre de liens physiques** | cible des liens et points d'analyse, liens physiques |
 | Dates | modification, **changement d'inode** | modification, **création**, **changement NTFS** |
 
+Le temps réel couvre le contenu, les droits, le propriétaire, les ACL, les attributs étendus, les capacités, les flux alternatifs et les liens symboliques. Deux changements ne sont pas notifiés par le noyau Linux à un répertoire surveillé : la pose ou le retrait de l'**attribut immuable** et la création d'un **lien physique**. Ils sont constatés par l'analyse d'intégrité. Pour les fichiers verrouillés, le verrou est contrôlé **chaque minute**.
+
 L'analyse de rattrapage compare aussi la date de changement : une modification d'ACL, d'attribut étendu ou de capacité faite agent arrêté est retrouvée.
 
 Les états enregistrés par un agent antérieur à 1.6 sont complétés sans fausse alerte, au premier passage.

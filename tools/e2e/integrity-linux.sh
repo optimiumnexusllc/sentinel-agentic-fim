@@ -88,8 +88,9 @@ W --q e2e-current.cnf --finding symlink_created
 echo "evil" > /tmp/evil.cnf && sudo ln -sfn /tmp/evil.cnf /etc/ssl/e2e-current.cnf
 W --q e2e-current.cnf --finding symlink_retarget
 
-step "9. Lien physique vers /etc/shadow"
+step "9. Lien physique vers /etc/shadow (constaté par l'analyse : seul l'inode du fichier est notifié)"
 sudo ln /etc/shadow /var/tmp/e2e-shadow-link
+$S agent-command scan
 W --q /etc/shadow --finding hardlink_added
 sudo rm -f /var/tmp/e2e-shadow-link
 
