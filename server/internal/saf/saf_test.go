@@ -89,7 +89,7 @@ func TestBaselineSigning(t *testing.T) {
 		q := a.Store.Queries[qid]
 		q.Status = "done"
 		q.Rows = nil
-		if pathOfSQL(q.SQL) == "/etc/passwd" {
+		if strings.Contains(q.SQL, "'/etc/passwd'") {
 			q.Rows = append(q.Rows, []byte(`{"path":"/etc/passwd","sha256":"ab","size":"1","mode":"0644","uid":"0","gid":"0","mtime":"1"}`))
 		}
 		a.onBaselineRows(q)

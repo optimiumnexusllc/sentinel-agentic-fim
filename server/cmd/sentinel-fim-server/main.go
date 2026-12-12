@@ -8,7 +8,9 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"net"
 	"net/http"
+	"net/http/pprof"
 	"os"
 	"os/signal"
 	"strings"
@@ -25,7 +27,26 @@ func env(k, d string) string {
 	return d
 }
 
+// startPprof exposes the Go profiler on a loopback address when asked
+// (SAF_PPROF=127.0.0.1:6060): performance measurement only.
+func startPprof() {
+	addr := os.Getenv("SAF_PPROF")
+	if addr == "" {
+		return
+	}
+	if h, _, err := net.SplitHostPort(addr); err != nil || (h != "127.0.0.1" && h != "localhost" && h != "::1") {
+		log.Printf("SAF_PPROF ignoré : adresse de bouclage attendue")
+		return
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", pprof.Index)
+	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	mux.HandleFunc("/debug/pprof/heap", pprof.Index)
+	go func() { log.Printf("profileur : %v", http.ListenAndServe(addr, mux)) }()
+}
+
 func main() {
+	startPprof()
 	var cfg saf.Config
 	flag.StringVar(&cfg.DataDir, "data", env("SAF_DATA", "/var/lib/sentinel-fim"), "répertoire de données")
 	flag.StringVar(&cfg.Listen, "listen", env("SAF_LISTEN", ":8443"), "adresse d'écoute HTTPS")

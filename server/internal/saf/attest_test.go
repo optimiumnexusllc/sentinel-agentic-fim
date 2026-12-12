@@ -30,21 +30,31 @@ func startSwtpm(t *testing.T) *swtpm {
 			t.Skip(b + " absent")
 		}
 	}
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	cmd := exec.Command("swtpm", "socket", "--tpm2", "--server", fmt.Sprintf("type=tcp,port=%d", port), "--ctrl", fmt.Sprintf("type=tcp,port=%d", port+1),
-		"--tpmstate", "dir="+t.TempDir(), "--flags", "not-need-init,startup-clear")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cmd.Process.Kill() })
-	for i := 0; i < 50; i++ {
-		if c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
-			c.Close()
-			break
+	var port int
+	for try := 0; try < 5 && port == 0; try++ {
+		l, _ := net.Listen("tcp", "127.0.0.1:0")
+		p := l.Addr().(*net.TCPAddr).Port
+		l.Close()
+		cmd := exec.Command("swtpm", "socket", "--tpm2", "--server", fmt.Sprintf("type=tcp,port=%d", p), "--ctrl", fmt.Sprintf("type=tcp,port=%d", p+1),
+			"--tpmstate", "dir="+t.TempDir(), "--flags", "not-need-init,startup-clear")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
 		}
-		time.Sleep(100 * time.Millisecond)
+		t.Cleanup(func() { cmd.Process.Kill() })
+		for i := 0; i < 50; i++ {
+			if c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", p)); err == nil {
+				c.Close()
+				port = p
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if port == 0 {
+			cmd.Process.Kill()
+		}
+	}
+	if port == 0 {
+		t.Fatal("swtpm ne démarre pas")
 	}
 	t.Setenv("TPM2TOOLS_TCTI", fmt.Sprintf("swtpm:host=127.0.0.1,port=%d", port))
 	s := &swtpm{t, t.TempDir()}

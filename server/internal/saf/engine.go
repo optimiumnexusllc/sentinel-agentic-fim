@@ -622,9 +622,23 @@ func (a *App) nextAlertSeq() int {
 func (a *App) upsertAlert(h *Host, e *Event, st *Settings) (*Alert, bool) {
 	s := a.Store
 	window := time.Duration(st.AggregateMins) * time.Minute
-	for _, al := range s.Alerts {
-		if al.HostID == h.ID && al.Path == e.Path && (al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") &&
-			time.Since(al.UpdatedAt) < window {
+	open := func(al *Alert) bool {
+		return al != nil && al.HostID == h.ID && al.Path == e.Path && (al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") &&
+			time.Since(al.UpdatedAt) < window && s.Alerts[al.ID] == al
+	}
+	if a.alertIdx == nil {
+		// built once from the stored alerts, then kept up to date here
+		a.alertIdx = map[string]*Alert{}
+		for _, al := range s.Alerts {
+			k := al.HostID + "\x00" + al.Path
+			if cur := a.alertIdx[k]; cur == nil || al.UpdatedAt.After(cur.UpdatedAt) {
+				a.alertIdx[k] = al
+			}
+		}
+	}
+	key := h.ID + "\x00" + e.Path
+	for _, al := range []*Alert{a.alertIdx[key]} {
+		if open(al) {
 			al.EventIDs = append(al.EventIDs, e.ID)
 			if len(al.EventIDs) > 500 {
 				al.EventIDs = al.EventIDs[len(al.EventIDs)-500:]
@@ -675,6 +689,10 @@ func (a *App) upsertAlert(h *Host, e *Event, st *Settings) (*Alert, bool) {
 	al.Analysis = a.analyze(al, h)
 	s.Alerts[al.ID] = al
 	s.Put("alerts", al.ID, al)
+	a.alertIdx[key] = al
+	if len(a.alertIdx) > 500000 {
+		a.alertIdx = nil // rebuilt from the stored alerts at the next event
+	}
 	return al, true
 }
 

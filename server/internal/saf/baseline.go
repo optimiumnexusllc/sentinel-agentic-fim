@@ -25,15 +25,27 @@ import (
 
 // baselineSQL returns one query per path spec: small queries stay within the
 // endpoint agent's watchdog limits even on large binary directories.
+// baselineSQL collects a profile in a few queries (20 paths each): an
+// enrolment of thousands of hosts must not create a query per path.
 func baselineSQL(p *Profile) []string {
-	var out []string
+	var out, conds []string
+	flush := func() {
+		if len(conds) > 0 {
+			out = append(out, "SELECT file.path, hash.sha256, file.size, file.mode, file.uid, file.gid, file.mtime FROM file JOIN hash USING (path) WHERE ("+strings.Join(conds, " OR ")+") AND file.type = 'regular';")
+			conds = nil
+		}
+	}
 	for _, ps := range p.Paths {
 		cond := "file.path = " + sqlQuote(ps.Path)
 		if strings.Contains(ps.Path, "%") {
 			cond = "file.path LIKE " + sqlQuote(ps.Path)
 		}
-		out = append(out, "SELECT file.path, hash.sha256, file.size, file.mode, file.uid, file.gid, file.mtime FROM file JOIN hash USING (path) WHERE "+cond+" AND file.type = 'regular';")
+		conds = append(conds, cond)
+		if len(conds) == 20 {
+			flush()
+		}
 	}
+	flush()
 	return out
 }
 
@@ -60,15 +72,27 @@ func removeID(l []string, id string) []string {
 }
 
 func pathOfSQL(sql string) string {
-	if i := strings.Index(sql, "file.path "); i >= 0 {
-		rest := sql[i+10:]
-		if j := strings.Index(rest, "'"); j >= 0 {
-			if k := strings.Index(rest[j+1:], "'"); k >= 0 {
-				return rest[j+1 : j+1+k]
-			}
+	// the paths of a collection part (several since parts are batched)
+	var out []string
+	rest := sql
+	for {
+		i := strings.Index(rest, "file.path ")
+		if i < 0 {
+			break
 		}
+		rest = rest[i+10:]
+		j := strings.Index(rest, "'")
+		if j < 0 {
+			break
+		}
+		k := strings.Index(rest[j+1:], "'")
+		if k < 0 {
+			break
+		}
+		out = append(out, rest[j+1:j+1+k])
+		rest = rest[j+1+k+1:]
 	}
-	return "?"
+	return strings.Join(out, ", ")
 }
 
 // CreateBaseline schedules the collection of a reference for a host/profile.

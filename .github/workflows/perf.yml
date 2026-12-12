@@ -1,0 +1,37 @@
+# SENTINEL-AGENTIC-FIM — tenue en charge : 10 000 agents simulés (protocole
+# osquery TLS), enrôlement puis cycle configuration / requêtes / événements
+# chaque minute pendant 5 minutes. Seuils : 0,1 % d'erreurs, p99 des envois
+# d'événements ≤ 2 s ; mémoire du serveur relevée.
+name: perf
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "23 2 * * 0" }]
+  push: { tags: ["v*"], branches: [recette] }
+permissions:
+  contents: read
+jobs:
+  agents-10k:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Serveur et générateur
+        run: |
+          cd server && go build -o ../dist/srv ./cmd/sentinel-fim-server && go build -o ../dist/load ./cmd/sentinel-fim-load
+          ulimit -n 65536
+          SAF_ADMIN_PASSWORD="Perf-Password-2026!" nohup ../dist/srv -data /tmp/saf -listen 127.0.0.1:8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://127.0.0.1:8443/api/v1/agent/ca.pem -o /tmp/ca.pem && break; sleep 1; done
+      - name: 10 000 agents pendant 5 minutes
+        env: { SAF_URL: "https://127.0.0.1:8443", SAF_PASSWORD: "Perf-Password-2026!" }
+        run: |
+          ulimit -n 65536
+          SEC=$(python3 -c "import sys; sys.path.insert(0,'tools/e2e'); import safctl; safctl.login(); _, s = safctl.call('GET','/api/secrets'); l = s if isinstance(s,list) else s.get('secrets',[]); print(l[0]['secret'])" | tail -1)
+          PID=$(pgrep -f "dist/srv -data /tmp/saf")
+          dist/load -server https://localhost:8443 -ca /tmp/ca.pem -secret "$SEC" -agents 10000 -duration 5m -interval 60s -events 2 -report perf-report.json
+          echo "mémoire du serveur : $(grep VmHWM /proc/$PID/status)"
+          du -sh /tmp/saf/db
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-report, path: perf-report.json }

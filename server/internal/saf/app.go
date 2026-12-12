@@ -77,6 +77,8 @@ type App struct {
 	pqKey, pqPub []byte // SLH-DSA-SHA2-128s: post-quantum signature of the seals
 	pqFP         string
 
+	alertIdx map[string]*Alert        // last open alert per host and path (guarded by Store.mu)
+	carveIdx map[string][]*Carve      // content captures of the last hour, per host (guarded by Store.mu)
 	habitsAt time.Time                // last learning of habits
 	campIdx  map[string]string        // campaigns: SHA-256 → campaign ID (guarded by Store.mu)
 	campCand map[string]campCandidate // content seen on one host only so far
@@ -674,7 +676,9 @@ func (a *App) expireQueries() {
 			q.Status, q.Error = "expired", "hôte injoignable pendant 24 h"
 			s.Put("queries", id, q)
 		}
-		if q.Status != "pending" && q.Status != "sent" && time.Since(q.CreatedAt) > 30*24*time.Hour && q.Purpose == "live" {
+		// answered queries: investigations kept 30 days, technical ones (content
+		// capture, inventory, references, drift) 7 days
+		if q.Status != "pending" && q.Status != "sent" && (time.Since(q.CreatedAt) > 30*24*time.Hour || (q.Purpose != "live" && q.Purpose != "investigate" && time.Since(q.CreatedAt) > 7*24*time.Hour)) {
 			delete(s.Queries, id)
 			s.Del("queries", id)
 		}

@@ -70,16 +70,21 @@ func (a *App) requestContent(h *Host, e *Event) {
 	if h.NodeKeyHash == "" || (e.Action != "created" && e.Action != "modified") || !a.contentEligible(h, e.Path, e.Size) {
 		return
 	}
-	n := 0
-	for _, c := range a.Store.Carves {
-		if c.Purpose == "content" && c.HostID == h.ID && time.Since(c.CreatedAt) < time.Hour {
-			n++
+	if a.carveIdx == nil {
+		a.carveIdx = map[string][]*Carve{}
+	}
+	recent := a.carveIdx[h.ID][:0]
+	for _, c := range a.carveIdx[h.ID] {
+		if time.Since(c.CreatedAt) < time.Hour {
+			recent = append(recent, c)
 			if c.Path == e.Path && (c.Status == "pending" || c.Status == "receiving") && time.Since(c.CreatedAt) < 10*time.Minute {
+				a.carveIdx[h.ID] = recent
 				return // already on its way
 			}
 		}
 	}
-	if n >= 60 {
+	a.carveIdx[h.ID] = recent
+	if len(recent) >= 60 {
 		return // rate limit per host and hour
 	}
 	q := &DistQuery{ID: newID("dq"), HostID: h.ID, SQL: "SELECT * FROM carves WHERE carve = 1 AND path = " + sqlQuote(e.Path) + ";",
@@ -87,6 +92,7 @@ func (a *App) requestContent(h *Host, e *Event) {
 	c := &Carve{ID: newID("crv"), RequestID: q.ID, HostID: h.ID, Hostname: h.Hostname, Path: e.Path, Status: "pending",
 		CreatedAt: time.Now().UTC(), CreatedBy: "agent", Purpose: "content", RefID: e.ID}
 	a.Store.Queries[q.ID], a.Store.Carves[c.ID] = q, c
+	a.carveIdx[h.ID] = append(a.carveIdx[h.ID], c)
 	a.Store.Put("queries", q.ID, q)
 	a.Store.Put("carves", c.ID, c)
 }

@@ -148,7 +148,7 @@ func TestPromotionChain(t *testing.T) {
 	for _, qid := range append([]string(nil), b.Parts...) {
 		q := a.Store.Queries[qid]
 		q.Status = "done"
-		if pathOfSQL(q.SQL) == "/etc/hosts" {
+		if strings.Contains(q.SQL, "'/etc/hosts'") {
 			q.Rows = append(q.Rows, []byte(`{"path":"/etc/hosts","sha256":"aa","size":"10","mode":"0644","uid":"0","gid":"0","mtime":"1"}`))
 		}
 		a.onBaselineRows(q)

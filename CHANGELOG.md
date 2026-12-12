@@ -5,6 +5,8 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Tenue en charge à 10 000 agents** ([détails](docs/PERFORMANCE.md)) : générateur `sentinel-fim-load` et recette `perf`. Le moteur est 7 fois plus rapide grâce aux index d'événements, d'alertes, de requêtes et de captures, aux références groupées et à un journal allégé. Mesure de référence : 0 erreur, p99 de 1,09 s.
+- **Analyses de sécurité en intégration continue** : govulncheck, staticcheck, OWASP ZAP (analyse de base de la console).
 - **Attestation TPM 2.0 et IMA** ([détails](docs/ATTESTATION.md)) : citation des registres de démarrage et IMA avec un nonce du serveur, signée par une clé d'attestation épinglée. Le journal IMA est rejoué sur le PCR 10. Alertes : citation invalide, journal altéré, programme malveillant exécuté, clé changée, chaîne de démarrage modifiée. Vérification en bibliothèque standard, testée contre swtpm.
 - **Serveur MCP** ([détails](docs/MCP.md)) : un assistant IA interroge la plateforme par le Model Context Protocol (événements, alertes, hôtes, historiques, campagnes, intégrité de l'archive ; notes d'alerte avec le rôle analyste). Jetons révocables stockés en empreinte, appels audités, pont stdio `sentinel-fim-mcp` avec épinglage de l'autorité.
 - **Réduction du bruit apprise** ([détails](docs/BRUIT.md)) : les changements récurrents et bénins (même chemin normalisé, même programme, même action) sont appris puis proposés. Après approbation d'un analyste, avec le principe des quatre yeux, ils abaissent le risque de 20 points ; jamais pour un interpréteur, une suppression critique, une empreinte malveillante ou un constat élevé. Un incident confirmé retire l'habitude.

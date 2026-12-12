@@ -56,7 +56,10 @@ type Store struct {
 
 	events        []*Event // newest last
 	maxEvents     int
-	ringTruncated bool // older events exist on disk only
+	pending       map[string]map[string]*DistQuery // pending distributed queries per host (guarded by mu)
+	byID          map[string]*Event                // ring index by event ID (guarded by evMu)
+	byHost        map[string][]*Event              // last minutes of events per host (guarded by evMu)
+	ringTruncated bool                             // older events exist on disk only
 	evFile        *os.File
 	evDay         string
 
@@ -264,6 +267,9 @@ func (s *Store) compact() error {
 
 // Put persists an object. Caller must hold s.mu (write).
 func (s *Store) Put(table, id string, v any) {
+	if q, ok := v.(*DistQuery); ok && table == "queries" {
+		s.trackQuery(q)
+	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		return
@@ -271,6 +277,46 @@ func (s *Store) Put(table, id string, v any) {
 	line, _ := json.Marshal(journalRec{T: table, Op: "put", ID: id, V: b})
 	s.jw.Write(line)
 	s.jw.WriteByte('\n')
+}
+
+// trackQuery keeps the index of pending queries per host: the agents poll
+// for them every few seconds. Caller holds s.mu (write).
+func (s *Store) trackQuery(q *DistQuery) {
+	if s.pending == nil {
+		s.pending = map[string]map[string]*DistQuery{}
+		for _, x := range s.Queries {
+			if x.Status == "pending" {
+				if s.pending[x.HostID] == nil {
+					s.pending[x.HostID] = map[string]*DistQuery{}
+				}
+				s.pending[x.HostID][x.ID] = x
+			}
+		}
+	}
+	if q.Status == "pending" {
+		if s.pending[q.HostID] == nil {
+			s.pending[q.HostID] = map[string]*DistQuery{}
+		}
+		s.pending[q.HostID][q.ID] = q
+	} else if m := s.pending[q.HostID]; m != nil {
+		delete(m, q.ID)
+	}
+}
+
+// PendingQueries returns the pending queries of a host. Caller holds s.mu.
+func (s *Store) PendingQueries(hostID string) []*DistQuery {
+	if s.pending == nil {
+		s.trackQuery(&DistQuery{}) // builds the index
+	}
+	var out []*DistQuery
+	for id, q := range s.pending[hostID] {
+		if s.Queries[id] == q && q.Status == "pending" {
+			out = append(out, q)
+		} else {
+			delete(s.pending[hostID], id)
+		}
+	}
+	return out
 }
 
 // Del removes an object. Caller must hold s.mu (write).
@@ -353,7 +399,35 @@ func (s *Store) loadEvents() error {
 		s.ringTruncated = true
 	}
 	s.events = all
+	s.reindexLocked()
 	return nil
+}
+
+// reindexLocked rebuilds the ID index of the ring. Caller holds evMu (or is
+// loading).
+func (s *Store) reindexLocked() {
+	s.byID = make(map[string]*Event, len(s.events))
+	for _, e := range s.events {
+		s.byID[e.ID] = e // the last copy of an event wins (corrections)
+	}
+}
+
+// recentLocked keeps the last minutes of each host's events: duplicate and
+// merge decisions look a few seconds back. Caller holds evMu.
+func (s *Store) recentLocked(e *Event) {
+	if s.byHost == nil {
+		s.byHost = map[string][]*Event{}
+	}
+	l := append(s.byHost[e.HostID], e)
+	cut := time.Now().Add(-2 * time.Minute)
+	i := 0
+	for i < len(l)-1 && (l[i].Received.Before(cut) || len(l)-i > 512) {
+		i++
+	}
+	if i > 0 {
+		l = append([]*Event(nil), l[i:]...)
+	}
+	s.byHost[e.HostID] = l
 }
 
 // AppendEvent stores an event (segment file + ring). Safe for concurrent use.
@@ -384,9 +458,15 @@ func (s *Store) AppendEvent(e *Event) {
 		s.evFile.Write(append(b, '\n'))
 	}
 	s.events = append(s.events, e)
+	if s.byID == nil {
+		s.reindexLocked()
+	}
+	s.byID[e.ID] = e
+	s.recentLocked(e)
 	if len(s.events) > s.maxEvents+s.maxEvents/10 {
 		s.events = append([]*Event(nil), s.events[len(s.events)-s.maxEvents:]...)
 		s.ringTruncated = true
+		s.reindexLocked()
 	}
 }
 
@@ -429,12 +509,13 @@ func (s *Store) RecentForHost(hostID string, window time.Duration, fn func(*Even
 	s.evMu.Lock()
 	defer s.evMu.Unlock()
 	cut := time.Now().Add(-window)
-	for i := len(s.events) - 1; i >= 0; i-- {
-		e := s.events[i]
+	l := s.byHost[hostID]
+	for i := len(l) - 1; i >= 0; i-- {
+		e := l[i]
 		if e.Received.Before(cut) {
 			return
 		}
-		if e.HostID == hostID && fn(e) {
+		if fn(e) {
 			return
 		}
 	}
@@ -467,12 +548,10 @@ func (s *Store) EventCopy(id string) *Event {
 func (s *Store) EventByID(id string) *Event {
 	s.evMu.Lock()
 	defer s.evMu.Unlock()
-	for i := len(s.events) - 1; i >= 0; i-- {
-		if s.events[i].ID == id {
-			return s.events[i]
-		}
+	if s.byID == nil {
+		s.reindexLocked()
 	}
-	return nil
+	return s.byID[id]
 }
 
 // PurgeEventSegments deletes segment files older than the retention window.

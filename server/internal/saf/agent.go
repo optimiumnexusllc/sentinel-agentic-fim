@@ -284,6 +284,13 @@ func (a *App) autoInvestigate(al *Alert) {
 	if h == nil || h.NodeKeyHash == "" || len(al.Investigate) > 0 {
 		return
 	}
+	// an alert storm on one host (mass change) must not flood its agent:
+	// context is collected for the first alerts of each 10 minutes only
+	if pend := s.PendingQueries(h.ID); len(pend) >= 30 {
+		al.Notes = append(al.Notes, Note{TS: time.Now().UTC(), Author: "agent", Text: "Collecte automatique du contexte différée : l'hôte a déjà des requêtes en attente."})
+		s.Put("alerts", al.ID, al)
+		return
+	}
 	for _, iq := range investigationQueries(h, al.Path) {
 		q := &DistQuery{ID: newID("dq"), HostID: h.ID, SQL: iq.SQL, Purpose: "investigate", RefID: al.ID, Label: iq.Label,
 			CreatedAt: time.Now().UTC(), CreatedBy: "agent", Status: "pending"}

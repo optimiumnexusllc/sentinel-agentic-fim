@@ -233,8 +233,11 @@ func (a *App) osqConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.mu.Lock()
 	cfg := a.osqueryConfig(h)
+	// persisted at most every 10 minutes: thousands of agents poll every few seconds
+	if time.Since(h.LastConfigAt) > 10*time.Minute {
+		a.Store.Put("hosts", h.ID, h)
+	}
 	h.LastConfigAt = time.Now().UTC()
-	a.Store.Put("hosts", h.ID, h)
 	a.Store.mu.Unlock()
 	raw, _ := json.Marshal(cfg)
 	etag := sha256Hex(raw)[:32]
@@ -580,12 +583,10 @@ func (a *App) osqDistRead(w http.ResponseWriter, r *http.Request) {
 	qs := map[string]string{}
 	s := a.Store
 	s.mu.Lock()
-	for _, q := range s.Queries {
-		if q.HostID == h.ID && q.Status == "pending" {
-			qs[q.ID] = q.SQL
-			q.Status, q.SentAt = "sent", time.Now().UTC()
-			s.Put("queries", q.ID, q)
-		}
+	for _, q := range s.PendingQueries(h.ID) {
+		qs[q.ID] = q.SQL
+		q.Status, q.SentAt = "sent", time.Now().UTC()
+		s.Put("queries", q.ID, q)
 	}
 	s.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"queries": qs, "node_invalid": false})
