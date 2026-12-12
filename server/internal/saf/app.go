@@ -74,6 +74,9 @@ type App struct {
 	signKey ed25519.PrivateKey
 	signFP  string
 
+	pqKey, pqPub []byte // SLH-DSA-SHA2-128s: post-quantum signature of the seals
+	pqFP         string
+
 	caPEM   []byte
 	caFP    string
 	tlsCert tls.Certificate
@@ -113,6 +116,9 @@ func New(cfg Config) (*App, error) {
 	a := &App{Cfg: cfg, Store: st, hub: NewHub(), sessions: NewSessions(), started: time.Now()}
 	a.Brand = LoadBrand(cfg.BrandFile)
 	a.initWhiteLabel()
+	if err := a.initPQKey(); err != nil {
+		return nil, err
+	}
 	if err := a.initSigningKey(); err != nil {
 		return nil, err
 	}
@@ -622,6 +628,9 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			a.scheduleDriftChecks()
 			if n := a.sealSegments(); n > 0 {
 				a.Audit("system", "", "seals.created", "events", fmt.Sprintf("%d segment(s) scellé(s)", n))
+			}
+			if n, err := a.timestampSeals(); n > 0 || err != nil {
+				a.Audit("system", "", "seals.timestamp", "events", fmt.Sprintf("%d sceau(x) horodaté(s)%s", n, map[bool]string{true: " — " + fmt.Sprint(err), false: ""}[err != nil]))
 			}
 			// archive: sealed segments compressed after a few days
 			sealed := a.sealedDays()

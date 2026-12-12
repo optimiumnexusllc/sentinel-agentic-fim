@@ -231,6 +231,7 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Surveillance des lectures** : toute lecture d'un fichier sensible (empreintes de mots de passe, clés privées, exports de cartes) est signalée avec le programme et le compte, sous Linux comme sous Windows.
 - **Intégrité des bases de données** : catalogues PostgreSQL, MySQL, SQL Server et Oracle (procédures, déclencheurs, rôles, privilèges), avec la différence du code ([détails](docs/BASES-DE-DONNEES.md)).
 - **Console en français et en anglais** : choix par utilisateur (menu du compte, page de connexion ou `?lang=en`), réponses de l'IA dans la langue réglée.
+- **Preuve à long terme de l'archive** : sceaux quotidiens signés Ed25519 et **SLH-DSA (FIPS 205, post-quantique)**, **horodatés RFC 3161** par une autorité tierce, vérifiables hors plateforme par l'auditeur ([détails](docs/PREUVE-LONG-TERME.md)).
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Haute disponibilité actif / passif** : un secours répliqué en continu (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.

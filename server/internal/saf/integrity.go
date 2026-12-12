@@ -13,6 +13,7 @@ package saf
 
 import (
 	"bufio"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -392,7 +393,7 @@ func (a *App) loadSeals() []Seal {
 }
 
 func sealHash(s Seal) string {
-	s.Hash, s.Signature = "", ""
+	s.Hash, s.Signature, s.PQSignature = "", "", ""
 	b, _ := json.Marshal(s)
 	return sha256Hex(b)
 }
@@ -442,6 +443,7 @@ func (a *App) sealSegments() int {
 		s := Seal{Day: day, File: filepath.Base(p), SHA256: sum, Size: size, SealedAt: time.Now().UTC(), PrevHash: prev}
 		s.Hash = sealHash(s)
 		s.Signature = hex.EncodeToString(a.Sign([]byte(s.Hash)))
+		s.PQSignature = a.pqSign(s.Hash)
 		b, _ := json.Marshal(s)
 		f.Write(append(b, '\n'))
 		prev = s.Hash
@@ -453,7 +455,12 @@ func (a *App) sealSegments() int {
 
 type SealStatus struct {
 	Seal
-	Status string `json:"status"` // ok | altered | purged | broken_chain
+	Status   string    `json:"status"`            // ok | altered | purged | missing | broken_chain | bad_signature
+	PQStatus string    `json:"pq_status"`         // ok | absent | invalid
+	TSStatus string    `json:"ts_status"`         // trusted | ok | absent | invalid
+	TSTime   time.Time `json:"ts_time,omitempty"` // date certified by the time-stamping authority
+	TSA      string    `json:"tsa,omitempty"`     // its certificate subject
+	TSError  string    `json:"ts_error,omitempty"`
 }
 
 func (a *App) verifySeals() (bool, []SealStatus) {
@@ -463,10 +470,33 @@ func (a *App) verifySeals() (bool, []SealStatus) {
 	prev := strings.Repeat("0", 64)
 	var out []SealStatus
 	cut := time.Now().UTC().AddDate(0, 0, -a.Settings().RetentionDays).Format("20060102")
+	tokens := a.loadSealTimestamps()
+	roots := a.tsaRoots()
+	pub := a.signKey.Public().(ed25519.PublicKey)
 	for _, s := range a.loadSeals() {
-		st := SealStatus{Seal: s, Status: "ok"}
+		st := SealStatus{Seal: s, Status: "ok", PQStatus: "absent", TSStatus: "absent"}
+		if s.PQSignature != "" {
+			st.PQStatus = "invalid"
+			if a.pqVerify(s.Hash, s.PQSignature) {
+				st.PQStatus = "ok"
+			}
+		}
+		if t, found := tokens[s.Hash]; found {
+			st.TSStatus = "invalid"
+			if info, err := verifySealToken(t, s.Hash, roots); err != nil {
+				st.TSError = err.Error()
+				if info != nil { // signed and intact, but the authority is not the configured one
+					st.TSStatus, st.TSTime, st.TSA = "ok", info.Time, info.TSA
+				}
+			} else {
+				st.TSStatus, st.TSTime, st.TSA = map[bool]string{true: "trusted", false: "ok"}[info.Trusted], info.Time, info.TSA
+			}
+		}
+		sig, _ := hex.DecodeString(s.Signature)
 		if s.PrevHash != prev || sealHash(s) != s.Hash {
 			st.Status, ok = "broken_chain", false
+		} else if !ed25519.Verify(pub, []byte(s.Hash), sig) || st.PQStatus == "invalid" || st.TSStatus == "invalid" {
+			st.Status, ok = "bad_signature", false
 		} else if sum, err := a.segmentDigest(s.File); err != nil {
 			if s.Day < cut {
 				st.Status = "purged"
@@ -490,7 +520,8 @@ func (a *App) apiSeals(w http.ResponseWriter, r *http.Request) {
 		list = list[:400]
 	}
 	a.Audit(actor(r), clientIP(r), "seals.verify", "", fmt.Sprintf("ok=%v sceaux=%d", ok, len(list)))
-	writeJSON(w, 200, map[string]any{"ok": ok, "seals": list, "key_fingerprint": a.signFP})
+	writeJSON(w, 200, map[string]any{"ok": ok, "seals": list, "key_fingerprint": a.signFP, "pq_key_fingerprint": a.pqFP,
+		"pq_algorithm": "SLH-DSA-SHA2-128s (FIPS 205)", "tsa_url": a.Settings().TSAURL})
 }
 
 // leafPin is curl's --pinnedpubkey value for the served certificate: the

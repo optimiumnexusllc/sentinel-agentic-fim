@@ -5,6 +5,7 @@ package saf
 
 import (
 	"bytes"
+	"crypto/x509"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -203,6 +204,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/hashes/import", a.auth(A, a.apiHashImport))
 	mux.HandleFunc("DELETE /api/hashes/{sha}", a.auth(A, a.apiHashDelete))
 	mux.HandleFunc("GET /api/seals", a.auth(R, a.apiSeals))
+	mux.HandleFunc("GET /api/seals/export", a.auth(R, a.apiSealsExport))
+	mux.HandleFunc("POST /api/seals/timestamp", a.auth(A, a.apiSealsTimestamp))
 	mux.HandleFunc("GET /api/incidents", a.auth(R, a.apiIncidents))
 	mux.HandleFunc("POST /api/alerts/{id}/incident", a.auth(A, a.apiAlertIncident))
 	mux.HandleFunc("GET /api/pages", a.auth(R, a.apiPages))
@@ -1806,6 +1809,14 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		st.LLMKey = cur.LLMKey
 	} else if st.LLMKey != "" {
 		st.LLMKey = a.seal(st.LLMKey)
+	}
+	if err := validTSAURL(st.TSAURL); err != nil {
+		bad(w, err.Error())
+		return
+	}
+	if strings.TrimSpace(st.TSACAPEM) != "" && !x509.NewCertPool().AppendCertsFromPEM([]byte(st.TSACAPEM)) {
+		bad(w, "horodatage : certificat racine (PEM) illisible")
+		return
 	}
 	if st.ContentLanguage != "" && st.ContentLanguage != "fr" && st.ContentLanguage != "en" {
 		bad(w, "langue des contenus : fr ou en")

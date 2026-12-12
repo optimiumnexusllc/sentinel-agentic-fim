@@ -94,7 +94,7 @@ jobs:
             CREATE USER 'svc'@'%' IDENTIFIED BY 'Svc-2026!x'; GRANT ALL PRIVILEGES ON cards.* TO 'svc'@'%';"
           # SQL Server: release procedure altered; sysadmin login added
           $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -d swift -Q "ALTER PROCEDURE dbo.usp_release @id int AS BEGIN UPDATE dbo.messages SET mt = mt WHERE id = @id; EXEC xp_cmdshell 'copy'; END"
-          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -Q "CREATE LOGIN shadow WITH PASSWORD = 'Shadow-2026!x'; ALTER SERVER ROLE sysadmin ADD MEMBER shadow;"
+          $SQLCMD -S localhost -U sa -P "$DBPW" -C -b -Q "CREATE LOGIN shadow WITH PASSWORD = 'Xq7#mT9vL2!pRw'; ALTER SERVER ROLE sysadmin ADD MEMBER shadow;"
           # Oracle: ledger posting writes a file; DBA granted
           printf "CREATE OR REPLACE PROCEDURE bank.post(p_id NUMBER, p_amount NUMBER) IS\n  f UTL_FILE.FILE_TYPE;\nBEGIN\n  INSERT INTO bank.ledger VALUES (p_id, p_amount);\nEND;\n/\nGRANT DBA TO bank;\nEXIT\n" | sqlplus -S -L "system/\"$DBPW\"@//localhost:1521/FREEPDB1"
           python3 tools/e2e/safctl.py agent-command db_snapshot --timeout 300 | tee /tmp/run2.log

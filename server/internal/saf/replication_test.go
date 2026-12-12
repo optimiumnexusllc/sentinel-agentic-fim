@@ -44,7 +44,7 @@ func TestReplicationStandbyPromotion(t *testing.T) {
 	if err := sb.syncOnce(ctx); err != nil {
 		t.Fatalf("première copie : %v", err)
 	}
-	for _, f := range []string{"db/snapshot.jsonl", "keys/signing-ed25519.pem", "tls/ca.pem", "tls/server-key.pem", "audit.jsonl"} {
+	for _, f := range []string{"db/snapshot.jsonl", "keys/signing-ed25519.pem", "keys/signing-slhdsa-sha2-128s.pem", "tls/ca.pem", "tls/server-key.pem", "audit.jsonl"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatalf("%s non répliqué", f)
 		}
@@ -109,8 +109,8 @@ func TestReplicationStandbyPromotion(t *testing.T) {
 		t.Fatalf("promotion : %v", err)
 	}
 	defer b2.Store.Close()
-	if len(b2.Store.Hosts) != 1 || b2.caFP != a.caFP || b2.signFP != a.signFP {
-		t.Fatalf("données promues : hôtes=%d autorité=%v clé=%v", len(b2.Store.Hosts), b2.caFP == a.caFP, b2.signFP == a.signFP)
+	if len(b2.Store.Hosts) != 1 || b2.caFP != a.caFP || b2.signFP != a.signFP || b2.pqFP != a.pqFP {
+		t.Fatalf("données promues : hôtes=%d autorité=%v clé=%v", len(b2.Store.Hosts), b2.caFP == a.caFP, b2.signFP == a.signFP && b2.pqFP == a.pqFP)
 	}
 	if v := b2.VerifyAudit(); !v.OK {
 		t.Fatal("journal d'audit répliqué non intègre")

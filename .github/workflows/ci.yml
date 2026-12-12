@@ -27,6 +27,8 @@ jobs:
             GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/sentinel-fim-agent/
           done
           go test -race -count=1 ./...
+      - name: Preuve à long terme de l'archive (SLH-DSA, horodatage RFC 3161 par openssl, vérification hors plateforme)
+        run: tools/e2e/seals-tsa.sh
       - name: Console en anglais (dictionnaire à jour, couverture des textes)
         run: |
           mkdir -p /tmp/acorn && npm install --prefix /tmp/acorn --silent acorn@8 acorn-walk@8 >/dev/null

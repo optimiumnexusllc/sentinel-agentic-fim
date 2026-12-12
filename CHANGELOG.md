@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Preuve à long terme de l'archive** ([détails](docs/PREUVE-LONG-TERME.md)) :
+  - chaque sceau quotidien est aussi signé en **SLH-DSA-SHA2-128s** (FIPS 205, post-quantique, validé contre les vecteurs NIST) ;
+  - il est horodaté par une **autorité RFC 3161** (prestataire eIDAS ou autorité interne) ;
+  - un export pour l'auditeur et l'outil `sentinel-fim-sealverify` permettent de vérifier hors plateforme ;
+  - les signatures Ed25519 des sceaux sont désormais contrôlées à chaque vérification.
 - **Agent macOS** (Apple Silicon et Intel) :
   - surveillance kqueue, attributs BSD, verrouillage `chflags` ;
   - inventaire par les outils système ;

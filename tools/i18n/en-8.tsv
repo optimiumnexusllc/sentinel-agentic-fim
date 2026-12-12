@@ -140,3 +140,19 @@ Kubernetes — kubelet	Kubernetes — kubelet
 Runtime de conteneurs	Container runtime
 Réseau des conteneurs (CNI)	Container network (CNI)
 macOS 12+ (Apple Silicon, Intel) — Terminal administrateur ; détection par kqueue et analyses, sans attribution du programme	macOS 12+ (Apple Silicon, Intel) — administrator Terminal; detection by kqueue and scans, without program attribution
+Autorité d'horodatage RFC 3161 (URL, facultatif)	RFC 3161 time-stamping authority (URL, optional)
+Certificat racine de l'autorité d'horodatage (PEM, facultatif)	Time-stamping authority root certificate (PEM, optional)
+Chaque sceau quotidien est alors daté par un tiers : une archive réécrite et signée à nouveau ne peut pas être antidatée. Sans racine, le jeton est vérifié mais l'autorité n'est pas reconnue.	Each daily seal is then dated by a third party: an archive rewritten and re-signed cannot be back-dated. Without a root, the token is verified but the authority is not recognised.
+Exporter pour l'auditeur	Export for the auditor
+Horodatage impossible	Time-stamping failed
+Horodater maintenant	Time-stamp now
+Post-quantique	Post-quantum
+non horodaté	not time-stamped
+sceau(x) horodaté(s)	seal(s) time-stamped
+valide, autorité non reconnue	valid, authority not recognised
+· horodatage non configuré (Paramètres)	· time-stamping not configured (Settings)
+valide	valid
+reconnu	recognised
+absente	absent
+SIGNATURE INVALIDE	INVALID SIGNATURE
+horodatage	time-stamping
