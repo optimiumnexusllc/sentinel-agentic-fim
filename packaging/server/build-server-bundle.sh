@@ -27,7 +27,7 @@ for ARCH in $ARCHS; do
   NAME=sentinel-agentic-fim-server-$VER-linux-$ARCH
   B=$WORK/$NAME
   install -d "$B/bin" "$B/sbin" "$B/share/systemd" "$B/share/doc" "$B/share/brand" "$B/share/branding" "$B/share/deploy" "$B/agents"
-  (cd "$ROOT/server" && for c in sentinel-fim-server sentinel-fim-collector sentinel-fim-sim sentinel-fim-sealverify; do
+  (cd "$ROOT/server" && for c in sentinel-fim-server sentinel-fim-collector sentinel-fim-sim sentinel-fim-sealverify sentinel-fim-mcp; do
      CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath -ldflags "-s -w" -o "$B/bin/$c" "./cmd/$c"; done)
   cp -a "$AG/." "$B/agents/"
   install -m 0755 "$ROOT/packaging/server/sentinel-fim-server-setup" "$B/sbin/"

@@ -278,7 +278,7 @@ install_release() {
   fi
   ln -sfn "$rel" "$PREFIX/current.new" && mv -T "$PREFIX/current.new" "$PREFIX/current"
   ln -sfn "$PREFIX/current/sbin/sentinel-fim-server-setup" /usr/local/sbin/sentinel-fim-server-setup
-  for b in sentinel-fim-server sentinel-fim-collector sentinel-fim-sim sentinel-fim-sealverify; do
+  for b in sentinel-fim-server sentinel-fim-collector sentinel-fim-sim sentinel-fim-sealverify sentinel-fim-mcp; do
     [ -x "$PREFIX/current/bin/$b" ] && ln -sfn "$PREFIX/current/bin/$b" "/usr/local/bin/$b"
   done
   # trois dernières versions conservées (retour arrière)
@@ -804,7 +804,7 @@ do_uninstall() {
     rm -rf "$UNIT_DIR/$SVC.service" "$UNIT_DIR/$SVC.service.d" "$UNIT_DIR"/sentinel-fim-backup.*
     systemctl daemon-reload
   fi
-  rm -f /usr/local/sbin/sentinel-fim-server-setup /usr/local/bin/sentinel-fim-server /usr/local/bin/sentinel-fim-collector /usr/local/bin/sentinel-fim-sim /usr/local/bin/sentinel-fim-sealverify
+  rm -f /usr/local/sbin/sentinel-fim-server-setup /usr/local/bin/sentinel-fim-server /usr/local/bin/sentinel-fim-collector /usr/local/bin/sentinel-fim-sim /usr/local/bin/sentinel-fim-sealverify /usr/local/bin/sentinel-fim-mcp
   rm -rf "$PREFIX"
   if [ $PURGE = 1 ]; then
     rm -rf "$DATA" "$ETC"; userdel "$SVC_USER" 2>/dev/null || true

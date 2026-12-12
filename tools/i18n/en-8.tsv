@@ -279,3 +279,22 @@ heures fixes	fixed hours
 Apprendre maintenant	Learn now
 Apprentissage terminé	Learning completed
 nouvelle(s) proposition(s)	new proposal(s)
+: un assistant (Claude, copilote interne) interroge les événements, alertes, hôtes, historiques de fichiers, campagnes et l'intégrité de l'archive, avec un jeton révocable. Lecture seule, sauf les notes d'alerte (rôle analyste). Chaque appel est inscrit au journal d'audit. Pour un client en stdio :	: an assistant (Claude, internal copilot) queries events, alerts, hosts, file histories, campaigns and archive integrity, with a revocable token. Read-only, except alert notes (analyst role). Every call is recorded in the audit log. For a stdio client:
+Analyste (lecture et notes)	Analyst (read and notes)
+Assistant IA externe (MCP)	External AI assistant (MCP)
+Aucun jeton.	No token.
+Auditeur (lecture)	Auditor (read)
+Créer un jeton	Create a token
+Jeton créé	Token created
+L'assistant qui l'utilise perd l'accès immédiatement.	The assistant using it loses access immediately.
+Nom (assistant, équipe)	Name (assistant, team)
+Nouveau jeton MCP	New MCP token
+Révoquer le jeton	Revoke the token
+Serveur MCP (Model Context Protocol) de la plateforme, à l'adresse	The platform's MCP (Model Context Protocol) server, at
+Usage	Usage
+Validité	Validity
+Validité (jours)	Validity (days)
+jamais utilisé	never used
+jusqu'au	until
+Copiez ce jeton maintenant : il ne sera plus affiché.	Copy this token now: it will not be shown again.
+appel(s)	call(s)

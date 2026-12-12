@@ -275,7 +275,9 @@
         <label class="sw"><input type="checkbox" id="llmh" ${st.llm_host_checks ? "checked" : ""}> Autoriser les vérifications en lecture seule sur les hôtes</label>
         <label class="sw"><input type="checkbox" id="llmps" ${st.llm_pseudonymize ? "checked" : ""}> Pseudonymiser hôtes, adresses et comptes envoyés au modèle</label>
         <div class="full" id="aires"></div>
-        <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
+        <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>
+        <div class="panel mt"><div class="hd"><h3>Assistant IA externe (MCP)</h3><div class="sp"><button class="btn sm" id="mcpadd">${icon.plus} Créer un jeton</button></div></div><div class="bd">
+          <p class="hint" style="margin-top:0">Serveur MCP (Model Context Protocol) de la plateforme, à l'adresse <span class="mono">${esc(location.origin)}/mcp</span> : un assistant (Claude, copilote interne) interroge les événements, alertes, hôtes, historiques de fichiers, campagnes et l'intégrité de l'archive, avec un jeton révocable. Lecture seule, sauf les notes d'alerte (rôle analyste). Chaque appel est inscrit au journal d'audit. Pour un client en stdio : <span class="mono">sentinel-fim-mcp</span>.</p><div id="mcpl"></div></div></div>`,
       sso: () => { const o = st.sso || {}; return `<div class="panel"><div class="hd"><h3>OpenID Connect</h3><div class="sp"><button class="btn sm" id="ssot">Tester la découverte</button></div></div><div class="bd form c2">
         <p class="hint full" style="margin:0">Microsoft Entra ID, ADFS, Okta, Ping, Keycloak… Flux « Authorization Code » avec PKCE ; signature du jeton vérifiée sur les clés publiées (RS256, PS256, ES256). Déclarez cette URL de redirection chez le fournisseur : <span class="copy mono" style="display:inline-flex">${esc(s.sso_redirect_uri)}<button class="icon-btn" data-copy="${esc(s.sso_redirect_uri)}">${icon.copy}</button></span></p>
         <label class="sw full"><input type="checkbox" id="sso_on" ${o.enabled ? "checked" : ""}> Activer la connexion d'entreprise</label>
@@ -366,6 +368,34 @@
       $$("#tabs button", c).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
       $("#tab", c).innerHTML = T[t]();
       $$("[data-save]", c).forEach((b) => b.addEventListener("click", save));
+      if (t === "ia") {
+        const drawMcp = async () => {
+          const d = await SAF.get("/api/mcp/tokens");
+          $("#mcpl", c).innerHTML = SAF.table([
+            { h: "Jeton", f: (x) => `<b>${esc(x.name)}</b><div class="muted mono" style="font-size:11px">${esc(x.id)}</div>` },
+            { h: "Rôle", f: (x) => (x.role === "analyst" ? "Analyste (lecture et notes)" : "Auditeur (lecture)") },
+            { h: "Usage", f: (x) => `${SAF.fmtN(x.calls)} appel(s)<div class="muted" style="font-size:12px">${x.last_used ? SAF.fmtDate(x.last_used) : "jamais utilisé"}</div>` },
+            { h: "Validité", f: (x) => (x.revoked ? `<span class="st new">révoqué</span>` : `jusqu'au ${SAF.fmtDate(x.expires)}`) },
+            { h: "", f: (x) => (x.revoked ? "" : `<button class="btn sm" data-mrev="${esc(x.id)}">Révoquer</button>`) },
+          ], d.tokens, { empty: "Aucun jeton." });
+          $$("[data-mrev]", c).forEach((b) => b.addEventListener("click", async () => {
+            if (!(await SAF.confirm("Révoquer le jeton", "L'assistant qui l'utilise perd l'accès immédiatement.", "Révoquer"))) return;
+            await SAF.del(`/api/mcp/tokens/${b.dataset.mrev}`); drawMcp();
+          }));
+        };
+        drawMcp();
+        $("#mcpadd", c).addEventListener("click", () => SAF.modal({
+          title: "Nouveau jeton MCP", body: `<div class="form c2"><label class="f">Nom (assistant, équipe)<input class="input" id="mn" placeholder="copilote-soc"></label>
+            <label class="f">Rôle<select class="input" id="mr"><option value="auditor">Auditeur (lecture)</option><option value="analyst">Analyste (lecture et notes)</option></select></label>
+            <label class="f">Validité (jours)<input class="input" type="number" id="md" min="1" max="365" value="90"></label></div>`,
+          actions: [{ label: "Annuler" }, { label: "Créer", cls: "pri", run: async (m) => {
+            const r = await SAF.post("/api/mcp/tokens", { name: $("#mn", m).value, role: $("#mr", m).value, days: +$("#md", m).value });
+            if (r.approval_required) { SAF.toast("Soumis à approbation", "Un second administrateur doit l'approuver.", "ok"); return; }
+            SAF.modal({ title: "Jeton créé", body: `<p class="hint">${esc(r.message)}</p><div class="copy"><code class="mono" style="word-break:break-all">${esc(r.token)}</code> <button class="icon-btn" data-copy="${esc(r.token)}" title="Copier">${icon.copy}</button></div>`, actions: [{ label: "Fermer", cls: "pri" }] });
+            drawMcp();
+          } }],
+        }));
+      }
       if (t === "int") {
         drawWh();
         SAF.get("/api/collectors").then((x) => drawCols(x.collectors)).catch(() => drawCols());

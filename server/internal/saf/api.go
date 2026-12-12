@@ -83,6 +83,11 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
 	mux.HandleFunc("GET /api/events/{id}/rollback", a.auth(R, a.apiRollbackPlan))
 	mux.HandleFunc("POST /api/events/{id}/rollback", a.auth(D, a.apiRollback))
+	mux.HandleFunc("POST /mcp", a.mcpHandler) // Model Context Protocol (token, not session)
+	mux.HandleFunc("GET /mcp", a.mcpHandler)  // answers 405: no server-initiated stream
+	mux.HandleFunc("GET /api/mcp/tokens", a.auth(D, a.apiMCPTokens))
+	mux.HandleFunc("POST /api/mcp/tokens", a.auth(D, a.apiMCPTokenCreate))
+	mux.HandleFunc("DELETE /api/mcp/tokens/{id}", a.auth(D, a.apiMCPTokenRevoke))
 	mux.HandleFunc("GET /api/habits", a.auth(R, a.apiHabits))
 	mux.HandleFunc("POST /api/habits/learn", a.auth(A, a.apiHabitsLearn))
 	mux.HandleFunc("POST /api/habits/{id}/decision", a.auth(A, a.apiHabitDecide))
