@@ -532,6 +532,7 @@ type Settings struct {
 	LLMEndpoint         string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
 	LLMModel            string                 `json:"llm_model"`
 	LLMKey              string                 `json:"llm_key"`          // sealed at rest
+	ContentLanguage     string                 `json:"content_language,omitempty"` // fr | en: texts written by the on-premise AI
 	LLMProvider         string                 `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
 	LLMCA               string                 `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
 	LLMTimeoutSec       int                    `json:"llm_timeout_sec"`

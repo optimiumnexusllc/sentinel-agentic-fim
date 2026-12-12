@@ -23,6 +23,10 @@ jobs:
           GOOS=windows GOARCH=amd64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           GOOS=linux GOARCH=arm64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           go test -race -count=1 ./...
+      - name: Console en anglais (dictionnaire à jour, couverture des textes)
+        run: |
+          mkdir -p /tmp/acorn && npm install --prefix /tmp/acorn --silent acorn@8 acorn-walk@8 >/dev/null
+          ACORN_DIR=/tmp/acorn/node_modules python3 tools/i18n/build.py --check --min=98
       - name: Options osqueryd des installeurs ↔ sources osquery épinglées
         run: python3 tools/check_osquery_flags.py
       - name: TracingPolicy générées ↔ schéma CRD Tetragon épinglé

@@ -1,0 +1,270 @@
+Confirmer	Confirm
+Conforme	Compliant
+Conformes	Compliant
+Conformité	Compliance
+Conformité de configuration	Configuration compliance
+Conformité de la flotte à cette référence dorée	Fleet compliance with this golden baseline
+Confortable	Comfortable
+Connexion	Sign in
+Connexion Banque (Entra ID)	Bank sign-in (Entra ID)
+Connexion d'entreprise refusée :	Enterprise sign-in refused:
+Connexion sécurisée	Secure sign-in
+Connexion unique	Single sign-on
+Connexion à la console avec les comptes de l'annuaire d'entreprise. Le rôle découle des groupes (groupes imbriqués d'Active Directory compris), resynchronisé à chaque connexion. Un compte désactivé, verrouillé ou retiré des groupes dans l'annuaire perd ses sessions sous 10 minutes. Le second facteur (TOTP) reste exigé. Les comptes locaux gardent leur mot de passe et servent de comptes de secours.	Console sign-in with the enterprise directory accounts. The role comes from the groups (Active Directory nested groups included) and is synchronised at every sign-in. An account disabled, locked or removed from the groups in the directory loses its sessions within 10 minutes. The second factor (TOTP) is still required. Local accounts keep their password and serve as emergency accounts.
+Connexions sortantes	Outbound connections
+Conserver les événements supprimés par règle	Keep the events suppressed by a rule
+Console locale	Local console
+Constat	Finding
+Contenu	Content
+Contenu ·	Content ·
+Contexte collecté automatiquement	Context collected automatically
+Contrôle	Check
+Contrôler la dérive	Check drift
+Contrôles	Checks
+Contrôles 6.2 & 6.4 — intégrité logicielle et journalisation de la zone sécurisée.	Controls 6.2 & 6.4 — software integrity and logging of the secure zone.
+Contrôles d'intégrité avancés	Advanced integrity checks
+Copier	Copy
+Copié dans le presse-papiers	Copied to the clipboard
+Correction	Remediation
+Couleur de la classification	Classification colour
+Couleurs	Colours
+Couleurs et thème	Colours and theme
+Couverts	Covered
+Criticité	Criticality
+Criticité  /4	Criticality  /4
+Criticité métier	Business criticality
+Critique	Critical
+Critères	Criteria
+Création	Creation
+Créer	Create
+Créer la version	Create the version
+Créé	Created
+Créé le	Created on
+Créée	Created
+DIFFÈRE du fichier livré	DIFFERS from the shipped file
+De confiance	Trusted
+Demande d'approbation	Approval request
+Demande rejetée	Request rejected
+Demander une évaluation immédiate à tous les agents	Ask every agent for an immediate assessment
+Demandes en attente (	Pending requests (
+Demandée	Requested
+Densité	Density
+Dernier	Last
+Dernier contact	Last contact
+Dernière connexion	Last sign-in
+Dernières alertes	Latest alerts
+Description (accueil, bannière)	Description (welcome, banner)
+Destination (hôte:port)	Destination (host:port)
+Destinations réseau de la page	Network destinations of the page
+Deux panneaux	Two panels
+Diagnostic	Diagnostics
+Dim	Sun
+Direction de la sécurité	Security department
+Documentation / aide	Documentation / help
+Domaine	Domain
+Domaines (NetBIOS, DNS) servis par l'annuaire	Domains (NetBIOS, DNS) served by the directory
+Double authentification activée	Two-factor authentication enabled
+Droits	Permissions
+Du	From
+Durcissement (CIS)	Hardening (CIS)
+DÉMARRAGE DU SYSTÈME	SYSTEM START-UP
+Débit maximal de hachage (Mo/s)	Maximum hashing throughput (MB/s)
+Début	Start
+Début des heures ouvrées	Start of business hours
+Déclarer un changement légitime	Declare a legitimate change
+Déclench.	Triggers
+Définir comme référence dorée	Set as golden baseline
+Dégradé	Gradient
+Délai (secondes)	Timeout (seconds)
+Délai par appel (secondes)	Timeout per call (seconds)
+Démarrage	Start-up
+Démarrage automatique dans 5 s	Automatic start in 5 s
+Démarrage contrôlé · PCI DSS 4.0.1 · DORA · ISO 27001 · SWIFT CSP	Controlled start-up · PCI DSS 4.0.1 · DORA · ISO 27001 · SWIFT CSP
+Démarrage contrôlé · surveillance d'intégrité active	Controlled start-up · integrity monitoring active
+Déplacement	Move
+Déploiement	Deployment
+Déploiement en masse et jointure automatique	Mass deployment and automatic join
+Dérive	Drift
+Dérives (	Drifts (
+Désactivée	Disabled
+Déverrouillage	Unlock
+Déverrouiller le compte	Unlock the account
+Effet	Effect
+Empreinte	Fingerprint
+Empreinte du binaire	Binary fingerprint
+Empreinte du manifeste	Manifest fingerprint
+Empreinte, libellé, source…	Fingerprint, label, source…
+Empreintes de confiance	Trusted fingerprints
+En attente	Pending
+En attente d'événements…	Waiting for events…
+En cours	In progress
+En investigation	Investigating
+En ligne	Online
+En-têtes de sécurité observés (PCI DSS 11.6.1)	Security headers observed (PCI DSS 11.6.1)
+Enquête IA lancée	AI investigation started
+Enquête IA terminée	AI investigation complete
+Enquête automatique à partir de	Automatic investigation from
+Enquête de l'IA on-premise	On-premise AI investigation
+Enquêtes simultanées	Concurrent investigations
+Enregistrer	Save
+Enregistrer et signer	Save and sign
+Enregistrez d'abord	Save first
+Enregistrez d'abord vos webhooks.	Save your webhooks first.
+Enregistrez le bloc PowerShell du groupe dans	Save the group's PowerShell block in
+Enregistrez le profil pour les conserver.	Save the profile to keep them.
+Enrôlé le	Enrolled on
+Entropie (bits/octet)	Entropy (bits/byte)
+Envoyer	Send
+Envoyer un test	Send a test
+Envoyer «	Send "
+Erreur	Error
+Escalader	Escalate
+Ex. : ce processus a-t-il déjà modifié ce fichier ? un changement couvre-t-il cette intervention ?	E.g. has this process modified this file before? does a change cover this intervention?
+Exception de conformité	Compliance exception
+Exception enregistrée	Exception saved
+Exception soumise à approbation	Exception submitted for approval
+Exceptions actives	Active exceptions
+Exclusions (une par ligne)	Exclusions (one per line)
+Exclusions supplémentaires (un motif par ligne, notation %/%%)	Additional exclusions (one pattern per line, %/%% notation)
+Exigences 10 & 11.5 — détection des modifications non autorisées, journalisation.	Requirements 10 & 11.5 — detection of unauthorised changes, logging.
+Exiger l'attestation amr/acr (PCI 8.4.2)	Require the amr/acr claim (PCI 8.4.2)
+Expirée	Expired
+Explication du score de risque	Risk score explanation
+Exporter	Export
+Exécuter en tant que (RunAs)	Run as (RunAs)
+Exécutée à la prochaine synchronisation de l'agent (≤ 60 s).	Executed at the agent's next synchronisation (≤ 60 s).
+FLUX	FEED
+Faible	Low
+Faire confiance au fournisseur (accès conditionnel)	Trust the provider (conditional access)
+Fatale	Fatal
+Faux positif	False positive
+Fenêtre	Window
+Fiche	Record
+Fichier	File
+Fichier accepté	File accepted
+Fichier collecté (	Collected file (
+Fichier déposé	File uploaded
+Fichier inattendu	Unexpected file
+Fichier requis absent	Required file missing
+Fichiers	Files
+Fichiers collectés	Collected files
+Fichiers contrôlés à la réception : type réel, taille, dimensions. Les SVG sont assainis (aucun script, aucun lien externe). Chaque fichier est conservé sous son empreinte SHA-256.	Files checked on receipt: real type, size, dimensions. SVG files are sanitised (no script, no external link). Each file is stored under its SHA-256 fingerprint.
+Fichiers les plus modifiés sans autorisation	Files most changed without authorisation
+Fichiers suivis	Tracked files
+File de triage	Triage queue
+Filigrane des rapports	Report watermark
+Filtre des groupes, LDAP (%d = DN du compte, %s = identifiant)	Group filter, LDAP (%d = account DN, %s = login)
+Filtrer…	Filter…
+Fin	End
+Fin des heures ouvrées	End of business hours
+Flux alternatifs	Alternate data streams
+Flux temps réel	Real-time feed
+Fonction	Function
+Fond de page (facultatif)	Page background (optional)
+Fond des panneaux (facultatif)	Panel background (optional)
+Fond du menu GRUB (1920 × 1080), logo et nom de l'écran de démarrage, dessinés avec le logo, les couleurs et la police de la marque. Vous pouvez aussi déposer vos propres images (onglet Logos et images).	GRUB menu background (1920 × 1080), boot screen logo and name, drawn with the brand's logo, colours and font. You can also upload your own images (Logos and images tab).
+Fournisseur joignable	Provider reachable
+Fuseau horaire	Time zone
+Gouvernance	Governance
+Gouvernance & conformité continue	Governance & continuous compliance
+Gravité	Severity
+Grille	Grid
+Groupe	Group
+Groupe d'actifs	Asset group
+Groupes	Groups
+Groupes d'actifs (séparés par des virgules, * = tous)	Asset groups (comma separated, * = all)
+Groupes privilégiés	Privileged groups
+Général	General
+Générer depuis la marque	Generate from the brand
+Géométrique	Geometric
+HTML servi	Served HTML
+Haute	High
+Historique	History
+Historique des requêtes	Query history
+Horodatage	Timestamp
+Hors heures	Off hours
+Hors ligne	Offline
+Humaniste	Humanist
+Hypothèses	Hypotheses
+Hôte	Host
+Hôte, contrôle…	Host, check…
+Hôtes	Hosts
+Hôtes concernés (globs ou group:nom, séparés par des virgules)	Hosts concerned (globs or group:name, comma separated)
+IA on-premise — agent d'investigation	On-premise AI — investigation agent
+INVALIDE	INVALID
+Identifiant	Login
+Identifiant (minuscules, chiffres, tirets)	Identifier (lower case, digits, hyphens)
+Identifiant client	Client ID
+Identifiant du profil	Profile identifier
+Identifiant et mot de passe réservés aux comptes de secours.	Login and password reserved for emergency accounts.
+Identifiants en cache	Cached credentials
+Identifier dans l'annuaire les auteurs des modifications (nom, service, compte désactivé, groupes privilégiés) et en tenir compte dans le score de risque	Identify the authors of changes in the directory (name, department, disabled account, privileged groups) and take it into account in the risk score
+Identité	Identity
+Identité de l'auteur	Author identity
+Importer	Import
+Importer des empreintes	Import fingerprints
+Importer un pack	Import a pack
+Importer un pack de marque	Import a brand pack
+Impossible de scanner ? Choisissez « Saisir une clé de configuration » et entrez :	Can't scan? Choose "Enter a setup key" and type:
+Incident TIC — DORA	ICT incident — DORA
+Incident majeur	Major incident
+Interrogation du fournisseur… (enregistrez d'abord l'émetteur)	Querying the provider… (save the issuer first)
+Interrogation du modèle (enregistrez d'abord vos réglages)…	Querying the model (save your settings first)…
+Intégration ITSM	ITSM integration
+Intégrations	Integrations
+Intégrer les changements approuvés aux références	Merge approved changes into the baselines
+Intégrité	Integrity
+Intégrité de la chaîne	Chain integrity
+Intégrité des bases de données	Database integrity
+Inventaire	Inventory
+Inventaire des répertoires sensibles — une ligne par répertoire :	Inventory of sensitive directories — one line per directory:
+Inventaire des scripts (PCI DSS 6.4.3)	Script inventory (PCI DSS 6.4.3)
+Inventaires	Inventories
+Investigation en direct (SQL osquery)	Live investigation (osquery SQL)
+Investigation live	Live investigation
+Investiguer	Investigate
+J'ai lu et j'accepte ces conditions d'accès	I have read and accept these access conditions
+JSON invalide	Invalid JSON
+Jeton	Token
+Jeton des webhooks ServiceNow / Jira	ServiceNow / Jira webhook token
+Jeu	Thu
+Jointures	Joins
+Jour	Day
+Journal NTFS	NTFS journal
+Journal d'audit	Audit log
+Journal d'audit inaltérable	Tamper-proof audit log
+Journal des événements d'intégrité	Integrity event log
+Journaux	Logs
+Journaux d'audit protégés contre la troncature (PCI DSS 10.3.4, un chemin par ligne)	Audit logs protected against truncation (PCI DSS 10.3.4, one path per line)
+Jours ouvrés	Business days
+Jusqu'au	Until
+Jusqu'au (12 mois au plus)	Until (12 months at most)
+Justification (risque accepté, mesure compensatoire, référence)	Justification (accepted risk, compensating control, reference)
+Justification (tracée dans le journal d'audit)	Justification (recorded in the audit log)
+Justification obligatoire	Justification required
+Justification écrite	Written justification
+Justification écrite (exigée par PCI DSS 6.4.3)	Written justification (required by PCI DSS 6.4.3)
+L'IA enquête…	The AI is investigating…
+L'agent de	The agent of
+L'agent évalue en lecture seule toutes les 12 h (réglable par groupe dans la politique d'agent) et à chaque nouvelle version du référentiel. Une régression (contrôle conforme devenu non conforme) crée une alerte « Dérive de configuration ».	The agent assesses read-only every 12 h (adjustable per group in the agent policy) and at each new benchmark version. A regression (a compliant check that is no longer compliant) raises a "Configuration drift" alert.
+L'empreinte actuelle de	The current fingerprint of
+La confirmation ne correspond pas	The confirmation does not match
+La console, les rapports, les notifications et le système de l'appliance prennent cette marque (sauf noms d'hôte attribués à un autre profil).	The console, reports, notifications and the appliance system take this brand (except host names assigned to another profile).
+Lancer la capture	Start the capture
+Latence	Latency
+Le collecteur	The collector
+Le fichier sera téléchargeable ici une fois transféré par l'agent.	The file will be downloadable here once transferred by the agent.
+Le modèle interroge les outils de la plateforme…	The model is querying the platform tools…
+Le profil	The profile
+Le profil a des modifications non enregistrées.	The profile has unsaved changes.
+Le profil est retiré (son historique reste dans le journal d'audit).	The profile is removed (its history stays in the audit log).
+Le profil reprend le contenu de la révision	The profile takes the content of revision
+Le serveur doit pouvoir joindre la page (proxy sortant via HTTPS_PROXY si nécessaire). La première analyse constitue l'inventaire : chaque script devra ensuite être autorisé avec une justification.	The server must reach the page (outbound proxy through HTTPS_PROXY if needed). The first analysis builds the inventory: each script will then have to be authorised with a justification.
+Le système expert embarqué fonctionne sans aucune connexion. Pour aller plus loin, raccordez un modèle hébergé dans votre périmètre (Ollama, vLLM, llama.cpp, LocalAI, TGI, Azure OpenAI privé). Le modèle mène l'enquête avec des outils	The embedded expert system works without any connection. To go further, connect a model hosted in your perimeter (Ollama, vLLM, llama.cpp, LocalAI, TGI, private Azure OpenAI). The model investigates with tools
+Lecture	Read
+Les agents appliqueront la configuration à leur prochain rafraîchissement (≤ 60 s).	The agents will apply the configuration at their next refresh (≤ 60 s).
+Les changements non enregistrés de ce profil seront perdus.	The unsaved changes of this profile will be lost.
+Les constats concernés redeviennent non conformes.	The findings concerned become non-compliant again.
+Les demandes de changement approuvées autorisent automatiquement les modifications correspondantes. En-tête :	Approved change requests automatically authorise the matching changes. Header:
+Les fichiers inattendus et les fichiers requis absents apparaîtront comme événements.	Unexpected files and missing required files will appear as events.
+Les nouveaux enrôlements avec ce secret seront refusés. Les agents déjà enrôlés ne sont pas affectés.	New enrolments with this secret will be refused. Agents already enrolled are not affected.

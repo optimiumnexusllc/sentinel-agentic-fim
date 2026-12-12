@@ -1,0 +1,43 @@
+# identical in English (listed so that coverage reflects reviewed strings)
+Aa Éé 0123	Aa Éé 0123
+Action	Action
+Active Directory (Windows Server, Samba AD)	Active Directory (Windows Server, Samba AD)
+Active Directory · LDAP · LDAPS	Active Directory · LDAP · LDAPS
+Advanced options for	Advanced options for
+Agent	Agent
+Agent SENTINEL	Agent SENTINEL
+Agents	Agents
+Configuration	Configuration
+Console	Console
+Content-Security-Policy-Report-Only: script-src 'self'	Content-Security-Policy-Report-Only: script-src 'self'
+Content-Type	Content-Type
+Date	Date
+Deploy-SentinelAgents.ps1	Deploy-SentinelAgents.ps1
+Description	Description
+Export JSONL	Export JSONL
+Go	Go
+Import	Import
+Linux	Linux
+Message	Message
+Mode	Mode
+Modes	Modes
+OpenID Connect	OpenID Connect
+Page	Page
+Posture	Posture
+Score	Score
+Script	Script
+Secret	Secret
+Service	Service
+ServiceNow (Business Rule / Flow Designer)	ServiceNow (Business Rule / Flow Designer)
+Session	Session
+Signature	Signature
+Source	Source
+Sources	Sources
+Terminal	Terminal
+Ticket	Ticket
+Type	Type
+Verdict	Verdict
+Version	Version
+Windows	Windows
+Jira (Automation « Send web request »)	Jira (Automation "Send web request")
+Active	Enabled

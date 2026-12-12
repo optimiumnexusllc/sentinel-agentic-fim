@@ -1,0 +1,141 @@
+# texts produced by the server and shown in the console (rules, profiles, reasons, analyses)
+Accès distant (SSH)	Remote access (SSH)
+Actif métier critique	Critical business asset
+Altération de l'agent d'intégrité	Tampering with the integrity agent
+Aucun changement approuvé ne couvre cette modification	No approved change covers this modification
+Base des comptes modifiée	Account database modified
+Bases de données	Databases
+Binaire système remplacé	System binary replaced
+Binaires système	System binaries
+Changement de propriétaire ou de permissions d'un journal protégé.	Owner or permission change of a protected log.
+Chargement de bibliothèques	Library loading
+Chargement de paquets d'authentification malveillants.	Loading of malicious authentication packages.
+Clé SSH autorisée ajoutée ou modifiée	Authorised SSH key added or modified
+Clé de registre de démarrage automatique modifiée	Auto-start registry key modified
+Compromission de binaire hôte (chaîne d'approvisionnement, trojan).	Host binary compromise (supply chain, trojan).
+Configuration LSA modifiée	LSA configuration modified
+Configuration d'audit modifiée	Audit configuration modified
+Configurations des intergiciels, bases de données, serveurs web, certificats et clés. Adaptez les chemins applicatifs (/opt/...).	Middleware, database, web server configurations, certificates and keys. Adapt the application paths (/opt/...).
+Crontab utilisateur modifiée	User crontab modified
+Création de compte local ou modification de mot de passe.	Local account creation or password change.
+Droits d'un journal d'audit modifiés	Audit log permissions modified
+Délégations sudo : toute règle ajoutée doit être approuvée (ajoutez ici les fichiers validés).	sudo delegations: any added rule must be approved (add the validated files here).
+Démarrage automatique	Auto-start
+Démarrage automatique de tous les utilisateurs : aucun programme attendu.	Auto-start of all users: no program expected.
+Dépôt de web shell sur un serveur exposé.	Web shell dropped on an exposed server.
+Détournement IFEO	IFEO hijacking
+Détournement d'exécutable par Image File Execution Options.	Executable hijacking through Image File Execution Options.
+Effacement de traces.	Clearing of traces.
+En-tête de sécurité HTTP modifié	HTTP security header modified
+Exfiltration de données de carte — e-skimming détecté par le client synthétique	Card data exfiltration — e-skimming detected by the synthetic client
+Fichier hosts modifié	Hosts file modified
+Fichiers système, identités, authentification, persistance et binaires critiques des serveurs Linux.	System files, identities, authentication, persistence and critical binaries of Linux servers.
+Fichiers système, tâches planifiées, démarrage automatique, stratégies de groupe et clés de registre de persistance.	System files, scheduled tasks, auto-start, group policies and persistence registry keys.
+Hors des heures ouvrées	Outside business hours
+Identités & privilèges	Identities & privileges
+Implantation possible d'une porte dérobée par clé SSH.	Possible backdoor through an SSH key.
+Installation d'une autorité racine ou vol de clé privée.	Installation of a root authority or theft of a private key.
+Intégrité de l'agent	Agent integrity
+Journal d'audit tronqué ou réécrit	Audit log truncated or rewritten
+Le contenu d'un script autorisé a changé (PCI DSS 11.6.1).	The content of an authorised script changed (PCI DSS 11.6.1).
+Le navigateur d'un client a signalé le chargement d'une ressource non autorisée sur une page de paiement.	A customer's browser reported the loading of an unauthorised resource on a payment page.
+Lecture de /etc/shadow par un processus inhabituel	/etc/shadow read by an unusual process
+Les données existantes d'un journal ont été modifiées (PCI DSS 10.3.4).	Existing data of a log was modified (PCI DSS 10.3.4).
+Magasin de certificats modifié	Certificate store modified
+Mise à jour par le gestionnaire de paquets	Update by the package manager
+Modification de la chaîne d'authentification PAM	PAM authentication chain modified
+Modification des droits sudo	sudo rights modified
+Modification ou suppression d'un en-tête de sécurité d'une page de paiement (PCI DSS 11.6.1).	Change or removal of a security header of a payment page (PCI DSS 11.6.1).
+Neutralisation de la journalisation de sécurité.	Security logging disabled.
+Nouveau script absent de l'inventaire autorisé (PCI DSS 6.4.3 / 11.6.1) — vecteur typique d'e-skimming (Magecart).	New script missing from the authorised inventory (PCI DSS 6.4.3 / 11.6.1) — typical e-skimming vector (Magecart).
+Numéro de carte de test transmis à une destination non autorisée (e-skimming)	Test card number sent to an unauthorised destination (e-skimming)
+Opération bloquée par le capteur noyau	Operation blocked by the kernel sensor
+Page de paiement (PCI 6.4.3 / 11.6.1)	Payment page (PCI 6.4.3 / 11.6.1)
+Persistance par clé Run/RunOnce.	Persistence through a Run/RunOnce key.
+Persistance par cron.	Persistence through cron.
+Persistance par crontab utilisateur.	Persistence through a user crontab.
+Persistance par dossier de démarrage.	Persistence through the Startup folder.
+Persistance par service système.	Persistence through a system service.
+Persistance par tâche planifiée.	Persistence through a scheduled task.
+Programme ajouté au dossier Démarrage	Program added to the Startup folder
+Redirection de résolution de noms.	Name resolution redirection.
+Registre de persistance	Persistence registry
+Renseignement sur la menace	Threat intelligence
+Réduit le risque des tâches Microsoft mises à jour par le système d'exploitation.	Lowers the risk of Microsoft tasks updated by the operating system.
+Réduit le risque des écritures effectuées par dpkg, rpm, yum, dnf, apt ou msiexec.	Lowers the risk of writes made by dpkg, rpm, yum, dnf, apt or msiexec.
+Réseau	Network
+Script bloqué dans le navigateur d'un client (CSP)	Script blocked in a customer's browser (CSP)
+Script de page de paiement modifié	Payment page script modified
+Script déposé dans une racine web	Script dropped in a web root
+Script non autorisé sur une page de paiement	Unauthorised script on a payment page
+Service systemd créé ou modifié	systemd service created or modified
+Stratégies de groupe	Group policies
+Suppression d'un fichier critique	Deletion of a critical file
+Suppression de journaux	Deletion of logs
+Technique typique de rootkit en espace utilisateur.	Typical user-space rootkit technique.
+Tentative de neutralisation du contrôle FIM (PCI DSS 10.7.2).	Attempt to disable the FIM control (PCI DSS 10.7.2).
+Tâche planifiée Windows créée	Windows scheduled task created
+Tâche planifiée créée ou modifiée	Scheduled task created or modified
+Tâches planifiées internes de Windows	Windows internal scheduled tasks
+Vol possible des empreintes de mots de passe (capteur temps réel).	Possible theft of password hashes (real-time sensor).
+Écriture refusée par la protection du fichier (verrou de l'agent)	Write denied by the file protection (agent lock)
+Élévation de privilèges par modification de sudoers.	Privilege escalation through a sudoers change.
+Redirection de noms (fichier hosts) vers une infrastructure contrôlée par un attaquant.	Name redirection (hosts file) to an attacker-controlled infrastructure.
+Intervention d'administration légitime non déclarée dans l'outil de gestion des changements.	Legitimate administration work not declared in the change management tool.
+Confirmer l'intervention auprès du propriétaire de l'actif ; si elle est légitime, rattacher un ticket de changement (l'alerte se fermera automatiquement).	Confirm the intervention with the asset owner; if it is legitimate, link a change ticket (the alert will close automatically).
+Collecte automatique du contexte lancée sur l'hôte (fichier, sessions, processus, ports).	Automatic context collection started on the host (file, sessions, processes, ports).
+Comparer l'empreinte SHA-256 actuelle avec la dernière référence signée de l'hôte.	Compare the current SHA-256 fingerprint with the host's last signed baseline.
+Comparer le fichier hosts à la référence et tester les résolutions affectées.	Compare the hosts file with the baseline and test the affected resolutions.
+Collecter le fichier depuis la fiche alerte pour une analyse hors ligne.	Collect the file from the alert record for an offline analysis.
+Chaque référence est un manifeste des empreintes SHA-256 signé Ed25519 par la plateforme, vérifiable hors ligne par un auditeur avec OpenSSL. Un contrôle de dérive quotidien compare l'état réel à la dernière référence — y compris pour les changements survenus pendant qu'un agent était hors ligne. Chaque nouvel agent reçoit automatiquement sa référence à l'enrôlement ; une référence « dorée » par profil et groupe mesure la conformité de toute la flotte.	Each baseline is a manifest of SHA-256 fingerprints signed with Ed25519 by the platform, verifiable offline by an auditor with OpenSSL. A daily drift check compares the real state with the last baseline — including for changes made while an agent was offline. Each new agent automatically gets its baseline at enrolment; a "golden" baseline per profile and group measures the compliance of the whole fleet.
+L'agent du serveur lui-même est installé et joint d'office par l'installeur tout-en-un. Pour les autres machines, chaque méthode installe l'agent, le joint au groupe choisi et l'active au démarrage ; la jointure est vérifiée (agent en ligne dans la console).	The server's own agent is installed and joined by the all-in-one installer. For the other machines, each method installs the agent, joins it to the chosen group and enables it at start-up; the join is checked (agent online in the console).
+Démarrage automatique : l'agent est un service systemd activé (Linux) ou un service Windows automatique avec redémarrage sur échec ; il reprend seul après chaque redémarrage de la machine.	Automatic start: the agent is an enabled systemd service (Linux) or an automatic Windows service restarting on failure; it resumes by itself after every machine reboot.
+Initialisation du journal d'audit chaîné	Initialisation of the chained audit log
+Ports en écoute	Listening ports
+Processus récents	Recent processes
+Dernières connexions	Last logins
+État actuel du fichier	Current file state
+probablement légitime	probably legitimate
+à examiner	to examine
+hôte hors ligne	host offline
+hôte inconnu	unknown host
+aucun modèle configuré	no model configured
+ACL modifiée	ACL modified
+Attribut immuable posé	Immutable attribute set
+Attribut immuable retiré	Immutable attribute removed
+Capacités du noyau	Kernel capabilities
+Configuration modifiée localement	Configuration changed locally
+Contenu chiffré	Encrypted content
+Diffère du paquet	Differs from the package
+Extension de rançongiciel	Ransomware extension
+Exécutable caché dans un flux	Executable hidden in a stream
+Exécutable déposé	Executable dropped
+Exécutable hors paquet	Executable outside any package
+Exécutable non signé	Unsigned executable
+Fichier immuable supprimé	Immutable file deleted
+Fichier leurre touché	Decoy file touched
+Fichier remplacé par un lien	File replaced by a link
+Flux de données alternatif	Alternate data stream
+Horodatage falsifié	Forged timestamp
+Lien créé	Link created
+Lien physique ajouté	Hard link added
+Lien redirigé	Link redirected
+Modifiable par tous	World-writable
+Note de rançon	Ransom note
+Propriétaire changé	Owner changed
+Restauré	Restored
+Signataire non approuvé	Unapproved signer
+Verrou contourné	Lock bypassed
+Verrou retiré	Lock removed
+Étiquette SELinux changée	SELinux label changed
+Valeur de registre	Registry value
+contrôle d'inventaire du répertoire	directory inventory check
+enrôlement	enrolment
+Programme ajouté au dossier Start-up	Program added to the Startup folder
+Base de données	Database
+Langue des réponses de l'IA	Language of the AI answers
+Événement	Event
+couleur succès / fond	success colour / background
+Syntaxe des chemins : % = un niveau, %% = récursif (ex. /etc/ssh/%%). Les profils « temps réel » sont compilés en politique noyau eBPF pour les serveurs Linux ; le mode blocage refuse les écritures des binaires non autorisés.	Path syntax: % = one level, %% = recursive (e.g. /etc/ssh/%%). "Real-time" profiles are compiled into an eBPF kernel policy for Linux servers; blocking mode denies writes by unauthorised binaries.
+). Les profils « temps réel » sont compilés en politique noyau eBPF pour les serveurs Linux ; le mode blocage refuse les écritures des binaires non autorisés.	). "Real-time" profiles are compiled into an eBPF kernel policy for Linux servers; blocking mode denies writes by unauthorised binaries.
+Le navigateur piloté par le serveur a saisi un numéro de carte de test dans la page : ce numéro est parti vers une destination non autorisée. C'est la signature d'un skimmer actif ; des cartes réelles sont probablement exposées en ce moment.	The browser driven by the server entered a test card number in the page: this number left for an unauthorised destination. This is the signature of an active skimmer; real cards are probably exposed right now.

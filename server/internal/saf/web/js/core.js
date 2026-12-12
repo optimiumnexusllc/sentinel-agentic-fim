@@ -369,6 +369,7 @@ SAF.userMenu = function () {
     actions: [
       ...(me.mfa_enabled ? [] : [{ label: `${SAF.icon.shield} Activer le MFA`, run: () => (SAF.mfaSetup(false), false) }]),
       { label: "Changer le mot de passe", run: () => (SAF.mustChange(true), false) },
+      { label: SAF.lang === "en" ? "Français" : "English", run: () => SAF.setLang(SAF.lang === "en" ? "fr" : "en") },
       { label: `${SAF.icon.logout} Se déconnecter`, cls: "danger", run: async () => { const r = await SAF.post("/api/auth/logout"); if (r && r.sso_logout) { location.href = r.sso_logout; return; } location.hash = ""; location.reload(); } },
     ],
   });
@@ -452,7 +453,7 @@ SAF.loginHTML = function (b, preview) {
     ${b.login_notice ? `<div class="login-notice">${esc(b.login_notice)}</div>${b.login_notice_ack ? `<label class="ack"><input type="checkbox" ${preview ? "" : 'id="lack"'}> J'ai lu et j'accepte ces conditions d'accès</label>` : ""}` : ""}
     <div class="err" id="${preview ? "lerrp" : "lerr"}"></div><button class="btn pri" style="justify-content:center;padding:11px" ${preview ? 'type="button"' : ""}>${SAF.icon.lock} ${esc(b.login_button || "Connexion sécurisée")}</button></form>
     ${preview ? "" : `<div id="ssob" hidden><div class="sso-sep"><span>ou</span></div><a class="btn sso" href="/api/auth/sso/login" style="justify-content:center;padding:11px;width:100%">${SAF.icon.shield} <span id="ssol"></span></a></div>`}
-    <div class="foot">${foot}${links ? `<div class="links">${links}</div>` : ""}</div></div>`;
+    <div class="foot">${foot}${links ? `<div class="links">${links}</div>` : ""}${preview ? "" : `<div class="links"><a href="?lang=${SAF.lang === "en" ? "fr" : "en"}" data-noi18n>${SAF.lang === "en" ? "Français" : "English"}</a></div>`}</div></div>`;
   if (b.login_layout === "split")
     return `<div class="login split"><div class="login-hero"><div class="hero-logo">${b.asset_urls?.logo_wide ? `<img src="${esc(b.asset_urls.logo_wide)}" alt="">` : SAF.logo()}</div>
       <div class="hero-name">${esc(b.short || b.name || "")}</div>${b.suffix ? `<div class="hero-suffix">${esc(b.suffix)}</div>` : ""}<p>${esc(b.tagline || "")}</p>

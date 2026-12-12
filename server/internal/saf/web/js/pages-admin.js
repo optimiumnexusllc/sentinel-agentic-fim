@@ -233,6 +233,7 @@
       ia: () => `<div class="panel"><div class="hd"><h3>IA on-premise — agent d'investigation</h3><div class="sp"><button class="btn sm" id="aitest">${icon.radar} Tester la connexion</button></div></div><div class="bd form c2">
         <p class="hint full" style="margin:0">Le système expert embarqué fonctionne sans aucune connexion. Pour aller plus loin, raccordez un modèle hébergé dans votre périmètre (Ollama, vLLM, llama.cpp, LocalAI, TGI, Azure OpenAI privé). Le modèle mène l'enquête avec des outils <b>en lecture seule</b> (preuves, références, changements, réputation, vérifications sur l'hôte), chaque étape est tracée et le verdict « malveillant » du système expert n'est jamais rétrogradé. Aucune donnée ne sort si l'URL est vide.</p>
         <label class="sw full"><input type="checkbox" id="ai" ${st.auto_investigate ? "checked" : ""}> Collecte de contexte autonome pour les alertes élevées et critiques</label>
+        <label class="f">Langue des réponses de l'IA<select class="input" id="llml"><option value="fr" ${st.content_language !== "en" ? "selected" : ""}>Français</option><option value="en" ${st.content_language === "en" ? "selected" : ""}>English</option></select></label>
         <label class="f">Type de serveur<select class="input" id="llmp"><option value="openai" ${st.llm_provider !== "azure" ? "selected" : ""}>Compatible OpenAI (Ollama, vLLM, llama.cpp, LocalAI…)</option><option value="azure" ${st.llm_provider === "azure" ? "selected" : ""}>Azure OpenAI (point d'accès privé)</option></select></label>
         <label class="f">URL du serveur d'inférence<input class="input mono" id="llm" value="${esc(st.llm_endpoint)}" placeholder="http://ia.interne.banque:11434/v1"></label>
         <label class="f">Modèle<input class="input mono" id="llmm" list="llmlist" value="${esc(st.llm_model)}" placeholder="qwen2.5:14b-instruct"><datalist id="llmlist"></datalist></label>
@@ -323,7 +324,7 @@
         group_base_dn: $("#dir_gb", c).value, user_filter: $("#dir_uf", c).value, group_filter: $("#dir_gf", c).value, nested: $("#dir_ne", c).checked, role_map: $("#dir_rm", c).value,
         default_role: $("#dir_dr", c).value, domain_names: $("#dir_dn", c).value, enrich_events: $("#dir_ee", c).checked });
       if (v("dir_on")) body.directory = dirForm();
-      if (v("llm")) Object.assign(body, { auto_investigate: $("#ai", c).checked, llm_provider: $("#llmp", c).value, llm_endpoint: $("#llm", c).value, llm_model: $("#llmm", c).value, llm_key: $("#llmk", c).value,
+      if (v("llm")) Object.assign(body, { auto_investigate: $("#ai", c).checked, llm_provider: $("#llmp", c).value, content_language: $("#llml", c).value, llm_endpoint: $("#llm", c).value, llm_model: $("#llmm", c).value, llm_key: $("#llmk", c).value,
         llm_min_severity: $("#llms", c).value, llm_max_steps: +$("#llmst", c).value, llm_timeout_sec: +$("#llmto", c).value, llm_concurrency: +$("#llmc", c).value, llm_ca: $("#llmca", c).value, llm_host_checks: $("#llmh", c).checked, llm_pseudonymize: $("#llmps", c).checked });
       try { await SAF.put("/api/settings", body); Object.assign(st, body); SAF.toast("Paramètres enregistrés", "", "ok"); } catch (e) { SAF.err(e); }
     };

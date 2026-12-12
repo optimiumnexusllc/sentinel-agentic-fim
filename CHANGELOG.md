@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Console en anglais.**
+  - Choix par utilisateur : menu du compte, page de connexion ou `?lang=en` ; langue du navigateur par défaut.
+  - Dictionnaire de 1 566 entrées couvrant 100 % des textes de la console, les règles, les profils, les raisons du score et les analyses du système expert.
+  - Réglage de la langue des réponses de l'IA.
+  - Contrôle de couverture en CI (`tools/i18n/build.py --check`) ; [README en anglais](README.en.md).
 - **Intégrité des bases de données** : PostgreSQL, MySQL/MariaDB, SQL Server et Oracle.
   - Tables, vues, procédures, fonctions, déclencheurs, rôles, privilèges et mots de passe (empreinte seule).
   - Différence du code d'une procédure dans la console ; risque relevé pour l'élévation de privilèges et le code qui sort de la base.

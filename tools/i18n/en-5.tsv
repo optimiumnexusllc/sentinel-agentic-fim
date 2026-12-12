@@ -1,0 +1,269 @@
+% · Références	% · Baselines
+% · Résolution	% · Resolution
+(jusqu'au	(until
+), le service	), the service
+), paquets deb/rpm pour les dépôts internes, rôle Ansible — voir la documentation « Agents ».	), deb/rpm packages for internal repositories, Ansible role — see the "Agents" documentation.
+). Créez un profil pour la personnaliser.	). Create a profile to customise it.
+). Le rôle est resynchronisé depuis le fournisseur d'identité à chaque connexion.	). The role is synchronised from the identity provider at every sign-in.
+). Recommandé : déployer	). Recommended: deploy
+: alerte critique immédiate, même pendant un changement autorisé, et recherche rétroactive dans l'historique et les références. Empreinte	: immediate critical alert, even during an authorised change, and retro-hunt in the history and the baselines. Fingerprint
+Absent de l'hôte	Missing on the host
+Absent de la référence	Not in the baseline
+Actifs	Assets
+Active (TOTP)	Enabled (TOTP)
+Actuel	Current
+Ajouter des agents	Add agents
+Ajouté	Added
+Ajuster le risque	Adjust the risk
+Aller à… hôte, alerte (#n°), chemin, page	Go to… host, alert (#no.), path, page
+Altération détectée	Tampering detected
+Analyse complète sur le groupe	Full scan on the group
+Analyse navigateur :	Browser analysis:
+Analyser maintenant	Analyse now
+Ancien chemin	Old path
+Approbateur	Approver
+Approuvé	Approved
+Après	After
+Arrêté	Stopped
+Assignation	Assignment
+Assigner	Assign
+Aucun Chromium sur le serveur	No Chromium on the server
+Aucun actif compatible.	No compatible asset.
+Aucun agent joint pour l'instant.	No agent joined yet.
+Aucun autre hôte de ce profil et de ce groupe n'a encore de référence signée (créée automatiquement à l'enrôlement).	No other host of this profile and group has a signed baseline yet (created automatically at enrolment).
+Aucun collecteur DMZ déclaré : les rapports arrivent directement sur le serveur (chemins	No DMZ collector declared: reports reach the server directly (paths
+Aucun en-tête de sécurité : la page n'a ni CSP, ni HSTS, ni protection contre l'intégration en cadre. Recommandation forte.	No security header: the page has no CSP, no HSTS and no protection against framing. Strong recommendation.
+Aucun hôte évalué pour ce contrôle.	No host assessed for this check.
+Aucun incident majeur en cours de notification.	No major incident being notified.
+Aucun profil ne s'applique.	No profile applies.
+Aucune (fenêtre unique)	None (single window)
+Aucune commande.	No command.
+Aucune note.	No note.
+Aucune requête.	No query.
+Aucune révision	No revision
+Autorisation	Authorisation
+Autorisé	Authorised
+Avant	Before
+Avertissements et erreurs de l'agent	Agent warnings and errors
+BLOQUÉ	BLOCKED
+Capteur noyau	Kernel sensor
+Ce groupe hérite de la politique par défaut : enregistrer crée une politique propre au groupe.	This group inherits the default policy: saving creates a policy of its own for the group.
+Champs verrouillés par l'éditeur :	Fields locked by the vendor:
+Changement enregistré	Change saved
+Changement légitime	Legitimate change
+Chaîne des versions signées	Chain of signed versions
+Chemins propres à chaque hôte, exclus de la comparaison (un motif par ligne)	Host-specific paths, excluded from the comparison (one pattern per line)
+Choisissez au moins un jour	Choose at least one day
+Cible	Target
+Clos	Closed
+Clé de signature	Signing key
+Clé publique	Public key
+Compte Microsoft Entra ID	Microsoft Entra ID account
+Compte de l'annuaire d'entreprise	Enterprise directory account
+Compte désactivé	Account disabled
+Compte fédéré (	Federated account (
+Conformité moyenne	Average compliance
+Conteneur	Container
+Contenu (masqué)	Content (masked)
+Contenu de la référence	Baseline content
+Contenu différent	Different content
+Contrôle de dérive lancé	Drift check started
+Contrôler l'inventaire des répertoires	Check the directory inventory
+Couvert par	Covered by
+Couverture	Coverage
+Demander	Request
+Demandeur	Requester
+Depuis	Since
+Dernier contrôle	Last check
+Dernière modification :	Last change:
+Différence	Difference
+Différence de contenu	Content difference
+Différents	Different
+Dossier auditeur (.zip)	Auditor folder (.zip)
+Double authentification	Two-factor authentication
+Droits différents	Different permissions
+Déclarer un prestataire	Declare a provider
+Déposer	Upload
+Désactivé	Disabled
+Détail	Detail
+Empreinte du programme	Program fingerprint
+En fonctionnement	Running
+En plus	Extra
+Enquête IA	AI investigation
+Enquête de l'IA	AI investigation
+Erreur d'accès	Access error
+Escalader (alerte forcée)	Escalate (forced alert)
+Exception :	Exception:
+Exécuter	Run
+Exécutée	Executed
+Faits établis par l'enquête	Facts established by the investigation
+Fermer	Close
+Fichier binaire : seule l'empreinte est conservée (	Binary file: only the fingerprint is kept (
+Fin de la récurrence	End of recurrence
+Fond non encore généré : aperçu calculé. Onglet Système → « Générer depuis la marque ».	Background not generated yet: computed preview. System tab → "Generate from the brand".
+Groupe «	Group "
+Générer le rapport	Generate the report
+HTML imprimable en PDF · horodaté · tracé	HTML printable as PDF · timestamped · traced
+Hebdomadaire	Weekly
+Historique (	History (
+Hôtes comparés	Compared hosts
+Impossible	Impossible
+Inactif	Inactive
+Inactive	Inactive
+Inconnu	Unknown
+Insuffisant	Insufficient
+Interroger l'IA on-premise	Ask the on-premise AI
+Intégrer	Merge
+Intégrer la sélection dans la référence	Merge the selection into the baseline
+Joint	Joined
+Journal d'audit intègre	Audit log intact
+Journal d'audit rompu	Audit log broken
+Jours	Days
+Ko max	KB max
+L'exécution est réservée aux administrateurs.	Execution is reserved to administrators.
+La charte de base vient du fichier de l'éditeur (	The base style guide comes from the vendor file (
+La collecte démarre automatiquement pour les alertes élevées et critiques dès que l'agent de l'hôte répond.	Collection starts automatically for high and critical alerts as soon as the host's agent answers.
+Lecture seule · chaque exécution est tracée dans le journal d'audit.	Read only · each execution is recorded in the audit log.
+Les autres hôtes ne seront plus comparés à cette référence.	The other hosts will no longer be compared with this baseline.
+Les rapports sont reçus par le collecteur en DMZ puis relevés par le serveur : aucun flux entrant d'Internet vers le serveur FIM.	Reports are received by the DMZ collector then fetched by the server: no inbound flow from the Internet to the FIM server.
+Les événements de la fenêtre ont été rapprochés.	The events of the window have been reconciled.
+Ligne de commande	Command line
+Lignes	Lines
+MFA non activé	MFA not enabled
+Majeur	Major
+Malveillante	Malicious
+Malveillantes	Malicious
+Manquants	Missing
+Mar	Tue
+Mensuelle (ex. Patch Tuesday)	Monthly (e.g. Patch Tuesday)
+Mer	Wed
+Messagerie	Email
+Mettre à jour les agents du groupe	Update the group's agents
+Mo	MB
+Mo · depuis le	MB · since
+Modification	Modification
+Modifications non enregistrées	Unsaved changes
+Modifié	Modified
+Modèle	Model
+Modérée	Moderate
+Moi	Me
+Monochrome	Monochrome
+Mot de passe changé	Password changed
+Mot de passe conservé si le SSO est obligatoire	Password kept when SSO is mandatory
+Mot de passe à changer	Password to change
+Moyenne	Medium
+Mémoire	Memory
+Nom (facultatif)	Name (optional)
+Noms d'hôte servis avec cette marque (un par ligne)	Host names served with this brand (one per line)
+Occurrence dans le mois	Occurrence in the month
+Opérationnel	Operational
+Ouvrir l'alerte	Open the alert
+Ouvrir le visualiseur	Open the viewer
+Page surveillée à distance : consultez l'inventaire des scripts depuis la rubrique Pages de paiement.	Remotely monitored page: see the script inventory in the Payment pages section.
+Personnalisé	Custom
+Points de risque (−100 à +100)	Risk points (−100 to +100)
+Pour une récurrence, Début/Fin définissent l'heure et la durée de chaque occurrence (≤ 24 h) à partir de la date de début. Un changement approuvé saisi manuellement est soumis au principe des quatre yeux.	For a recurrence, Start/End set the time and duration of each occurrence (≤ 24 h) from the start date. An approved change entered manually is subject to the four-eyes principle.
+Première version capturée	First captured version
+Processus (glob)	Process (glob)
+Processus parent	Parent process
+Profil FIM	FIM profile
+Quotidienne	Daily
+Refuser	Deny
+Refusé	Denied
+Refusée	Denied
+Rejeté	Rejected
+Relancer l'enquête IA	Run the AI investigation again
+Retirer le statut doré	Remove the golden status
+Rouvrir	Reopen
+Réanalyser	Analyse again
+Récurrence (exclusion planifiée)	Recurrence (scheduled exclusion)
+Réf.	Ref.
+Référence dorée	Golden baseline
+Référence du ticket de changement	Change ticket reference
+Référence trimestrielle T4	Quarterly baseline Q4
+Références d'intégrité signées	Signed integrity baselines
+Réservé aux administrateurs	Reserved to administrators
+Résoudre	Resolve
+Résultat dès la réponse de l'agent.	Result as soon as the agent answers.
+Révision	Revision
+SHA-256 de référence	Baseline SHA-256
+SHA-256 du manifeste	Manifest SHA-256
+SIEM : éditeur (CEF)	SIEM: vendor (CEF)
+SLA respecté :	SLA met:
+Stockage des événements	Event storage
+Supprimer (ignorer)	Suppress (ignore)
+Supprimé	Deleted
+Surveillance suspendue	Monitoring suspended
+Surveiller une page	Monitor a page
+Tous les actifs	All assets
+Tous les groupes (défaut)	All groups (default)
+Tous les segments sont intègres	All segments are intact
+Tout sélectionner	Select all
+Toute modification couverte par un changement approuvé (hôte + chemin + fenêtre) est automatiquement autorisée. Un changement approuvé a posteriori régularise les événements et ferme les alertes correspondantes. Synchronisation automatique depuis ServiceNow et Jira : voir Déploiement.	Any change covered by an approved change (host + path + window) is automatically authorised. A change approved afterwards regularises the events and closes the matching alerts. Automatic synchronisation from ServiceNow and Jira: see Deployment.
+Transmis	Submitted
+Trois angles complémentaires : le HTML servi (inventaire, SHA-256, SRI, en-têtes), un navigateur réel piloté par le serveur qui saisit une carte de test et observe tout ce qui s'exécute, et les navigateurs des clients (CSP + sentinelle en page) relayés par un collecteur en DMZ — le serveur FIM n'est jamais exposé à Internet.	Three complementary angles: the served HTML (inventory, SHA-256, SRI, headers), a real browser driven by the server that enters a test card and observes everything that runs, and the customers' browsers (CSP + in-page sentinel) relayed by a DMZ collector — the FIM server is never exposed to the Internet.
+Tous	All
+Un même serveur peut présenter une marque par nom d'accès (filiales, clients). Les autres noms reçoivent la marque active. Ajoutez ces noms au certificat (--public-host).	One server can present a brand per access name (subsidiaries, customers). Other names get the active brand. Add these names to the certificate (--public-host).
+Une version	A version
+Valeur	Value
+Verrouillé	Locked
+Vitale	Vital
+Votre demande : un autre administrateur doit la valider	Your request: another administrator must approve it
+Vérification cryptographique	Cryptographic verification
+Windows Server 2016+ / Windows 10+ — PowerShell administrateur	Windows Server 2016+ / Windows 10+ — administrator PowerShell
+affichée	displayed
+approuvée par	approved by
+auto · enrôlement	auto · enrolment
+capteur(s) eBPF temps réel	real-time eBPF sensor(s)
+capture(s) lancée(s)	capture(s) started
+client(s) distinct(s) · extensions de navigateur ignorées.	distinct client(s) · browser extensions ignored.
+compressé(s) ·	compressed ·
+destination(s) à autoriser	destination(s) to authorise
+dépassée de	exceeded by
+en DMZ (Paramètres → Intégrations).	in the DMZ (Settings → Integrations).
+en mémoire (capacité	in memory (capacity
+entrées	entries
+est publié pour le système de l'appliance. Si l'habillage du système est installé (	is published for the appliance system. If the system branding is installed (
+expirée	expired
+fichiers de référence ·	baseline files ·
+hôte(s) évalué(s)	host(s) assessed
+jour(s) sur disque dont	day(s) on disk of which
+non signé	unsigned
+nouvelle version du référentiel en attente	new benchmark version pending
+promotion(s) en file	promotion(s) queued
+relevé	collected
+remplacée	superseded
+référence dorée	golden baseline
+révoqué	revoked
+secret(s) masqué(s)	secret(s) masked
+signé	signed
+signée, chaînée à la version actuelle, sera créée. Soumis au principe des quatre yeux.	signed, chained to the current version, will be created. Subject to the four-eyes principle.
+surveillée	monitored
+verrouillé	locked
+· entrée	· entry
+· jusqu'au	· until
+· tout l'historique est consultable (Événements → Période)	· the whole history can be searched (Events → Period)
+À autoriser	To authorise
+Écart	Deviation
+Écarts	Deviations
+à autoriser	to authorise
+écart(s) dans une nouvelle version	deviation(s) in a new version
+écriture(s) bloquée(s) par le noyau	write(s) blocked by the kernel
+élevée(s)	high
+élévation	elevation
+étiquette SELinux	SELinux label
+évaluation(s)	assessment(s)
+événement(s) correspondant(s) dans l'historique récent.	matching event(s) in the recent history.
+— analyse du système expert affichée.	— expert system analysis shown.
+— écarts à la référence dorée	— deviations from the golden baseline
+← Références	← Baselines
+Exception	Exception
+Classification	Classification
+Conditions	Conditions
+Identification	Identification
+Information	Information
+Organisation	Organisation
+Justification	Justification
+Attribution	Attribution
+Investigation	Investigation
+Note	Note

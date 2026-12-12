@@ -1,0 +1,250 @@
+Sous-titre des rapports	Report subtitle
+Sous-titre du nom	Name subtitle
+StartTLS pour les URL ldap://	StartTLS for ldap:// URLs
+Statut	Status
+Statut inchangé depuis	Status unchanged since
+Succès	Success
+Suivre la proposition	Follow the proposal
+Suppression	Deletion
+Suppression de profil	Profile deletion
+Suppression de règle	Rule deletion
+Suppression page de paiement	Payment page deletion
+Supprimer	Delete
+Supprimer la règle	Delete the rule
+Supprimer le profil	Delete the profile
+Supprimer «	Delete "
+Sur l'hôte :	On the host:
+Surveillance active	Monitoring active
+Surveillance temps réel	Real-time monitoring
+Surveiller une page de paiement	Monitor a payment page
+Suspect	Suspicious
+Suspendre la surveillance jusqu'au (maintenance, 72 h max)	Suspend monitoring until (maintenance, 72 h max)
+Syntaxe des chemins :	Path syntax:
+Système	System
+Système de l'appliance	Appliance system
+Sécurité & gouvernance	Security & governance
+Sélectionnez au moins un actif	Select at least one asset
+Sélectionnez au moins un écart	Select at least one deviation
+Sév.	Sev.
+Sévérité	Severity
+Sévérité minimale (escalade)	Minimum severity (escalation)
+TLS (RFC 5425, recommandé)	TLS (RFC 5425, recommended)
+Taille	Size
+Taille / mode	Size / mode
+Taille maximale des fichiers capturés (Ko)	Maximum size of captured files (KB)
+Taille maximale hachée (Mo)	Maximum hashed size (MB)
+Teams, Slack, webhooks.	Teams, Slack, webhooks.
+Techniques MITRE (virgules)	MITRE techniques (commas)
+Temps réel	Real time
+Temps réel noyau (eBPF)	Kernel real time (eBPF)
+Tendance	Trend
+Test :	Test:
+Test envoyé	Test sent
+Tester	Test
+Tester la configuration	Test the configuration
+Tester la connexion	Test the connection
+Tester la découverte	Test the discovery
+Tester sur l'historique	Test on the history
+Texte du bouton	Button text
+Thème	Theme
+Thème et typographie	Theme and typography
+Ticket de changement	Change ticket
+Titre	Title
+Titre de l'onglet	Tab title
+Titre de la console, rapports, notifications, PKI, SIEM.	Console title, reports, notifications, PKI, SIEM.
+Tous	All
+Tous les jours	Every day
+Tout	All
+Tout autre fichier créé ou présent dans le répertoire est signalé, de même qu'un fichier requis qui disparaît. Contrôle en temps réel et inventaire complet quotidien.	Any other file created or present in the directory is reported, as is a required file that disappears. Real-time check and full daily inventory.
+Tout voir	See all
+Toute opération qui réduit la surveillance est soumise à la validation d'un second administrateur, puis exécutée telle quelle et tracée (séparation des tâches — orientations EBA, DORA art. 9). Une demande expire après 7 jours.	Any operation that reduces monitoring needs the approval of a second administrator, then is executed as is and traced (segregation of duties — EBA guidelines, DORA art. 9). A request expires after 7 days.
+Toutes	All
+Toutes sévérités	All severities
+Traitement groupé	Bulk handling
+Troncature	Truncation
+Type : basé sur le temps · 6 chiffres · 30 secondes · compte :	Type: time based · 6 digits · 30 seconds · account:
+Type d'annuaire	Directory type
+Type de serveur	Server type
+Type exécutable	Executable type
+Tâche cron	Cron job
+Tâche planifiée	Scheduled task
+Tâches planifiées	Scheduled tasks
+Télémétrie (secondes)	Telemetry (seconds)
+Téléphone d'assistance	Support phone
+Tête	Head
+URL de la page	Page URL
+URL du serveur d'inférence	Inference server URL
+Un second administrateur doit l'approuver.	A second administrator must approve it.
+Un second administrateur doit valider.	A second administrator must approve.
+Uni	Plain
+Utilisateur	User
+Utilisateur enregistré	User saved
+Utilisateur réel	Real user
+Utilisateurs	Users
+Utilisateurs avec UID 0	Users with UID 0
+Valeurs acr acceptées (facultatif)	Accepted acr values (optional)
+Valeurs secrètes masquées avant stockage	Secret values masked before storage
+Validation requise (quatre yeux)	Approval required (four eyes)
+Valider	Validate
+Ven	Fri
+Verrouillé par l'éditeur	Locked by the vendor
+Versions de contenu	Content versions
+Visuels de démarrage	Boot visuals
+Visuels de démarrage générés	Boot visuals generated
+Vue d'ensemble	Overview
+Vérification impossible	Verification impossible
+Vérifier	Verify
+Vérifier l'origine des fichiers (paquet dpkg/rpm, signature Authenticode)	Verify the origin of files (dpkg/rpm package, Authenticode signature)
+Vérifier la chaîne	Verify the chain
+Webhooks (Teams, Slack, SOAR)	Webhooks (Teams, Slack, SOAR)
+Windows, par PowerShell Remoting (WinRM), depuis un poste d'administration	Windows, through PowerShell Remoting (WinRM), from an administration workstation
+a ni CSP, ni HSTS, ni protection contre l	has no CSP, no HSTS and no protection against
+actif(s)	asset(s)
+active : le service ne peut pas être arrêté localement	active: the service cannot be stopped locally
+agent(s) : résultats sous une minute	agent(s): results within a minute
+agent(s) ciblé(s)	agent(s) targeted
+ajoute ou retire des points de risque ·	adds or removes risk points ·
+alerte(s) mise(s) à jour	alert(s) updated
+arrêt du programme	program stopped
+attributs (immuable, ajout seul)	attributes (immutable, append only)
+attributs étendus	extended attributes
+bloqué	blocked
+capacités	capabilities
+changement(s) approuvé(s) seront intégrés automatiquement à la prochaine version (cycle de 10 min).	approved change(s) will be merged automatically into the next version (10 min cycle).
+chaîne rompue	chain broken
+clés	keys
+configuration modifiée localement	configuration changed locally
+conforme(s) ·	compliant ·
+constat(s) couverts	finding(s) covered
+contenu intégré à la page	content embedded in the page
+contrôles, version	checks, version
+contrôleur	controller
+correspondance(s) — alertes créées	match(es) — alerts created
+date reculée	backdated
+de sévérité haute	of high severity
+devient la nouvelle référence (nouvelle version signée, chaînée à la précédente) et l'alerte est close. Soumis au principe des quatre yeux.	becomes the new baseline (new signed version, chained to the previous one) and the alert is closed. Subject to the four-eyes principle.
+déclarée	declared
+désactivé	disabled
+détecté(s),	detected,
+eBPF temps réel	Real-time eBPF
+empreinte(s) importée(s)	fingerprint(s) imported
+en-tête(s) de sécurité	security header(s)
+exception(s) ·	exception(s) ·
+expiré	expired
+exporté le	exported on
+exécuté dans le navigateur du serveur	run in the server's browser
+fichier de l'éditeur, non modifiable ici	vendor file, read only here
+fichier(s) en	file(s) in
+fichier(s) ·	file(s) ·
+flux de données alternatifs	alternate data streams
+force une alerte avec une sévérité minimale ·	forces an alert with a minimum severity ·
+identique au fichier livré	identical to the shipped file
+ignore l'événement (bruit connu). Globs :	ignores the event (known noise). Globs:
+indisponible :	unavailable:
+injecté à l'exécution	injected at run time
+intègre	intact
+jamais relevé	never read
+l'applique seul : menu GRUB, écran de démarrage, bannières, accueil et invite du shell. Rien n'est modifié sur les postes des agents.	applies it by itself: GRUB menu, boot screen, banners, welcome and shell prompt. Nothing is changed on the agents' machines.
+ligne(s)	line(s)
+min · dernière :	min · last:
+ne pourra plus transmettre d'événements sans nouvel enrôlement.	will no longer be able to send events without a new enrolment.
+non approuvée	not approved
+non autorisé	unauthorised
+non conforme (réparation automatique)	non-compliant (automatic repair)
+non conforme(s) ·	non-compliant ·
+non contrôlée	unchecked
+non vérifiable	not verifiable
+propriétaire	owner
+purgé (rétention)	purged (retention)
+qualifié le	classified on
+rapport CSP	CSP report
+rapport(s) CSP	CSP report(s)
+rapport(s) CSP · alerte sentinelle après	CSP report(s) · sentinel alert after
+récursif,	recursive,
+répertoire | noms autorisés (glob) | fichiers requis	directory | allowed names (glob) | required files
+répertoire(s)	director(ies)
+répertoire(s) inventorié(s)	director(ies) inventoried
+répertoire(s) surveillé(s)	director(ies) monitored
+révision	revision
+révision(s) conservée(s), signées dans le journal d'audit	revision(s) kept, signed in the audit log
+s · contenu chiffré	s · encrypted content
+sans SRI	without SRI
+sans enregistrer : connexion, compte de service, recherche, état, groupes, rôle	without saving: connection, service account, search, status, groups, role
+sceau(x)	seal(s)
+script(s) autorisé(s)	authorised script(s)
+secret(s) masqué(s)).	secret(s) masked).
+signalé par un navigateur client (CSP)	reported by a customer browser (CSP)
+swift, dmz, postes-trading…	swift, dmz, trading-desks…
+sélectionnée(s)	selected
+tout arrêt du service est signalé par une alerte	any stop of the service raises an alert
+transmis, file	sent, queue
+type (fichier ↔ lien)	type (file ↔ link)
+télémétrie	telemetry
+un segment,	one segment,
+· Démarrage contrôlé	· Controlled start-up
+· MFA attesté par le fournisseur	· MFA attested by the provider
+· assignée à	· assigned to
+· dernière	· last
+· détecté le	· detected on
+· en service depuis	· in service since
+· leurres	· decoys
+· ouverte	· open
+· renommés	· renamed
+· supprimés	· deleted
+· temps réel	· real time
+» ne sera plus appliqué aux actifs.	" will no longer apply to the assets.
+» à l'agent de	" to the agent of
+À partir de	From
+À qualifier	To be qualified
+À vérifier	To check
+Écarts constatés (	Deviations found (
+Écarts de référence	Baseline deviations
+Échec	Failure
+Échec d'exécution	Execution failure
+Échec de l'exécution	Execution failed
+Échéances réglementaires DORA	DORA regulatory deadlines
+Écriture bloquée	Write blocked
+Éditeur affiché	Displayed vendor
+Élevée	High
+Élévation	Elevation
+Élévation de privilèges	Privilege escalation
+Émeraude	Emerald
+Émetteur	Issuer
+Émetteur (issuer)	Issuer
+Émetteur MFA (application d'authentification)	MFA issuer (authenticator app)
+Étapes d'outils maximum	Maximum tool steps
+État	State
+Étiquette SELinux	SELinux label
+Étiquette de l'invite du shell	Shell prompt label
+Étiquettes (séparées par des virgules)	Tags (comma separated)
+Év.	Ev.
+Évaluation demandée	Assessment requested
+Évaluation en cours : les premiers résultats arrivent quelques minutes après l'enrôlement des agents natifs.	Assessment in progress: the first results arrive a few minutes after the native agents enrol.
+Évaluer la configuration (durcissement CIS, lecture seule)	Assess the configuration (CIS hardening, read only)
+Évalué	Assessed
+Événement ·	Event ·
+Événements	Events
+Événements (	Events (
+Événements 24 h	Events 24 h
+écart(s)	deviation(s)
+échéance	deadline
+événement(s)	event(s)
+événement(s) lu(s) dans l'archive (segments scellés et compressés)	event(s) read from the archive (sealed and compressed segments)
+— appliqué	— applied
+— conserver dans le registre des incidents.	— keep in the incident register.
+— criticité	— criticality
+… ou apprendre toutes les empreintes d'une référence dorée (verdict « confiance »)	… or learn every fingerprint of a golden baseline ("trusted" verdict)
+← File de triage	← Triage queue
+← Pages de paiement	← Payment pages
+← Parc	← Fleet
+↑ ↓ choisir · Entrée démarrer · e modifier · c console	↑ ↓ choose · Enter start · e edit · c console
+Nouvelle exception	New exception
+Accepter le risque…	Accept the risk…
+Évaluer maintenant	Assess now
+Rapport	Report
+Hôtes	Hosts
+Contrôles	Checks
+Exceptions	Exceptions
+Non conformes	Non-compliant
+Conformes	Compliant
+Score moyen	Average score

@@ -20,7 +20,7 @@
 <p align="center">
   <b>Ce qui a changé · qui l'a fait · si c'était prévu · si c'est grave · et la preuve pour l'auditeur.</b><br>
   Linux (x64, arm64) et Windows Server — 100 % on-premise, compatible réseau isolé — marque blanche.<br>
-  Un produit d'Optimium Nexus LLC.
+  Un produit d'Optimium Nexus LLC. · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -225,6 +225,7 @@ Les pages de paiement sont surveillées sous trois angles :
   - Mise à jour avec sauvegarde préalable et retour arrière automatique.
   - Rôle Ansible idempotent, image Docker tout-en-un.
 - **Intégrité des bases de données** : catalogues PostgreSQL, MySQL, SQL Server et Oracle (procédures, déclencheurs, rôles, privilèges), avec la différence du code ([détails](docs/BASES-DE-DONNEES.md)).
+- **Console en français et en anglais** : choix par utilisateur (menu du compte, page de connexion ou `?lang=en`), réponses de l'IA dans la langue réglée.
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Haute disponibilité actif / passif** : un secours répliqué en continu (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.

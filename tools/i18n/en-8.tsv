@@ -1,0 +1,64 @@
+# expert-system analysis (hypotheses and actions)
+Afficher la différence de sudoers avec la référence signée.	Show the difference of sudoers with the signed baseline.
+Chargement d'un paquet d'authentification LSA malveillant (vol d'identifiants).	Loading of a malicious LSA authentication package (credential theft).
+Collecter le fichier pour analyse et le mettre en quarantaine.	Collect the file for analysis and quarantine it.
+Comparer l'empreinte avec celle du paquet d'origine (rpm -V / dpkg --verify).	Compare the fingerprint with the original package (rpm -V / dpkg --verify).
+Comparer la liste des comptes avec le référentiel IAM.	Compare the account list with the IAM repository.
+Comparer le script servi avec la version du dépôt de code et du pipeline de déploiement.	Compare the served script with the version of the code repository and the deployment pipeline.
+Comparer les clés présentes avec l'inventaire des clés autorisées du compte.	Compare the keys present with the inventory of the account's authorised keys.
+Compromission de la chaîne d'approvisionnement d'un script tiers (CDN, bibliothèque, balise marketing).	Supply-chain compromise of a third-party script (CDN, library, marketing tag).
+Confirmer avec l'équipe d'exploitation si la tâche est prévue.	Confirm with the operations team whether the task is planned.
+Considérer l'hôte comme compromis : isolement réseau et analyse forensique.	Treat the host as compromised: network isolation and forensic analysis.
+Contrôler l'intégrité du serveur web et des répertoires publiés (profil FIM « Contenus web »).	Check the integrity of the web server and published directories ("Web content" FIM profile).
+Contrôler les DLL listées dans Authentication/Security Packages.	Check the DLLs listed in Authentication/Security Packages.
+Contrôler les modules chargés (pam_*.so) et leur empreinte face à la référence.	Check the loaded modules (pam_*.so) and their fingerprint against the baseline.
+Création de compte local ou modification de mot de passe en dehors du processus IAM.	Local account creation or password change outside the IAM process.
+Déclencher la procédure de compromission de données de carte : prévenir l'acquéreur, les marques de cartes et l'équipe fraude (PCI DSS 12.10).	Trigger the card data compromise procedure: notify the acquirer, the card brands and the fraud team (PCI DSS 12.10).
+Dépôt d'un web shell donnant un contrôle à distance du serveur web.	Web shell dropped, giving remote control of the web server.
+Désactiver tout compte non référencé.	Disable any unreferenced account.
+Détournement d'exécutable par Image File Execution Options (débogueur malveillant).	Executable hijacking through Image File Execution Options (malicious debugger).
+Effacement de traces par suppression de journaux.	Clearing of traces by deleting logs.
+Examiner la commande planifiée et le binaire qu'elle appelle.	Examine the scheduled command and the binary it calls.
+Examiner la différence de contenu (visualiseur) et restaurer la version de référence si la modification n'est pas légitime.	Examine the content difference (viewer) and restore the baseline version if the change is not legitimate.
+Exporter la tâche (XML) et vérifier l'exécutable et le compte d'exécution.	Export the task (XML) and check the executable and the run-as account.
+Forcer la rotation des mots de passe des comptes à privilèges si la lecture est confirmée.	Force the rotation of privileged account passwords if the read is confirmed.
+Identifier l'exécutable référencé et vérifier sa signature Authenticode.	Identify the referenced executable and check its Authenticode signature.
+Identifier le processus lecteur et sa session parente.	Identify the reading process and its parent session.
+Implantation d'une clé SSH pour obtenir un accès persistant sans mot de passe.	SSH key planted to get persistent password-less access.
+Injection de code d'e-skimming (Magecart) qui exfiltre les données de carte saisies par les clients.	Injection of e-skimming code (Magecart) that exfiltrates the card data entered by customers.
+Installation d'une autorité de certification racine pour intercepter le trafic chiffré.	Installation of a root certificate authority to intercept encrypted traffic.
+Isoler l'hôte et réinitialiser les identifiants exposés.	Isolate the host and reset the exposed credentials.
+Isoler l'hôte si un module inconnu est présent et prévenir le CERT/CSIRT.	Isolate the host if an unknown module is present and notify the CERT/CSIRT.
+Le fichier n'existe plus sur l'hôte (supprimé ou déplacé).	The file no longer exists on the host (deleted or moved).
+Lister la bibliothèque référencée et calculer son empreinte.	List the referenced library and compute its fingerprint.
+Lister les autorités ajoutées et les comparer à la politique PKI de la banque.	List the added authorities and compare them with the bank's PKI policy.
+Mise à jour logicielle effectuée hors du gestionnaire de paquets.	Software update made outside the package manager.
+Mise à jour logicielle légitime réalisée par le gestionnaire de paquets, sans ticket associé.	Legitimate software update made by the package manager, without an associated ticket.
+Module PAM malveillant capturant les mots de passe ou acceptant un mot de passe universel.	Malicious PAM module capturing passwords or accepting a universal password.
+Neutralisation de la journalisation de sécurité (auditd).	Security logging disabled (auditd).
+Persistance par clé de démarrage automatique (Run/RunOnce) ou dossier Démarrage.	Persistence through an auto-start key (Run/RunOnce) or the Startup folder.
+Persistance par création d'un service systemd.	Persistence through the creation of a systemd service.
+Persistance par tâche cron (exécution périodique d'une charge).	Persistence through a cron job (periodic execution of a payload).
+Persistance par tâche planifiée Windows.	Persistence through a Windows scheduled task.
+Rechercher dans les journaux d'accès web les requêtes vers ce fichier.	Search the web access logs for requests to this file.
+Rechercher les connexions SSH utilisant cette clé (journaux sshd).	Search for SSH connections using this key (sshd logs).
+Remplacement d'un binaire système par une version piégée.	Replacement of a system binary by a trojanised version.
+Remplacement ou vol d'une clé privée.	Replacement or theft of a private key.
+Restaurer la configuration d'audit de référence et vérifier que le service est actif.	Restore the baseline audit configuration and check that the service is running.
+Retirer immédiatement le script injecté (déploiement de la version saine ou CSP bloquante) et bloquer la destination au proxy.	Remove the injected script immediately (deploy the clean version or a blocking CSP) and block the destination at the proxy.
+Retirer toute clé non référencée et renouveler les secrets du compte concerné.	Remove any unreferenced key and renew the secrets of the account concerned.
+Rootkit en espace utilisateur via préchargement de bibliothèque (ld.so.preload).	User-space rootkit through library preloading (ld.so.preload).
+Révoquer le certificat si la clé privée a pu être exposée.	Revoke the certificate if the private key may have been exposed.
+S'il est légitime : l'autoriser avec une justification écrite dans l'inventaire (PCI DSS 6.4.3).	If it is legitimate: authorise it with a written justification in the inventory (PCI DSS 6.4.3).
+S'il n'est pas légitime : le retirer, passer la CSP en mode bloquant, prévenir le prestataire de paiement et l'équipe fraude, et traiter l'événement comme une compromission de données de carte.	If it is not legitimate: remove it, switch the CSP to blocking mode, notify the payment provider and the fraud team, and handle the event as a card data compromise.
+Si un déploiement était prévu, rattacher le ticket de changement (une fenêtre couvrant la page autorise automatiquement les prochaines mises à jour).	If a deployment was planned, link the change ticket (a window covering the page automatically authorises the next updates).
+Supprimer la valeur Debugger ajoutée et analyser le binaire référencé.	Delete the added Debugger value and analyse the referenced binary.
+Tentative de vol des empreintes de mots de passe (/etc/shadow).	Attempt to steal password hashes (/etc/shadow).
+Valeur de registre actuelle	Current registry value
+Vérifier la directive ExecStart et l'éditeur du binaire lancé.	Check the ExecStart directive and the vendor of the launched binary.
+Vérifier la présence des journaux dans le SIEM central pour la période concernée.	Check that the logs are present in the central SIEM for the period concerned.
+Vérifier la signature de l'éditeur du binaire.	Check the vendor signature of the binary.
+Vérifier que le compte bénéficiaire figure dans la matrice des habilitations.	Check that the beneficiary account is in the access rights matrix.
+Élévation de privilèges par ajout d'une règle sudo permissive (NOPASSWD, ALL).	Privilege escalation through a permissive sudo rule (NOPASSWD, ALL).
+Évaluer le caractère majeur de l'incident au titre de DORA (données de paiement, clients affectés).	Assess whether the incident is major under DORA (payment data, customers affected).
+(non calculée)	(not computed)

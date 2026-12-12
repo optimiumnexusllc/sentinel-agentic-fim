@@ -1,0 +1,271 @@
+Les rapports rassemblent automatiquement les éléments de preuve produits par la plateforme (couverture, détections, rapprochement avec les changements, références signées, intégrité du journal d'audit). Ils facilitent l'évaluation mais ne remplacent pas l'avis de l'évaluateur (QSA, audit interne ou externe).	The reports automatically gather the evidence produced by the platform (coverage, detections, reconciliation with changes, signed baselines, audit log integrity). They ease the assessment but do not replace the assessor's opinion (QSA, internal or external audit).
+Les résultats apparaîtront dès la réponse de l'agent.	The results will appear as soon as the agent answers.
+Les scripts vérifient l'empreinte de l'autorité TLS avant tout échange : aucun secret ne transite vers un serveur usurpé.	The scripts check the TLS authority fingerprint before any exchange: no secret is sent to an impersonated server.
+Lever la protection contre l'arrêt	Lift the stop protection
+Libellé	Label
+Libellé commun (facultatif)	Common label (optional)
+Libellé du bouton	Button label
+Libellé seulement : les services installés gardent leur nom technique.	Label only: installed services keep their technical name.
+Libellés du menu	Menu labels
+Lien d'assistance	Support link
+Lien vers	Link to
+Liens physiques	Hard links
+Linux, par SSH, depuis le serveur (root ou sudo sans mot de passe sur les cibles)	Linux, over SSH, from the server (root or password-less sudo on the targets)
+Lisibilité (WCAG 2.1)	Legibility (WCAG 2.1)
+Logos et images	Logos and images
+Lun	Mon
+MFA obligatoire (PCI 8.4.2)	MFA required (PCI 8.4.2)
+Maintenance planifiée samedi 22 h – 23 h	Planned maintenance Saturday 10 pm – 11 pm
+Malveillance probable	Likely malicious
+Malveillante (IOC)	Malicious (IOC)
+Malveillantes (IOC)	Malicious (IOC)
+Marque activée	Brand activated
+Marque blanche	White label
+Marquer transmis	Mark as submitted
+Masquer le nom de l'éditeur	Hide the vendor name
+Masquer le numéro de version	Hide the version number
+Mention de copyright	Copyright notice
+Mention légale avant connexion (console et SSH)	Legal notice before sign-in (console and SSH)
+Mention légale sous le formulaire	Legal notice under the form
+Menu, application MFA, invite du shell.	Menu, MFA app, shell prompt.
+Mettre à jour (binaire signé)	Update (signed binary)
+Mise en page	Layout
+Mise à jour	Update
+Modifié le	Modified on
+Modules noyau chargés	Loaded kernel modules
+Modèle opérationnel	Operating model
+Modèles servis	Models served
+Mon compte	My account
+Mot de passe	Password
+Mot de passe (facultatif : vérifie aussi l'authentification)	Password (optional: also checks authentication)
+Mot de passe actuel	Current password
+Mot de passe du compte de service (scellé AES-GCM)	Service account password (sealed with AES-GCM)
+Mot de passe initial (laisser vide pour un compte SSO pré-provisionné)	Initial password (leave empty for a pre-provisioned SSO account)
+Mot de passe modifié	Password changed
+Métadonnées changées le	Metadata changed on
+Navigateur (CSP)	Browser (CSP)
+Navigateur Chromium (vide = détection automatique)	Chromium browser (empty = auto-detection)
+Navigateurs des clients	Customers' browsers
+Ne jamais capturer (secrets, clés — une règle glob par ligne)	Never capture (secrets, keys — one glob rule per line)
+Niveau du bandeau	Banner level
+Nom	Name
+Nom TLS attendu (si différent de l'hôte de l'URL)	Expected TLS name (if different from the URL host)
+Nom au démarrage (GRUB)	Boot name (GRUB)
+Nom complet	Full name
+Nom court	Short name
+Nom dans les notifications	Name in notifications
+Nom de l'agent affiché	Displayed agent name
+Nom distinctif	Distinguished name
+Nom du produit	Product name
+Non	No
+Non applicable	Not applicable
+Non applicables	Not applicable
+Non autorisée	Unauthorised
+Non autorisées	Unauthorised
+Non autorisées 24 h	Unauthorised 24 h
+Non conforme	Non-compliant
+Non conformes	Non-compliant
+Non majeur	Not major
+Notes & historique	Notes & history
+Notification initiale	Initial notification
+Nouveau changement	New change
+Nouveau groupe	New group
+Nouveau mot de passe	New password
+Nouveau profil	New profile
+Nouveau profil de marque	New brand profile
+Nouveau secret d'enrôlement	New enrolment secret
+Nouvel utilisateur	New user
+Nouvelle	New
+Nouvelle exception	New exception
+Nouvelle règle	New rule
+Nouvelles	New
+Nuit cyan (défaut)	Cyan night (default)
+Objet	Object
+Opération	Operation
+Opération exécutée	Operation executed
+Opérations	Operations
+Or et ardoise	Gold and slate
+Organisation par défaut	Default organisation
+Origine	Origin
+Origine distante	Remote origin
+Oui	Yes
+Ouvertes	Open
+Ouverture de session	Logon
+Ouvrir dans l'application	Open in the app
+PCI DSS 6.4.3 & 11.6.1 — protection des pages de paiement contre l'e-skimming	PCI DSS 6.4.3 & 11.6.1 — protection of payment pages against e-skimming
+PCI DSS 8.4.2 impose une authentification multifacteur. Scannez ce code avec votre application (Microsoft Authenticator, Google Authenticator, FreeOTP, Okta Verify…).	PCI DSS 8.4.2 requires multi-factor authentication. Scan this code with your app (Microsoft Authenticator, Google Authenticator, FreeOTP, Okta Verify…).
+Pack illisible	Unreadable pack
+Page de connexion	Sign-in page
+Page de paiement	Payment page
+Page enregistrée	Page saved
+Page introuvable	Page not found
+Page web	Web page
+Page «	Page "
+Pages de paiement	Payment pages
+Pages de paiement : collecteurs DMZ et navigateur	Payment pages: DMZ collectors and browser
+Paiement carte — banque en ligne	Card payment — online banking
+Palettes prêtes à l'emploi	Ready-made palettes
+Paquet :	Package:
+Par	By
+Paramètres	Settings
+Paramètres de sécurité	Security settings
+Paramètres enregistrés	Settings saved
+Parc surveillé	Monitored fleet
+Personnaliser (créer un profil)	Customise (create a profile)
+Pied des rapports	Report footer
+Pied du menu	Menu footer
+Plateforme	Platform
+Plus de 72 h sans évaluation	More than 72 h without assessment
+Police	Font
+Politique	Policy
+Politique de confidentialité	Privacy policy
+Politique eBPF (TracingPolicy) générée	Generated eBPF policy (TracingPolicy)
+Politique noyau	Kernel policy
+Politique signée et publiée	Policy signed and published
+Politiques des agents natifs	Native agent policies
+Portée	Scope
+Portées	Scopes
+Posture de sécurité	Security posture
+Première analyse en cours…	First analysis in progress…
+Première version capturée de ce fichier (	First captured version of this file (
+Prendre en charge	Take ownership
+Prestataire de paiement (tokenisation), contrat PSP-2024-12	Payment provider (tokenisation), contract PSP-2024-12
+Preuve du second facteur	Second factor evidence
+Principale	Primary
+Principe des quatre yeux	Four-eyes principle
+Prise en charge	Acknowledged
+Probablement légitime	Probably legitimate
+Processus	Process
+Produit par	Produced by
+Profil	Profile
+Profil de marque	Brand profile
+Profil enregistré	Profile saved
+Profils FIM	FIM profiles
+Profils appliqués	Applied profiles
+Profils de surveillance	Monitoring profiles
+Profils, domaines, historique	Profiles, domains, history
+Promotion de référence	Baseline promotion
+Proposition :	Proposal:
+Propriétaire	Owner
+Propriétaire (équipe / personne)	Owner (team / person)
+Protection active et réponse	Active protection and response
+Protection contre l'arrêt	Stop protection
+Protection contre l'arrêt (Windows : les administrateurs locaux ne peuvent ni arrêter ni reconfigurer le service)	Stop protection (Windows: local administrators can neither stop nor reconfigure the service)
+Protocole	Protocol
+Proxy sortant du navigateur	Browser outbound proxy
+Pré-contrôle du capteur eBPF	eBPF sensor pre-check
+Pseudonymiser hôtes, adresses et comptes envoyés au modèle	Pseudonymise hosts, addresses and accounts sent to the model
+Périmètre	Scope
+Période	Period
+Période d'évaluation de la configuration (heures)	Configuration assessment period (hours)
+Période…	Period…
+Qualification DORA de l'incident	DORA incident classification
+Qualification retenue	Classification retained
+Qualifier l'incident	Classify the incident
+Qualifiez l'incident selon les critères du règlement délégué (UE) 2024/1772 pour obtenir les échéances de notification à l'autorité compétente.	Classify the incident against the criteria of Delegated Regulation (EU) 2024/1772 to get the notification deadlines to the competent authority.
+Qualifié le	Classified on
+RISQUE	RISK
+Raison sociale	Company name
+Rançongiciel	Ransomware
+Rançongiciel :	Ransomware:
+Rapport	Report
+Rapport de conformité — intégrité des fichiers	Compliance report — file integrity
+Rapport final	Final report
+Rapport intermédiaire	Intermediate report
+Recherche rétroactive :	Retro-hunt:
+Recherche rétroactive : aucune correspondance	Retro-hunt: no match
+Rechercher un hôte, une alerte, une page…	Search for a host, an alert, a page…
+Rechercher…	Search…
+Redémarrer l'agent	Restart the agent
+Refuser la destination	Deny the destination
+Refuser le script	Deny the script
+Registre	Registry
+Regroupement des alertes (minutes)	Alert grouping (minutes)
+Regroupement des rafales (ms)	Burst coalescing (ms)
+Rejeter	Reject
+Rejeter la demande	Reject the request
+Rejetée	Rejected
+Relancer la collecte	Collect again
+Remédiation :	Remediation:
+Renseignement	Intelligence
+Requalifier	Reclassify
+Requête	Query
+Requête envoyée à	Query sent to
+Restauration automatique : un fichier verrouillé modifié malgré tout (verrou retiré, arrêt de l'agent) est remis à l'identique depuis le coffre chiffré de l'agent	Automatic restore: a locked file changed anyway (lock removed, agent stopped) is put back as it was from the agent's encrypted vault
+Restaurer	Restore
+Restaurer cette révision ?	Restore this revision?
+Retirer	Remove
+Retirer l'audit Windows ajouté	Remove the added Windows audit
+Retirer l'empreinte	Remove the fingerprint
+Retirer l'exception	Remove the exception
+Retirer le statut de référence dorée	Remove the golden baseline status
+Retrait d'IOC	IOC removal
+Revendication des groupes	Groups claim
+Reçu	Received
+Risque	Risk
+Rupture détectée	Break detected
+Règle	Rule
+Règle active	Active rule
+Règle affaiblie	Rule weakened
+Règle enregistrée	Rule saved
+Règlement (UE) 2022/2554 — articles 9 & 10 : protection, prévention et détection TIC.	Regulation (EU) 2022/2554 — articles 9 & 10: ICT protection, prevention and detection.
+Règles de détection	Detection rules
+Règles de détection & d'ajustement	Detection & tuning rules
+Réduction de surveillance	Monitoring reduction
+Réduire le menu	Collapse the menu
+Référence	Baseline
+Référence interne / autorité	Internal reference / authority
+Référence mise à jour	Baseline updated
+Référence signée automatique à l'enrôlement	Automatic signed baseline at enrolment
+Références	Baselines
+Références signées	Signed baselines
+Référentiels	Frameworks
+Référentiels (pci, dora, iso27001, swift)	Frameworks (pci, dora, iso27001, swift)
+Réinitialiser la double authentification	Reset two-factor authentication
+Réinitialiser le mot de passe (laisser vide pour conserver)	Reset the password (leave empty to keep)
+Réponse :	Answer:
+Réponse à un rançongiciel	Ransomware response
+Réputation des empreintes	Fingerprint reputation
+Résolue	Resolved
+Résoudre l'alerte	Resolve the alert
+Résultat	Result
+Résultats dans l'historique dès réception.	Results in the history as soon as received.
+Rétention des événements (jours, 400 recommandé)	Event retention (days, 400 recommended)
+Révision restaurée	Revision restored
+Révocation d'agent	Agent revocation
+Révoquer	Revoke
+Révoquer l'agent	Revoke the agent
+Révoquer le secret	Revoke the secret
+Rôle	Role
+Rôle sans groupe correspondant	Role without a matching group
+SOC Banque A — 01 23 45 67 89	Bank A SOC — +33 1 23 45 67 89
+SSO obligatoire : mot de passe local réservé aux comptes de secours (« break-glass »)	SSO mandatory: local password reserved for emergency ("break-glass") accounts
+Saisir une carte de test (4111…) pour démasquer les skimmers — aucun formulaire n'est soumis	Enter a test card (4111…) to unmask skimmers — no form is submitted
+Saisissez le code à 6 chiffres de votre application d'authentification.	Enter the 6-digit code of your authenticator app.
+Sam	Sat
+Sceaux des journaux d'événements	Event log seals
+Score moyen	Average score
+Script en ligne	Inline script
+Scripts de paiement à autoriser	Payment scripts to authorise
+Se déconnecter	Sign out
+Secondaire	Secondary
+Secret client (scellé AES-GCM)	Client secret (sealed with AES-GCM)
+Secrets d'enrôlement	Enrolment secrets
+Secrets d'enrôlement par groupe	Enrolment secrets per group
+Selon le poste	Per workstation
+Sentinelle en page : clients distincts avant alerte	In-page sentinel: distinct clients before alert
+Serveur	Server
+Serveurs, par ordre de préférence (bascule automatique)	Servers, in order of preference (automatic failover)
+Session expirée	Session expired
+Session graphique	Graphical session
+Seuil d'alerte (risque 1–100)	Alert threshold (risk 1–100)
+Signature Authenticode :	Authenticode signature:
+Signature des notifications	Notification signature
+Signature valide	Valid signature
+Signée	Signed
+Site web	Website
+Sombre	Dark
+Sortie JSON	JSON output
+Soumis à approbation	Submitted for approval
+Sources de détection · 24 h	Detection sources · 24 h
+Sous-titre	Subtitle

@@ -68,7 +68,7 @@ jobs:
           sudo install -d -m 0700 /etc/sentinel-fim/db
           echo root | sudo tee /etc/sentinel-fim/db/mysql.pw >/dev/null
           echo "$DBPW" | sudo tee /etc/sentinel-fim/db/mssql.pw /etc/sentinel-fim/db/oracle.pw >/dev/null
-          sudo chmod 600 /etc/sentinel-fim/db/*.pw
+          sudo sh -c 'chmod 600 /etc/sentinel-fim/db/*.pw'
       - name: Politique signée et référence des catalogues
         run: |
           cat > /tmp/dbpol.json <<'EOF'

@@ -1,0 +1,270 @@
+(groupe	(group
+(mobile).	(mobile).
+(nom court)	(short name)
+(nom du produit)	(product name)
+(preuves, références, changements, réputation, vérifications sur l'hôte), chaque étape est tracée et le verdict « malveillant » du système expert n'est jamais rétrogradé. Aucune donnée ne sort si l'URL est vide.	(evidence, baselines, changes, reputation, read-only host checks); every step is traced and a "malicious" verdict of the expert system is never downgraded. No data leaves if the URL is empty.
+(remplacée par une version plus récente)	(superseded by a newer version)
+(une nouvelle révision est créée).	(a new revision is created).
+(éditeur)	(vendor)
+(éditeur, référence dorée) : −30 points de risque. Sources acceptées : listes sha256sum, CSV, flux d'IOC (CERT-FR, ISAC, TIP).	(vendor, golden baseline): −30 risk points. Accepted sources: sha256sum lists, CSV, IOC feeds (CERT-FR, ISAC, TIP).
+1. En-tête CSP (commencez en « Report-Only ») :	1. CSP header (start in "Report-Only"):
+12 caractères minimum, au moins trois types parmi majuscules, minuscules, chiffres et symboles.	At least 12 characters, with at least three of: upper case, lower case, digits, symbols.
+= récursif (ex.	= recursive (e.g.
+= un niveau,	= one level,
+ALTÉRÉ	TAMPERED
+Abandonner	Discard
+Abandonner les modifications ?	Discard the changes?
+Acceptation obligatoire de la mention avant connexion	Notice must be accepted before sign-in
+Accepter	Accept
+Accepter dans la référence	Accept into the baseline
+Accepter le changement dans la référence signée	Accept the change into the signed baseline
+Accepter le risque…	Accept the risk…
+Accroche	Tagline
+Accès refusé (recommandé)	Access denied (recommended)
+Accès réseau (partage SMB, WinRM…)	Network access (SMB share, WinRM…)
+Accès réservé aux personnes habilitées. Toute connexion est journalisée…	Authorised personnel only. Every connection is logged…
+Acteur	Actor
+Actif	Asset
+Actif mis à jour	Asset updated
+Actifs avec référence signée	Assets with a signed baseline
+Actifs ciblés	Target assets
+Actifs les plus exposés	Most exposed assets
+Actifs surveillés	Monitored assets
+Action brute	Raw action
+Actions recommandées	Recommended actions
+Active Directory : groupes imbriqués (règle LDAP_MATCHING_RULE_IN_CHAIN)	Active Directory: nested groups (LDAP_MATCHING_RULE_IN_CHAIN rule)
+Active Directory compris), resynchronisé à chaque connexion. Un compte désactivé, verrouillé ou retiré des groupes dans l	Active Directory included), synchronised at every sign-in. An account disabled, locked or removed from the groups in the
+Activer	Enable
+Activer après l'import	Activate after import
+Activer l'authentification à deux facteurs	Enable two-factor authentication
+Activer la connexion d'entreprise	Enable enterprise sign-in
+Activer la connexion par l'annuaire	Enable directory sign-in
+Activer le MFA	Enable MFA
+Activer quand même	Enable anyway
+Activer «	Activate "
+Activez l'analyse dans un navigateur réel ou la sentinelle en page pour cartographier les destinations.	Enable the real-browser analysis or the in-page sentinel to map the destinations.
+Activité d'intégrité · 24 h	Integrity activity · 24 h
+Activée (SACL fusionnée, réversible)	Enabled (merged SACL, reversible)
+Administrateur	Administrator
+Administrateur : configuration complète · Analyste SOC : triage, changements, références, investigation · Auditeur : lecture seule, rapports et journal d'audit.	Administrator: full configuration · SOC analyst: triage, changes, baselines, investigation · Auditor: read only, reports and audit log.
+Adresse	Address
+Adresse IP	IP address
+Adresse d'assistance	Support address
+Affiché sous le nom court (menu, démarrage).	Shown under the short name (menu, boot).
+Agent IA	AI agent
+Agent d'inventaire	Inventory agent
+Agent natif SENTINEL	SENTINEL native agent
+Agents en ligne	Agents online
+Aide	Help
+Ajouter	Add
+Ajouter une note d'investigation…	Add an investigation note…
+Ajouté après le thème. Interdits : @import, expression(), javascript:, url() hors des éléments de la marque (	Added after the theme. Forbidden: @import, expression(), javascript:, url() outside the brand assets (
+Ajoutée	Added
+Ajuster	Adjust
+Alerte	Alert
+Alerte mise à jour	Alert updated
+Alerte « capteur muet » après (minutes, PCI 10.7.2)	"Silent sensor" alert after (minutes, PCI 10.7.2)
+Alerter	Alert
+Alerter et arrêter le programme	Alert and stop the program
+Alerter et suspendre le programme	Alert and suspend the program
+Alertes	Alerts
+Alertes (	Alerts (
+Alertes ouvertes	Open alerts
+Alertes traitées dans le SLA	Alerts handled within SLA
+Analyse	Analysis
+Analyse d'intégrité complète	Full integrity scan
+Analyse d'intégrité de rattrapage (minutes)	Catch-up integrity scan (minutes)
+Analyse dans un navigateur réel (scripts injectés à l'exécution, destinations réseau)	Real-browser analysis (scripts injected at run time, network destinations)
+Analyse de l'agent	Agent analysis
+Analyse en cours…	Analysis in progress…
+Analyse navigateur terminée	Browser analysis complete
+Analyse terminée	Analysis complete
+Analyse toutes les	Scan every
+Analyses	Analyses
+Analyste	Analyst
+Analyste SOC	SOC analyst
+Ancrage de confiance	Trust anchor
+Animé	Animated
+Annexe A 8.9, 8.15, 8.16, 8.32 — configuration, journalisation, surveillance, changements.	Annex A 8.9, 8.15, 8.16, 8.32 — configuration, logging, monitoring, changes.
+Annuaire	Directory
+Annuaire AD / LDAP	AD / LDAP directory
+Annuler	Cancel
+Aperçu	Preview
+Aperçu en direct	Live preview
+Aperçu indisponible :	Preview unavailable:
+Appel d'outils	Tool calling
+Appliquée par les agents sous 60 s.	Applied by the agents within 60 s.
+Approbations	Approvals
+Approbations en attente	Pending approvals
+Approuver	Approve
+Approuver et exécuter	Approve and execute
+Approuver la demande	Approve the request
+Approuvée et exécutée	Approved and executed
+Arrière-plan	Background
+Arrondi des angles :	Corner radius:
+Arrêt surveillance paiement	Payment monitoring stop
+Assistance	Support
+Attention	Warning
+Attribut	Attribute
+Attribution Windows (audit 4663)	Windows attribution (audit 4663)
+Attributs	Attributes
+Attributs étendus	Extended attributes
+Au	To
+Aucun agent enrôlé. Rendez-vous dans Déploiement.	No agent enrolled. Go to Deployment.
+Aucun agent natif	No native agent
+Aucun agent natif évalué.	No native agent assessed.
+Aucun binaire n'est autorisé : toute écriture sur ces chemins sera refusée, y compris par les mises à jour. Continuer ?	No binary is allowed: every write to these paths will be denied, updates included. Continue?
+Aucun changement approuvé	No approved change
+Aucun changement enregistré.	No change recorded.
+Aucun collecteur : les rapports CSP et sentinelle arrivent directement sur le serveur.	No collector: CSP and sentinel reports reach the server directly.
+Aucun contrôle dans cette catégorie.	No check in this category.
+Aucun pré-contrôle reçu : le relais eBPF n'est pas installé sur cet hôte, ou pas encore connecté.	No pre-check received: the eBPF relay is not installed on this host, or not connected yet.
+Aucun résultat	No result
+Aucun résultat (encore).	No result (yet).
+Aucun script détecté.	No script detected.
+Aucun segment complet à sceller pour l'instant (le segment du jour est scellé à minuit UTC).	No complete segment to seal yet (today's segment is sealed at midnight UTC).
+Aucun webhook.	No webhook.
+Aucun événement pour ces critères.	No event for these criteria.
+Aucune alerte pour ces critères.	No alert for these criteria.
+Aucune alerte — tout est calme.	No alert — all quiet.
+Aucune animation (accessibilité, postes à distance)	No animation (accessibility, remote desktops)
+Aucune collecte.	No collection.
+Aucune demande en attente.	No pending request.
+Aucune destination observée pour l'instant.	No destination observed yet.
+Aucune différence disponible.	No difference available.
+Aucune donnée	No data
+Aucune donnée sur 24 h	No data in 24 h
+Aucune décision.	No decision.
+Aucune dérive depuis la première évaluation.	No drift since the first assessment.
+Aucune exception : chaque écart est compté comme non conforme.	No exception: every deviation counts as non-compliant.
+Aucune page de paiement surveillée.	No payment page monitored.
+Aucune référence. Capturez la première pour vos actifs critiques.	No baseline. Capture the first one for your critical assets.
+Aucune version antérieure : la prochaine modification affichera la différence.	No earlier version: the next change will show the difference.
+Audit noyau	Kernel audit
+Auditeur	Auditor
+Aussi : MSI pour GPO, Intune et SCCM (	Also: MSI for GPO, Intune and SCCM (
+Auteur	Author
+Authentification	Authentication
+Authentification à deux facteurs obligatoire	Two-factor authentication required
+Autoriser	Allow
+Autoriser LDAP non chiffré (laboratoire uniquement)	Allow unencrypted LDAP (lab only)
+Autoriser la destination	Allow the destination
+Autoriser le script	Allow the script
+Autoriser les requêtes en direct	Allow live queries
+Autoriser les vérifications en lecture seule sur les hôtes	Allow read-only checks on the hosts
+Autorisée	Authorised
+Autorisées	Authorised
+Autorité de certification du SIEM (PEM, pour TLS)	SIEM certificate authority (PEM, for TLS)
+Autorité de certification du serveur d'inférence (PEM, PKI interne)	Inference server certificate authority (PEM, internal PKI)
+Avec alertes ouvertes	With open alerts
+Avec empattements	Serif
+Avec référence signée	With a signed baseline
+Avertissement	Warning
+Azure OpenAI (point d'accès privé)	Azure OpenAI (private endpoint)
+Bandeau d'information	Information banner
+Bandeau de la console et des rapports.	Banner of the console and reports.
+Banque A — filiale	Bank A — subsidiary
+Base de recherche des comptes	Account search base
+Base de recherche des groupes (défaut : la même)	Group search base (default: the same)
+Bases de données : JSON invalide	Databases: invalid JSON
+Bibliothèque de tokenisation du prestataire de paiement, version 3.2	Payment provider tokenisation library, version 3.2
+Binaires SUID	SUID binaries
+Binaires autorisés à écrire en mode blocage (un par ligne)	Binaries allowed to write in blocking mode (one per line)
+Bleu institutionnel	Institutional blue
+Blocage	Blocking
+Blocage des écritures	Write blocking
+Blocage en temps réel	Real-time blocking
+Blocage sans liste d'autorisation	Blocking without an allow list
+Bordeaux	Burgundy
+Bureau à distance (RDP)	Remote desktop (RDP)
+C2 — Diffusion restreinte	C2 — Restricted
+CERT-FR, FS-ISAC, éditeur…	CERT-FR, FS-ISAC, vendor…
+CN=svc-sentinel,OU=Comptes de service,DC=corp,DC=banque,DC=local	CN=svc-sentinel,OU=Service accounts,DC=corp,DC=bank,DC=local
+CONFIDENTIEL	CONFIDENTIAL
+CSS personnalisé	Custom CSS
+Capacités	Capabilities
+Capteur temps réel	Real-time sensor
+Capteurs	Sensors
+Capteurs défaillants (10.7.2)	Failed sensors (10.7.2)
+Capteurs eBPF	eBPF sensors
+Capturer le contenu des fichiers texte et afficher les différences	Capture the content of text files and show the differences
+Capturer une référence	Capture a baseline
+Capturer une référence signée	Capture a signed baseline
+Capturée	Captured
+Carte de chaleur · catégorie × criticité	Heat map · category × criticality
+Catalogue de réputation (SHA-256)	Reputation catalogue (SHA-256)
+Catalogue vide.	Empty catalogue.
+Catégorie	Category
+Centre de commande	Command centre
+Centrée	Centred
+Certificat de l'autorité	Authority certificate
+Champs lus : number/key, short_description/summary, approval/state, start_date, end_date, u_fim_hosts, u_fim_paths (ou lignes « hosts: » / « paths: » dans la description Jira).	Fields read: number/key, short_description/summary, approval/state, start_date, end_date, u_fim_hosts, u_fim_paths (or "hosts:" / "paths:" lines in the Jira description).
+Changement	Change
+Changement de mot de passe obligatoire	Password change required
+Changement manuel	Manual change
+Changements	Changes
+Changements actifs	Active changes
+Changements approuvés & fenêtres de maintenance	Approved changes & maintenance windows
+Changer le mot de passe	Change the password
+Changer mon mot de passe	Change my password
+Chaque	Every
+Chaque entrée contient l'empreinte SHA-256 de la précédente : toute suppression ou altération rompt la chaîne. La tête de chaîne est signée Ed25519.	Each entry contains the SHA-256 of the previous one: any deletion or alteration breaks the chain. The chain head is signed with Ed25519.
+Chaque segment quotidien d'événements est scellé (SHA-256 chaîné et signé) dès la fin de la journée : toute modification ultérieure des données existantes est détectée (PCI DSS 10.3.4).	Each daily event segment is sealed (chained and signed SHA-256) at the end of the day: any later change to existing data is detected (PCI DSS 10.3.4).
+Chargement de la page dans un navigateur réel…	Loading the page in a real browser…
+Chargement…	Loading…
+Charte de base	Base style guide
+Charte de base : lecture seule.	Base style guide: read only.
+Chasse fixe	Monospace
+Chaîne intègre	Chain intact
+Chemin	Path
+Chemin (glob)	Path (glob)
+Chemin, hôte, processus, MITRE…	Path, host, process, MITRE…
+Chemins	Paths
+Chemins surveillés	Monitored paths
+Chronologie des événements	Event timeline
+Clair	Light
+Classer en faux positif	Mark as false positive
+Classification affichée	Displayed classification
+Client synthétique	Synthetic client
+Closes	Closed
+Clé	Key
+Clé d'API (scellée AES-GCM, facultative)	API key (sealed with AES-GCM, optional)
+Clé de signature :	Signing key:
+Clés SSH autorisées	Authorised SSH keys
+Clés de registre Windows (une par ligne, motifs LIKE)	Windows registry keys (one per line, LIKE patterns)
+Clés publiées	Published keys
+Cochez les critères atteints (règlement délégué (UE) 2024/1772). La plateforme propose une qualification que vous pouvez forcer.	Tick the criteria met (Delegated Regulation (EU) 2024/1772). The platform proposes a classification you can override.
+Code affiché par l'application	Code shown by the app
+Code à usage unique	One-time code
+Collecte	Collection
+Collecte de contexte autonome pour les alertes élevées et critiques	Autonomous context collection for high and critical alerts
+Collecte du fichier demandée	File collection requested
+Collecte lancée	Collection started
+Collecter le fichier	Collect the file
+Collecteur	Collector
+Commande	Command
+Commande signée en file.	Signed command queued.
+Commande signée et mise en file	Signed command queued
+Commande à distance	Remote command
+Commandes à distance (signées)	Remote commands (signed)
+Commentaire (tracé dans le journal d'audit)	Comment (recorded in the audit log)
+Communications et rapports	Communications and reports
+Compacte	Compact
+Compatible OpenAI (Ollama, vLLM, llama.cpp, LocalAI…)	OpenAI compatible (Ollama, vLLM, llama.cpp, LocalAI…)
+Compression des segments scellés après (jours)	Compress sealed segments after (days)
+Compte	Account
+Compte d'annuaire LDAP (SSSD / winbind / nslcd)	LDAP directory account (SSSD / winbind / nslcd)
+Compte de domaine Active Directory	Active Directory domain account
+Compte de secours (« break-glass ») : connexion par mot de passe conservée si le SSO est obligatoire	Emergency ("break-glass") account: password sign-in kept when SSO is mandatory
+Compte de service	Service account
+Compte de service (lecture seule)	Service account (read only)
+Compte inconnu	Unknown account
+Compte local	Local account
+Compte système	System account
+Compte à tester	Account to test
+Conditions d'utilisation	Terms of use
+Confiance	Trusted
+Confidentialité	Privacy
+Configuration agent	Agent configuration
+Configuration poussée à l'agent d'inventaire	Configuration pushed to the inventory agent
+Confirmation	Confirmation

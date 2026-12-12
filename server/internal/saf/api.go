@@ -1797,6 +1797,10 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 	} else if st.LLMKey != "" {
 		st.LLMKey = a.seal(st.LLMKey)
 	}
+	if st.ContentLanguage != "" && st.ContentLanguage != "fr" && st.ContentLanguage != "en" {
+		bad(w, "langue des contenus : fr ou en")
+		return
+	}
 	if st.LLMProvider != "" && st.LLMProvider != "openai" && st.LLMProvider != "azure" {
 		bad(w, "fournisseur IA invalide")
 		return
