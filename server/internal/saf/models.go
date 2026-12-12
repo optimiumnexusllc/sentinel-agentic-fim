@@ -163,6 +163,7 @@ type Change struct {
 
 type Event struct {
 	ID          string             `json:"id"`
+	Archived    bool               `json:"archived,omitempty"` // read back from the archive
 	TS          time.Time          `json:"ts"`
 	Received    time.Time          `json:"received"`
 	HostID      string             `json:"host_id"`
@@ -512,47 +513,48 @@ type Webhook struct {
 }
 
 type Settings struct {
-	OrgName         string                 `json:"org_name"`
-	RiskThreshold   int                    `json:"risk_threshold"`
-	BusinessStart   int                    `json:"business_start"` // hour, local
-	BusinessEnd     int                    `json:"business_end"`
-	BusinessDays    []int                  `json:"business_days"` // 1=Mon..7=Sun
-	Timezone        string                 `json:"timezone"`
-	AggregateMins   int                    `json:"aggregate_minutes"`
-	RetentionDays   int                    `json:"retention_days"`
-	Webhooks        []Webhook              `json:"webhooks"`
-	SyslogAddr      string                 `json:"syslog_addr"`  // host:port
-	SyslogProto     string                 `json:"syslog_proto"` // udp | tcp
-	ITSMToken       string                 `json:"itsm_token"`
-	AutoInvestigate bool                   `json:"auto_investigate"`
-	LLMEndpoint     string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
-	LLMModel        string                 `json:"llm_model"`
-	LLMKey          string                 `json:"llm_key"`          // sealed at rest
-	LLMProvider     string                 `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
-	LLMCA           string                 `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
-	LLMTimeoutSec   int                    `json:"llm_timeout_sec"`
-	LLMMaxSteps     int                    `json:"llm_max_steps"`
-	LLMConcurrency  int                    `json:"llm_concurrency"`
-	LLMMinSeverity  string                 `json:"llm_min_severity"` // automatic investigation threshold
-	LLMHostChecks   bool                   `json:"llm_host_checks"`  // allow read-only live checks on endpoints
-	LLMPseudonymize bool                   `json:"llm_pseudonymize"`
-	LiveQuery       bool                   `json:"live_query"`
-	UpdatedAt       time.Time              `json:"updated_at"`
-	SchemaVersion   int                    `json:"schema_version"`
-	SyslogCA        string                 `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
-	HealthMinutes   int                    `json:"health_minutes"`      // agent silence before a 10.7.2 alert
-	RequireMFA      bool                   `json:"require_mfa"`         // PCI DSS 8.4.2
-	FourEyes        bool                   `json:"four_eyes"`           // segregation of duties
-	AutoPromote     bool                   `json:"auto_promote"`        // fold approved changes into baselines
-	ContentMaxKB    int                    `json:"content_max_kb"`      // max size of captured text files
-	KeepSuppressed  bool                   `json:"keep_suppressed"`
-	SSO             SSOSettings            `json:"sso"`
-	AgentPolicies   map[string]AgentPolicy `json:"agent_policies,omitempty"` // native agents, per group ("*" = default)
-	Directory       DirectorySettings      `json:"directory"`                // Active Directory / LDAP / LDAPS
-	AutoBaseline    bool                   `json:"auto_baseline"`            // signed baseline at first enrolment
-	BrowserPath     string                 `json:"browser_path"`             // Chromium for runtime page analysis
-	BrowserProxy    string                 `json:"browser_proxy"`            // egress proxy used by that browser
-	Collectors      []Collector            `json:"collectors"`               // DMZ report collectors (pulled)
+	OrgName             string                 `json:"org_name"`
+	RiskThreshold       int                    `json:"risk_threshold"`
+	BusinessStart       int                    `json:"business_start"` // hour, local
+	BusinessEnd         int                    `json:"business_end"`
+	BusinessDays        []int                  `json:"business_days"` // 1=Mon..7=Sun
+	Timezone            string                 `json:"timezone"`
+	AggregateMins       int                    `json:"aggregate_minutes"`
+	RetentionDays       int                    `json:"retention_days"`
+	ArchiveCompressDays int                    `json:"archive_compress_days,omitempty"` // sealed segments compressed after N days (7)
+	Webhooks            []Webhook              `json:"webhooks"`
+	SyslogAddr          string                 `json:"syslog_addr"`  // host:port
+	SyslogProto         string                 `json:"syslog_proto"` // udp | tcp
+	ITSMToken           string                 `json:"itsm_token"`
+	AutoInvestigate     bool                   `json:"auto_investigate"`
+	LLMEndpoint         string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
+	LLMModel            string                 `json:"llm_model"`
+	LLMKey              string                 `json:"llm_key"`          // sealed at rest
+	LLMProvider         string                 `json:"llm_provider"`     // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
+	LLMCA               string                 `json:"llm_ca,omitempty"` // PEM of the internal CA of the inference server
+	LLMTimeoutSec       int                    `json:"llm_timeout_sec"`
+	LLMMaxSteps         int                    `json:"llm_max_steps"`
+	LLMConcurrency      int                    `json:"llm_concurrency"`
+	LLMMinSeverity      string                 `json:"llm_min_severity"` // automatic investigation threshold
+	LLMHostChecks       bool                   `json:"llm_host_checks"`  // allow read-only live checks on endpoints
+	LLMPseudonymize     bool                   `json:"llm_pseudonymize"`
+	LiveQuery           bool                   `json:"live_query"`
+	UpdatedAt           time.Time              `json:"updated_at"`
+	SchemaVersion       int                    `json:"schema_version"`
+	SyslogCA            string                 `json:"syslog_ca,omitempty"` // PEM, for syslog over TLS (RFC 5425)
+	HealthMinutes       int                    `json:"health_minutes"`      // agent silence before a 10.7.2 alert
+	RequireMFA          bool                   `json:"require_mfa"`         // PCI DSS 8.4.2
+	FourEyes            bool                   `json:"four_eyes"`           // segregation of duties
+	AutoPromote         bool                   `json:"auto_promote"`        // fold approved changes into baselines
+	ContentMaxKB        int                    `json:"content_max_kb"`      // max size of captured text files
+	KeepSuppressed      bool                   `json:"keep_suppressed"`
+	SSO                 SSOSettings            `json:"sso"`
+	AgentPolicies       map[string]AgentPolicy `json:"agent_policies,omitempty"` // native agents, per group ("*" = default)
+	Directory           DirectorySettings      `json:"directory"`                // Active Directory / LDAP / LDAPS
+	AutoBaseline        bool                   `json:"auto_baseline"`            // signed baseline at first enrolment
+	BrowserPath         string                 `json:"browser_path"`             // Chromium for runtime page analysis
+	BrowserProxy        string                 `json:"browser_proxy"`            // egress proxy used by that browser
+	Collectors          []Collector            `json:"collectors"`               // DMZ report collectors (pulled)
 }
 
 type AuditEntry struct {

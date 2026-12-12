@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -47,10 +46,11 @@ type Store struct {
 
 	nodeKeys map[string]string // sha256(node_key) -> host id
 
-	events    []*Event // newest last
-	maxEvents int
-	evFile    *os.File
-	evDay     string
+	events        []*Event // newest last
+	maxEvents     int
+	ringTruncated bool // older events exist on disk only
+	evFile        *os.File
+	evDay         string
 
 	evMu sync.Mutex
 
@@ -294,11 +294,15 @@ func (s *Store) IndexNodeKey(hash, hostID string) { s.nodeKeys[hash] = hostID }
 // ---------------------------------------------------------------- events
 
 func (s *Store) loadEvents() error {
-	files, _ := filepath.Glob(filepath.Join(s.dir, "events", "events-*.jsonl"))
-	sort.Strings(files)
+	days, paths := s.segmentFiles() // newest first, plain or compressed
+	files := make([]string, 0, len(days))
 	var all []*Event
-	for i := len(files) - 1; i >= 0 && len(all) < s.maxEvents; i-- {
-		f, err := os.Open(files[i])
+	for _, d := range days {
+		if len(all) >= s.maxEvents {
+			break
+		}
+		files = append(files, paths[d])
+		f, err := openSegment(paths[d])
 		if err != nil {
 			continue
 		}
@@ -314,8 +318,14 @@ func (s *Store) loadEvents() error {
 		f.Close()
 		all = append(chunk, all...)
 	}
+	if len(files) < len(days) {
+		s.ringTruncated = true
+	}
 	if len(all) > s.maxEvents {
 		all = all[len(all)-s.maxEvents:]
+		s.ringTruncated = true
+	} else if len(files) > 0 && len(all) >= s.maxEvents {
+		s.ringTruncated = true
 	}
 	s.events = all
 	return nil
@@ -351,6 +361,7 @@ func (s *Store) AppendEvent(e *Event) {
 	s.events = append(s.events, e)
 	if len(s.events) > s.maxEvents+s.maxEvents/10 {
 		s.events = append([]*Event(nil), s.events[len(s.events)-s.maxEvents:]...)
+		s.ringTruncated = true
 	}
 }
 
@@ -425,7 +436,7 @@ func (s *Store) EventCopy(id string) *Event {
 		cp := *e
 		return &cp
 	}
-	return nil
+	return s.ArchivedEvent(id)
 }
 
 func (s *Store) EventByID(id string) *Event {
@@ -445,14 +456,16 @@ func (s *Store) PurgeEventSegments(retentionDays int) int {
 		return 0
 	}
 	cut := time.Now().UTC().AddDate(0, 0, -retentionDays).Format("20060102")
-	files, _ := filepath.Glob(filepath.Join(s.dir, "events", "events-*.jsonl"))
+	days, files := s.segmentFiles()
 	n := 0
-	for _, f := range files {
-		day := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "events-"), ".jsonl")
+	for _, day := range days {
 		if day < cut {
-			if os.Remove(f) == nil {
+			if os.Remove(files[day]) == nil {
 				n++
 			}
+			os.Remove(filepath.Join(s.dir, "events", "events-"+day+".jsonl"))
+			os.Remove(filepath.Join(s.dir, "events", "events-"+day+".jsonl.gz"))
+			os.Remove(metaPath(s.eventsDir(), day))
 		}
 	}
 	return n

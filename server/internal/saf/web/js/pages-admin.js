@@ -193,7 +193,7 @@
 
   /* ================= SETTINGS ================= */
   SAF.pages.parametres = async function (c) {
-    const [s, users, secrets] = await Promise.all([SAF.get("/api/settings"), SAF.get("/api/users"), SAF.get("/api/secrets")]);
+    const [s, users, secrets, stor] = await Promise.all([SAF.get("/api/settings"), SAF.get("/api/users"), SAF.get("/api/secrets"), SAF.get("/api/storage").catch(() => null)]);
     const st = s.settings;
     const days = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
     c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="sso">Connexion unique</button><button data-t="dir">Annuaire AD / LDAP</button><button data-t="agt">Agents</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button></div><div id="tab"></div></div>`;
@@ -216,6 +216,8 @@
           <label class="sw"><input type="checkbox" id="ap" ${st.auto_promote ? "checked" : ""}> Intégrer les changements approuvés aux références</label>
           <label class="sw"><input type="checkbox" id="ab" ${st.auto_baseline ? "checked" : ""}> Référence signée automatique à l'enrôlement</label>
           <label class="sw"><input type="checkbox" id="ks" ${st.keep_suppressed ? "checked" : ""}> Conserver les événements supprimés par règle</label></div></div>
+        <label class="f">Compression des segments scellés après (jours)<input class="input" type="number" id="acd" min="1" max="365" value="${st.archive_compress_days || 7}"></label>
+        ${stor ? `<div class="f"><span>Stockage des événements</span><div class="hint">${fmtN(stor.in_memory)} en mémoire (capacité ${fmtN(stor.memory_capacity)}) · ${stor.segments} jour(s) sur disque dont ${stor.compressed} compressé(s) · ${(stor.disk_bytes / 1e6).toFixed(1)} Mo · depuis le ${esc(stor.oldest_day ? stor.oldest_day.replace(/(\d{4})(\d{2})(\d{2})/, "$3/$2/$1") : "—")} · tout l'historique est consultable (Événements → Période)</div></div>` : ""}
         <div class="full hint">Clé de signature : <span class="mono">${esc(s.signing_key_fingerprint)}</span> · CA agents : <span class="mono">${esc(s.ca_sha256.slice(0, 32))}…</span> · version ${esc(s.version)}</div>
         <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`,
       int: () => `<div class="panel"><div class="hd"><h3>Webhooks (Teams, Slack, SOAR)</h3><div class="sp"><button class="btn sm" id="addw">${icon.plus} Ajouter</button><button class="btn sm" id="testw">Envoyer un test</button></div></div><div class="bd" id="whs"></div></div>
@@ -311,7 +313,7 @@
       collectWh();
       const v = (id, d) => ($("#" + id, c) ? $("#" + id, c) : null);
       const body = Object.assign({}, st, { webhooks });
-      if (v("org")) Object.assign(body, { org_name: $("#org", c).value, timezone: $("#tz", c).value, risk_threshold: +$("#thr", c).value, aggregate_minutes: +$("#agg", c).value, business_start: +$("#bs", c).value, business_end: +$("#be", c).value, business_days: $$(".bd:checked", c).map((x) => +x.value), retention_days: +$("#ret", c).value, live_query: $("#lq", c).checked,
+      if (v("org")) Object.assign(body, { org_name: $("#org", c).value, timezone: $("#tz", c).value, risk_threshold: +$("#thr", c).value, aggregate_minutes: +$("#agg", c).value, business_start: +$("#bs", c).value, business_end: +$("#be", c).value, business_days: $$(".bd:checked", c).map((x) => +x.value), retention_days: +$("#ret", c).value, archive_compress_days: +($("#acd", c)?.value || 7), live_query: $("#lq", c).checked,
         health_minutes: +$("#hm", c).value, content_max_kb: +$("#cmk", c).value, require_mfa: $("#mfa", c).checked, four_eyes: $("#fe", c).checked, auto_promote: $("#ap", c).checked, auto_baseline: $("#ab", c).checked, keep_suppressed: $("#ks", c).checked });
       if (v("cols")) { collectCols(); Object.assign(body, { collectors: cols, browser_path: $("#bp", c).value, browser_proxy: $("#bpx", c).value }); }
       if (v("sys")) Object.assign(body, { syslog_addr: $("#sys", c).value, syslog_proto: $("#sysp", c).value, syslog_ca: $("#sysca", c).value, itsm_token: $("#itsm", c).value });

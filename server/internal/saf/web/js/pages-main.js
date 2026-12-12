@@ -104,7 +104,8 @@
     const load = async () => {
       const rows = await SAF.get(`/api/alerts?status=${encodeURIComponent(f.status)}&severity=${encodeURIComponent(f.severity)}&q=${encodeURIComponent(f.q)}`);
       const list = $("#list", c);
-      list.innerHTML = SAF.table(
+      const arch = rows.filter((e) => e.archived).length;
+      list.innerHTML = (arch ? `<div class="hint" style="margin-bottom:8px">${icon.clock || ""} ${arch} événement(s) lu(s) dans l'archive (segments scellés et compressés)</div>` : "") + SAF.table(
         [
           { h: `<input type="checkbox" id="all">`, w: "34px", f: (a) => `<input type="checkbox" class="sel" value="${esc(a.id)}">` },
           { h: "Sévérité", w: "110px", f: (a) => SAF.sev(a.severity) },
@@ -264,15 +265,16 @@
 
   /* ================= EVENTS ================= */
   SAF.pages.evenements = async function (c) {
-    const f = SAF.state.evFilter || (SAF.state.evFilter = { q: "", severity: "", action: "", authorized: "", hours: 24, source: "" });
+    const f = SAF.state.evFilter || (SAF.state.evFilter = { q: "", severity: "", action: "", authorized: "", hours: 24, source: "", from: "", to: "" });
     c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Journal des événements d'intégrité</h3>
       <div class="sp"><input class="input" id="q" placeholder="Chemin, hôte, processus, MITRE…" value="${esc(f.q)}" style="width:250px">
       <select class="input" id="sev"><option value="">Sévérité</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
       <select class="input" id="act"><option value="">Action</option>${Object.entries(SAF.ACT_FR).map(([k, v]) => `<option value="${k}" ${f.action === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <select class="input" id="aut"><option value="">Autorisation</option><option value="false" ${f.authorized === "false" ? "selected" : ""}>Non autorisées</option><option value="true" ${f.authorized === "true" ? "selected" : ""}>Autorisées</option></select>
-      <select class="input" id="hrs">${[[1, "1 h"], [24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Tout"]].map(([v, l]) => `<option value="${v}" ${+f.hours === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select class="input" id="hrs">${[[1, "1 h"], [24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Tout"], [-1, "Période…"]].map(([v, l]) => `<option value="${v}" ${+f.hours === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <span id="range" class="row" style="gap:6px" ${+f.hours === -1 ? "" : "hidden"}><input class="input" type="date" id="from" value="${esc(f.from)}" title="Du"><input class="input" type="date" id="to" value="${esc(f.to)}" title="Au"></span>
       <button class="btn" id="csv">${icon.download} CSV</button></div></div><div class="bd" id="list"></div></div></div>`;
-    const qs = () => `q=${encodeURIComponent(f.q)}&severity=${f.severity}&action=${f.action}&authorized=${f.authorized}&hours=${f.hours}`;
+    const qs = () => `q=${encodeURIComponent(f.q)}&severity=${f.severity}&action=${f.action}&authorized=${f.authorized}` + (+f.hours === -1 ? `&from=${f.from}&to=${f.to}` : `&hours=${f.hours}`);
     let rows = [];
     const load = async () => {
       rows = await SAF.get(`/api/events?${qs()}&limit=500`);
@@ -299,7 +301,7 @@
       if (freshId) $("tr[data-i='0']", list)?.classList.add("new");
     };
     $("#q", c).addEventListener("input", SAF.debounce((e) => { f.q = e.target.value; load(); }));
-    [["#sev", "severity"], ["#act", "action"], ["#aut", "authorized"], ["#hrs", "hours"]].forEach(([s, k]) => $(s, c).addEventListener("change", (e) => { f[k] = e.target.value; load(); }));
+    [["#sev", "severity"], ["#act", "action"], ["#aut", "authorized"], ["#hrs", "hours"], ["#from", "from"], ["#to", "to"]].forEach(([s, k]) => $(s, c).addEventListener("change", (e) => { f[k] = e.target.value; $("#range", c).hidden = +f.hours !== -1; if (+f.hours !== -1 || (f.from && f.to)) load(); }));
     $("#csv", c).addEventListener("click", () => (location.href = `/api/events?${qs()}&limit=5000&format=csv`));
     await load();
     SAF.on((m) => {

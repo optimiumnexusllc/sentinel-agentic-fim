@@ -467,7 +467,7 @@ func (a *App) verifySeals() (bool, []SealStatus) {
 		st := SealStatus{Seal: s, Status: "ok"}
 		if s.PrevHash != prev || sealHash(s) != s.Hash {
 			st.Status, ok = "broken_chain", false
-		} else if sum, _, err := fileSHA256(filepath.Join(a.Cfg.DataDir, "db", "events", s.File)); err != nil {
+		} else if sum, err := a.segmentDigest(s.File); err != nil {
 			if s.Day < cut {
 				st.Status = "purged"
 			} else {
@@ -511,4 +511,23 @@ func (a *App) leafPin() string {
 // run scriptblock certificate callbacks reliably).
 func winBootstrap(caFP string) string {
 	return `Add-Type 'using System.Net;using System.Security.Cryptography.X509Certificates;public static class SafBoot{static bool V(object s,X509Certificate c,X509Chain h,System.Net.Security.SslPolicyErrors e){if((e&System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch)!=0)return false;foreach(var x in h.ChainElements)if(System.BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(x.Certificate.RawData)).Replace("-","").ToLower()=="` + caFP + `")return true;return false;}public static string Get(string u){ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;ServicePointManager.ServerCertificateValidationCallback=V;try{var w=new WebClient();w.Encoding=System.Text.Encoding.UTF8;return w.DownloadString(u);}finally{ServicePointManager.ServerCertificateValidationCallback=null;}}}'`
+}
+
+// segmentDigest hashes a sealed segment, compressed or not: the seal covers
+// the original content.
+func (a *App) segmentDigest(file string) (string, error) {
+	p := filepath.Join(a.Cfg.DataDir, "db", "events", file)
+	if _, err := os.Stat(p); err == nil {
+		return segmentSHA256(p)
+	}
+	return segmentSHA256(p + ".gz")
+}
+
+// sealedDays lists the days covered by a seal.
+func (a *App) sealedDays() map[string]bool {
+	m := map[string]bool{}
+	for _, s := range a.loadSeals() {
+		m[s.Day] = true
+	}
+	return m
 }

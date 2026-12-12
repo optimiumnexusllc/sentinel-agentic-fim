@@ -606,6 +606,11 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			if n := a.sealSegments(); n > 0 {
 				a.Audit("system", "", "seals.created", "events", fmt.Sprintf("%d segment(s) scellé(s)", n))
 			}
+			// archive: sealed segments compressed after a few days
+			sealed := a.sealedDays()
+			if n := a.Store.CompressSegments(nz0(a.Settings().ArchiveCompressDays, 7), func(d string) bool { return sealed[d] }); n > 0 {
+				a.Audit("system", "", "archive.compress", "events", fmt.Sprintf("%d segment(s) compressé(s)", n))
+			}
 			a.disableInactiveAccounts()
 			go a.dirRevalidate() // directory accounts disabled or removed from groups lose their sessions
 			go a.autoInventory() // expected content of sensitive directories, daily

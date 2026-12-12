@@ -76,6 +76,7 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/storage", a.auth(R, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Store.Stats()) }))
 
 	mux.HandleFunc("GET /api/alerts", a.auth(R, a.apiAlerts))
 	mux.HandleFunc("GET /api/alerts/{id}", a.auth(R, a.apiAlert))
@@ -537,7 +538,27 @@ func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
 		since = time.Now().Add(-time.Duration(h) * time.Hour)
 	}
 	limit := clamp(qInt(r, "limit", 300), 1, 5000)
-	out := a.Store.EventsCopy(func(e *Event) bool {
+	// date range (YYYY-MM-DD or RFC 3339): the search then goes into the archive
+	day := func(v string, end bool) time.Time {
+		if v == "" {
+			return time.Time{}
+		}
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			return t
+		}
+		if t, err := time.ParseInLocation("2006-01-02", v, a.loc); err == nil {
+			if end {
+				return t.Add(24*time.Hour - time.Nanosecond)
+			}
+			return t
+		}
+		return time.Time{}
+	}
+	from, to := day(q.Get("from"), false), day(q.Get("to"), true)
+	if from.IsZero() {
+		from = since
+	}
+	out := a.Store.Search(EventQuery{From: from, To: to, HostID: host, Action: act, Text: text, Limit: limit, Filter: func(e *Event) bool {
 		if host != "" && e.HostID != host {
 			return false
 		}
@@ -556,11 +577,8 @@ func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
 		if !since.IsZero() && e.TS.Before(since) {
 			return false
 		}
-		if text != "" && !strings.Contains(strings.ToLower(e.Path+" "+e.Hostname+" "+e.Process+" "+e.User+" "+e.Category+" "+e.ChangeRef+" "+strings.Join(e.Mitre, " ")), text) {
-			return false
-		}
 		return true
-	}, limit)
+	}})
 	if q.Get("format") == "csv" {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="evenements-fim.csv"`)
@@ -1782,6 +1800,10 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if st.LLMMinSeverity != "" && sevRank(st.LLMMinSeverity) == 0 {
 		bad(w, "IA : seuil de sévérité invalide")
+		return
+	}
+	if st.ArchiveCompressDays < 0 || st.ArchiveCompressDays > 365 {
+		bad(w, "compression des segments : entre 1 et 365 jours")
 		return
 	}
 	if st.ITSMToken == "" {

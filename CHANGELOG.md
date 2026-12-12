@@ -5,6 +5,13 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Archive des événements consultable sur toute la durée de rétention.**
+  - Le journal des événements cherche au-delà de la fenêtre en mémoire : période libre, texte, hôte, action.
+  - Résumé par jour (volumes, hôtes, actions, mots présents) : une recherche saute les jours qui ne peuvent pas correspondre.
+  - Lecture des jours en parallèle.
+  - Segments scellés compressés après 7 jours (réglable), environ 10 fois plus petits. Le sceau couvre le contenu d'origine : la vérification reste identique.
+  - Identifiants d'événements datés : un événement ancien est relu directement dans son segment.
+  - Mesuré : 200 000 événements sur 40 jours, recherche plein texte en 30 ms avec les résumés.
 - **`deploy.sh` : déploiement tout-en-un en une seule commande.**
   - Sources : git clone, publication GitHub vérifiée (SHA256SUMS) ou paquet hors ligne.
   - Go installé à part si nécessaire, empreinte vérifiée ; construction du paquet.

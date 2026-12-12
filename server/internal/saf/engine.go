@@ -421,7 +421,7 @@ func (a *App) mergeTarget(h *Host, e *Event) *Event {
 // Caller holds s.mu.
 func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) bool {
 	if e.ID == "" {
-		e.ID = newID("evt")
+		e.ID = newEventID()
 	}
 	if e.TS.IsZero() {
 		e.TS = time.Now().UTC()
