@@ -81,6 +81,8 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/campaigns", a.auth(R, a.apiCampaigns))
+	mux.HandleFunc("GET /api/campaigns/{id}", a.auth(R, a.apiCampaign))
 	mux.HandleFunc("GET /api/provenance", a.auth(R, a.apiProvenance))
 	mux.HandleFunc("POST /api/provenance", a.auth(D, a.apiProvenanceImport))
 	mux.HandleFunc("DELETE /api/provenance/{id}", a.auth(D, a.apiProvenanceDelete))

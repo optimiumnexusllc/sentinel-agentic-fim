@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Campagnes de changement** ([détails](docs/CAMPAGNES.md)) : un même contenu sur plusieurs hôtes est regroupé et jugé dans son ensemble. Une copie sans justification à côté d'une copie justifiée relève probablement du même déploiement, hors périmètre ; un contenu inexpliqué sur trois hôtes en moins d'une heure est une propagation latérale (T1570, au moins haute). Événements consultables par empreinte.
 - **Provenance logicielle** ([détails](docs/PROVENANCE.md)) :
   - import de SBOM CycloneDX et SPDX ;
   - import de paquets Sigstore (signature d'artefact, provenance SLSA), vérifiés hors ligne : autorité Fulcio, horodatage signé Rekor, identité du pipeline ; instance publique ou privée ;

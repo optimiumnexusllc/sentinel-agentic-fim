@@ -263,6 +263,7 @@ SAF.nav = [
   { id: "dashboard", label: "Centre de commande", icon: "dash" },
   { id: "alertes", label: "Alertes", icon: "alert", badge: true },
   { id: "evenements", label: "Événements", icon: "events" },
+  { id: "campagnes", label: "Campagnes de changement", icon: "radar" },
   { id: "parc", label: "Parc surveillé", icon: "hosts" },
   { id: "requetes", label: "Investigation live", icon: "query", role: "analyst" },
   { id: "paiement", label: "Pages de paiement", icon: "card" },

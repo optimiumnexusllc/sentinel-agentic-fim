@@ -77,6 +77,9 @@ type App struct {
 	pqKey, pqPub []byte // SLH-DSA-SHA2-128s: post-quantum signature of the seals
 	pqFP         string
 
+	campIdx  map[string]string        // campaigns: SHA-256 → campaign ID (guarded by Store.mu)
+	campCand map[string]campCandidate // content seen on one host only so far
+
 	caPEM   []byte
 	caFP    string
 	tlsCert tls.Certificate
@@ -625,6 +628,9 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 				a.Audit("system", "", "retention.purge", "events", fmt.Sprintf("%d segment(s) supprimé(s)", n))
 			}
 			a.expireQueries()
+			a.Store.mu.Lock()
+			a.pruneCampaigns(time.Now().UTC())
+			a.Store.mu.Unlock()
 			a.flushAutoPromotions()
 			a.scheduleDriftChecks()
 			if n := a.sealSegments(); n > 0 {

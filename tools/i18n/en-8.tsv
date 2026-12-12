@@ -227,3 +227,21 @@ identité(s) de pipeline autorisée(s) ·	authorised pipeline identit(y/ies) ·
 Nomenclatures logicielles (CycloneDX, SPDX) et signatures de vos chaînes d'intégration (Sigstore : signature d'artefact, provenance SLSA), vérifiées hors ligne : autorité Fulcio, journal de transparence Rekor, identité du pipeline autorisée (Paramètres). Un fichier dont le contenu a une provenance connue l'indique, avec le pipeline, le dépôt source et le commit (−15) ; un binaire sans provenance dans un répertoire qui l'exige est signalé (+20).	Software bills of materials (CycloneDX, SPDX) and signatures from your CI pipelines (Sigstore: artifact signature, SLSA provenance), verified offline: Fulcio authority, Rekor transparency log, authorised pipeline identity (Settings). A file whose content has a known provenance says so, with the pipeline, source repository and commit (−15); a binary without provenance in a directory that requires one is flagged (+20).
 instance publique Sigstore (public-good)	public Sigstore instance (public-good)
 racine privée (Paramètres)	private root (Settings)
+Aucun contenu identique sur plusieurs hôtes pour l'instant.	No identical content on several hosts so far.
+Campagne	Campaign
+Campagnes de changement	Change campaigns
+Diffusion inexpliquée	Unexplained spread
+Diffusions inexpliquées	Unexplained spreads
+Déploiement en partie hors périmètre	Deployment partly out of scope
+Déploiement justifié	Justified deployment
+Déploiements justifiés	Justified deployments
+Hors périmètre	Out of scope
+Inexpliquées	Unexplained
+Justifiées	Justified
+Programme	Program
+Propagation	Propagation
+Propagations	Propagations
+Un même contenu (même SHA-256) apparu sur plusieurs hôtes est un déploiement… ou une propagation. Quand au moins un hôte l'explique (changement approuvé, commit Git, paquet, signature, provenance), les autres copies sont le même déploiement fait hors de son périmètre ou de sa fenêtre. Quand rien ne l'explique et qu'il atteint trois hôtes en moins d'une heure, c'est une propagation latérale (MITRE T1570) : le risque est relevé et l'alerte est au moins haute.	The same content (same SHA-256) appearing on several hosts is a deployment… or a propagation. When at least one host explains it (approved change, Git commit, package, signature, provenance), the other copies are the same deployment done outside its scope or window. When nothing explains it and it reaches three hosts within an hour, it is lateral propagation (MITRE T1570): the risk is raised and the alert is at least high.
+justifié(s) ·	justified ·
+sans justification)	without justification)
+aucune	none
