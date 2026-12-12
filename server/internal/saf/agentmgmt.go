@@ -41,6 +41,8 @@ type AgentPolicy struct {
 	NoAssessment   bool       `json:"no_assessment"`       // disable the configuration assessment (CIS)
 	AssessHours    int        `json:"assess_hours"`        // assessment period (default 12 h)
 	Databases      []DBTarget `json:"databases,omitempty"` // database catalogs read by the agent
+	ReadWatch      []string   `json:"read_watch,omitempty"` // sensitive files whose reads are reported
+	ReadAllow      []string   `json:"read_allow,omitempty"` // legitimate readers (program globs)
 	UpdatedAt      time.Time  `json:"updated_at"`
 	UpdatedBy      string     `json:"updated_by"`
 }
@@ -95,6 +97,9 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 		"verify_origin": !p.NoOrigin, "servers": a.agentServers()}
 	if len(p.Databases) > 0 {
 		doc["databases"] = p.Databases
+	}
+	if len(p.ReadWatch) > 0 {
+		doc["read_watch"], doc["read_allow"] = p.ReadWatch, p.ReadAllow
 	}
 	if as := a.assessmentFor(h, p); as != nil {
 		doc["assessment"] = as
@@ -216,6 +221,12 @@ func policyWeakening(cur, nw AgentPolicy) []string {
 	if !cur.NoOrigin && nw.NoOrigin {
 		w = append(w, "vérification de l'origine des fichiers désactivée")
 	}
+	if removed := missingFrom(cur.ReadWatch, nw.ReadWatch); len(removed) > 0 {
+		w = append(w, "surveillance des lectures retirée : "+strings.Join(removed, ", "))
+	}
+	if added := missingFrom(nw.ReadAllow, cur.ReadAllow); len(added) > 0 {
+		w = append(w, "lecteurs autorisés ajoutés : "+strings.Join(added, ", "))
+	}
 	var names []string
 	for _, d := range nw.Databases {
 		names = append(names, d.Name)
@@ -265,6 +276,7 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 	}
 	p.ExtraExcludes = ex
 	p.Locks, p.DecoyDirs = cleanList(p.Locks, 200), cleanList(p.DecoyDirs, 50)
+	p.ReadWatch, p.ReadAllow = cleanList(p.ReadWatch, 500), cleanList(p.ReadAllow, 200)
 	switch p.RansomResponse {
 	case "alert", "suspend", "kill":
 	default:

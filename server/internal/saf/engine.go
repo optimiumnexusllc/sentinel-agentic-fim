@@ -486,6 +486,9 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	if e.Source == "intel" && !matched {
 		e.Criticality, e.Category, matched = 3, "Renseignement sur la menace", true
 	}
+	if e.Action == "read" && !matched {
+		e.Criticality, e.Category, matched = 4, "Lecture de fichier sensible", true
+	}
 	if e.Source == "db" && !matched {
 		e.Criticality, e.Category, matched = dbCriticality(e.Path), "Base de données — "+dbKindFR(e.Path), true
 	}
@@ -530,6 +533,11 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	if isSuspiciousProc(e.Process) {
 		risk += 10
 		reasons = append(reasons, "Processus interpréteur/réseau : "+procBase(e.Process))
+	}
+	if e.Action == "read" && (strings.HasPrefix(e.Source, "agent") || e.Source == "ebpf") && e.Process != "" {
+		risk += 30
+		reasons = append(reasons, "Lecture d'un fichier sensible surveillé par un programme non autorisé")
+		e.Mitre = append(e.Mitre, "T1005")
 	}
 	if e.Action == "deleted" && e.Criticality >= 3 {
 		risk += 10

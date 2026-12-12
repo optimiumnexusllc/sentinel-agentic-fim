@@ -224,6 +224,7 @@ Les pages de paiement sont surveillées sous trois angles :
   - Service systemd durci et sauvegardes quotidiennes, chiffrables par GPG.
   - Mise à jour avec sauvegarde préalable et retour arrière automatique.
   - Rôle Ansible idempotent, image Docker tout-en-un.
+- **Surveillance des lectures** : toute lecture d'un fichier sensible (empreintes de mots de passe, clés privées, exports de cartes) est signalée avec le programme et le compte, sous Linux comme sous Windows.
 - **Intégrité des bases de données** : catalogues PostgreSQL, MySQL, SQL Server et Oracle (procédures, déclencheurs, rôles, privilèges), avec la différence du code ([détails](docs/BASES-DE-DONNEES.md)).
 - **Console en français et en anglais** : choix par utilisateur (menu du compte, page de connexion ou `?lang=en`), réponses de l'IA dans la langue réglée.
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).

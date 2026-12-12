@@ -62,3 +62,11 @@ Vérifier que le compte bénéficiaire figure dans la matrice des habilitations.
 Élévation de privilèges par ajout d'une règle sudo permissive (NOPASSWD, ALL).	Privilege escalation through a permissive sudo rule (NOPASSWD, ALL).
 Évaluer le caractère majeur de l'incident au titre de DORA (données de paiement, clients affectés).	Assess whether the incident is major under DORA (payment data, customers affected).
 (non calculée)	(not computed)
+Surveillance des lectures (vol de secrets)	Read monitoring (theft of secrets)
+Fichiers sensibles dont toute lecture est signalée (un motif par ligne)	Sensitive files whose every read is reported (one pattern per line)
+Lecteurs légitimes, non signalés (programmes, un motif par ligne)	Legitimate readers, not reported (programs, one pattern per line)
+Lecture de fichier sensible	Sensitive file read
+Lecture d'un fichier sensible surveillé par un programme non autorisé	Read of a monitored sensitive file by an unauthorised program
+ouverture en lecture d'un fichier sensible	sensitive file opened for reading
+Intégrité des bases de données	Database integrity
+Bases surveillées (JSON ; moteurs postgres, mysql, mssql, oracle ; les mots de passe restent sur l'hôte, dans le répertoire db/ de l'agent :	Monitored databases (JSON; engines postgres, mysql, mssql, oracle; passwords stay on the host, in the agent's db/ directory:

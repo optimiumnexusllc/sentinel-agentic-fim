@@ -45,6 +45,17 @@ jobs:
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
             sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
             python3 tools/e2e/safctl.py agent-status; exit 1; }
+      - name: Surveillance des lectures (fichier sensible lu par un programme)
+        run: |
+          echo "4111111111111111;12/29" | sudo tee /root/cartes-export.csv >/dev/null
+          printf '{"read_watch": ["/root/cartes-export.csv", "/etc/shadow"], "read_allow": ["/usr/sbin/unix_chkpwd", "/usr/sbin/sshd", "/usr/bin/sudo", "/usr/bin/login", "/usr/bin/su"]}' > /tmp/rw.json
+          python3 tools/e2e/safctl.py policy-merge /tmp/rw.json
+          sleep 75   # signed policy fetched, marks installed
+          sudo python3 -c 'open("/root/cartes-export.csv").read()'
+          python3 tools/e2e/safctl.py wait-event --q /root/cartes-export.csv --action read --need-process --contains process=python --timeout 120 || {
+            sudo tail -30 /var/log/sentinel-fim/agent.log; exit 1; }
+          # a legitimate reader stays silent
+          sudo -n true
       - name: Évaluation de la configuration (CIS) et dérive
         run: |
           python3 tools/e2e/safctl.py scm --timeout 300
@@ -153,6 +164,20 @@ jobs:
           if ($stopped) { throw "Protection contre l'arrêt inopérante : un administrateur local a arrêté le service" }
           python tools\e2e\safctl.py agent-command unprotect
           if ($LASTEXITCODE) { throw 'Levée de protection non exécutée' }
+      - name: Surveillance des lectures (fichier sensible lu par un programme)
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\Banque | Out-Null
+          Set-Content C:\Banque\cles.pfx "secret-de-test"
+          Set-Content $env:TEMP\rw.json '{"read_watch": ["C:\\Banque\\cles.pfx"], "read_allow": ["C:\\Windows\\System32\\lsass.exe"]}'
+          python tools\e2e\safctl.py policy-merge $env:TEMP\rw.json
+          Start-Sleep 75
+          for ($k = 0; $k -lt 6; $k++) {
+            $null = [IO.File]::ReadAllText('C:\Banque\cles.pfx')
+            python tools\e2e\safctl.py wait-event --q 'Banque\cles.pfx' --action read --need-process --timeout 30
+            if (-not $LASTEXITCODE) { break }
+          }
+          if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; (Get-Acl -Audit C:\Banque\cles.pfx).Sddl; throw 'Lecture non signalée' }
       - name: Évaluation de la configuration (CIS) et dérive
         shell: powershell
         run: |

@@ -220,6 +220,14 @@ func userName(uid string) string {
 // describeProcess builds the attribution of a writer (called immediately on
 // the fanotify event, while the process still exists).
 func describeProcess(pid int64) *procInfo {
+	pi := describeProcessLite(pid)
+	pi.exeSHA = exeSHA(pi.exe)
+	return pi
+}
+
+// describeProcessLite reads /proc only (no hashing of the executable): used
+// while a reader waits for a permission answer.
+func describeProcessLite(pid int64) *procInfo {
 	pi := &procInfo{pid: pid, at: time.Now(), exe: exePath(pid), cmdline: cmdline(pid)}
 	if ps, err := readProc(pid); err == nil {
 		pi.ppid = ps.ppid
@@ -239,7 +247,6 @@ func describeProcess(pid int64) *procInfo {
 			pi.exe = ps.name + " (terminé)"
 		}
 	}
-	pi.exeSHA = exeSHA(pi.exe)
 	pi.container = containerOf(pid)
 	// loginuid: the human account behind sudo/su
 	if au := readTrim(fmt.Sprintf("/proc/%d/loginuid", pid)); au != "" && au != "4294967295" {

@@ -32,17 +32,38 @@ func mergeSACL(sddl string) (string, bool) {
 }
 
 // removeSACL removes only the SENTINEL entry (uninstall / audit-restore).
-func removeSACL(sddl string) (string, bool) {
-	i := strings.Index(strings.ToUpper(sddl), strings.ToUpper(sentinelACE))
+func removeSACL(sddl string) (string, bool) { return removeSACLEntry(sddl, sentinelACE) }
+
+// readACE audits successful reads of a file (ReadData), without inheritance.
+const readACE = "(AU;SA;0x1;;;WD)"
+
+// mergeACE adds an audit entry to a SACL (SDDL) without touching the others.
+func mergeSACLEntry(sddl, ace string) (string, bool) {
+	s := strings.TrimSpace(sddl)
+	if strings.Contains(strings.ToUpper(s), strings.ToUpper(ace)) {
+		return s, false
+	}
+	if !strings.HasPrefix(s, "S:") {
+		return "S:" + ace, true
+	}
+	s = strings.Replace(s, "NO_ACCESS_CONTROL", "", 1)
+	return s + ace, true
+}
+
+func removeSACLEntry(sddl, ace string) (string, bool) {
+	i := strings.Index(strings.ToUpper(sddl), strings.ToUpper(ace))
 	if i < 0 {
 		return sddl, false
 	}
-	out := sddl[:i] + sddl[i+len(sentinelACE):]
+	out := sddl[:i] + sddl[i+len(ace):]
 	if strings.TrimSpace(out) == "S:" {
 		out = "S:"
 	}
 	return out, true
 }
+
+// isReadAccess: a 4663 access that reads the content without writing it.
+func isReadAccess(mask uint64) bool { return mask&0x1 != 0 && mask&0xd0116 == 0 }
 
 // auditAccess is the useful content of a Security event 4663 / 4660.
 type auditAccess struct {

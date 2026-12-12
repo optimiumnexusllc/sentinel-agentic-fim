@@ -128,6 +128,9 @@ type Agent struct {
 	scmLast    time.Time // last configuration assessment
 	scmVersion string
 	dbLast     map[string]time.Time // last catalog reading per database
+	reads      *readGuard           // read-access monitoring
+	readsAt    time.Time
+	readsVer   int64
 	dbErrAt    map[string]time.Time
 	patterns   *PatternSet
 	logs       []string
@@ -182,7 +185,7 @@ func New(cfg *Config) (*Agent, error) {
 		return nil, err
 	}
 	a := &Agent{cfg: cfg, kick: make(chan struct{}, 1), patterns: &PatternSet{}, scanEvery: time.Hour, policy: defaultPolicy(), ready: make(chan struct{}),
-		dbLast: map[string]time.Time{}, dbErrAt: map[string]time.Time{}}
+		dbLast: map[string]time.Time{}, dbErrAt: map[string]time.Time{}, reads: newReadGuard()}
 	if cfg.HashMaxMB == 0 {
 		cfg.HashMaxMB = 256
 	}
@@ -1078,6 +1081,10 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			a.locks.check()
 			go a.maybeAssess(ctx, false)
+			if pv := a.Policy().Version; pv != a.readsVer || time.Since(a.readsAt) > 10*time.Minute {
+				a.readsVer, a.readsAt = pv, time.Now()
+				go a.applyReadWatch()
+			}
 			if dbRunning.CompareAndSwap(false, true) {
 				go func() { defer dbRunning.Store(false); a.maybeSnapshotDBs(ctx, false) }()
 			}

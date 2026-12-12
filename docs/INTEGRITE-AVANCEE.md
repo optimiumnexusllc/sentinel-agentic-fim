@@ -107,7 +107,32 @@ Les processus essentiels du système ne sont jamais touchés (systemd, sshd, lsa
 - Profils fournis : `/etc/sudoers.d` (Linux) et le dossier **Démarrage** de tous les utilisateurs (Windows, seul `desktop.ini` autorisé). Ajoutez-y vos fichiers approuvés.
 - Élargir une liste blanche ou retirer un inventaire passe par les quatre yeux.
 
-## 7. Recette
+## 7. Surveillance des lectures (vol de secrets)
+
+L'intégrité voit les modifications ; le vol d'un secret est une **lecture**. La politique d'agent liste les fichiers sensibles dont toute lecture est signalée, avec le programme, le compte et la session :
+- empreintes de mots de passe ;
+- clés privées SSH, TLS ou PFX ;
+- exports de données de carte ;
+- fichiers de configuration contenant des secrets.
+
+**Linux.**
+- `fanotify`, une marque par fichier, permission `FAN_ACCESS_PERM` : le lecteur attend la réponse de l'agent. Même un programme bref (`cat`, un script) est décrit pendant qu'il existe encore.
+- La réponse est toujours « autoriser ». Elle part dès la description, avant le calcul de l'empreinte du programme.
+- Si l'agent s'arrête, le noyau laisse passer les lectures en attente.
+
+**Windows.** Entrée d'audit `ReadData` posée sur chaque fichier, puis événements 4663. Elle est retirée quand le fichier sort de la liste et lors de la restauration de l'audit (commande `restore_audit` ou désinstallation).
+
+**Lecteurs légitimes.**
+- Les programmes de la liste « lecteurs légitimes » ne sont pas signalés (`unix_chkpwd`, `sshd`, `login`, `sudo`, `lsass.exe`…).
+- Une lecture par un autre programme est signalée au plus une fois toutes les 10 minutes par fichier et par programme.
+
+**Analyse.** L'événement « Lecture » est de criticité 4 et reçoit +30 points de risque (T1005). Lire `/etc/shadow` hors des lecteurs légitimes est escaladé en sévérité haute (règle intégrée, T1003.008).
+
+**Affaiblissement.** Retirer un fichier de la liste, ou ajouter un lecteur légitime, est soumis au principe des quatre yeux.
+
+Recette : `e2e-native` (Ubuntu 22.04 et 24.04, Windows Server 2022 et 2025). Un export de cartes et une clé PFX sont lus par un programme non autorisé ; la lecture doit être signalée avec le programme lecteur.
+
+## 8. Recette
 
 `e2e-integrity` (GitHub Actions) provoque chaque situation sur des hôtes réels, avec l'agent installé par la commande de la console.
 

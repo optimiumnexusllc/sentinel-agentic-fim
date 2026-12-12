@@ -159,6 +159,7 @@ type auditState struct {
 	PolicyChanged  bool     `json:"policy_changed"`  // subcategory enabled by the agent
 	FailureChanged bool     `json:"failure_changed"` // failure auditing enabled by the agent (blocked attempts)
 	HandleChanged  bool     `json:"handle_changed"`  // handle manipulation failures enabled by the agent
+	ReadFiles      []string `json:"read_files,omitempty"` // files given the read audit entry (read-access monitoring)
 }
 
 func auditStatePath(dataDir string) string { return filepath.Join(dataDir, "audit-state.json") }
@@ -305,6 +306,49 @@ func (w *winAuditor) applyRoots(roots []string) {
 	w.state.save(w.a.cfg.DataDir)
 }
 
+// applyReadFiles gives the read audit entry to the files of the policy and
+// takes it back from the files no longer listed. Returns the files watched.
+func (w *winAuditor) applyReadFiles(files []string) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	want := map[string]bool{}
+	var done []string
+	for _, f := range files {
+		if fi, err := os.Stat(f); err != nil || fi.IsDir() {
+			continue
+		}
+		f = w.canonical(f)
+		want[strings.ToLower(f)] = true
+		cur, err := getSACL(f)
+		if err != nil {
+			log.Printf("SACL de %s illisible : %v", f, err)
+			continue
+		}
+		if next, changed := mergeSACLEntry(cur, readACE); changed {
+			if err := setSACL(f, next); err != nil {
+				log.Printf("audit des lectures de %s : %v", f, err)
+				continue
+			}
+		}
+		done = append(done, f)
+	}
+	var keep []string
+	for _, f := range w.state.ReadFiles {
+		if want[strings.ToLower(f)] {
+			continue
+		}
+		if cur, err := getSACL(f); err == nil {
+			if next, changed := removeSACLEntry(cur, readACE); changed {
+				setSACL(f, next)
+			}
+		}
+	}
+	keep = append(keep, done...)
+	w.state.ReadFiles = keep
+	w.state.save(w.a.cfg.DataDir)
+	return done
+}
+
 // subscribe reads 4663 events (granted write/delete/permission accesses).
 func (w *winAuditor) subscribe() error {
 	sig, _, err := pCreateEventW.Call(0, 0, 0, 0)
@@ -358,6 +402,17 @@ func (w *winAuditor) handle(x string) {
 		w.blocked(ev)
 		return
 	}
+	if isReadAccess(ev.AccessMask) {
+		if w.a.reads.watched(ev.Object) {
+			pi := &procInfo{pid: ev.PID, exe: ev.Process, user: ev.User, at: time.Now(), op: "lecture", id: windowsIdentity(ev)}
+			pi.exeSHA = exeSHA(ev.Process)
+			if ppid, pimg := parentOf(uint32(ev.PID)); ppid > 0 {
+				pi.ppid, pi.parent = int64(ppid), pimg
+			}
+			w.a.reportRead(ev.Object, pi, "rdcw+audit")
+		}
+		return
+	}
 	if _, ok := w.a.Patterns().Category(ev.Object); !ok {
 		return
 	}
@@ -409,6 +464,15 @@ func RestoreAudit(dataDir string) error {
 		if next, changed := removeSACL(cur); changed {
 			if err := setSACL(r, next); err != nil {
 				errs = append(errs, r+" : "+err.Error())
+			}
+		}
+	}
+	for _, f := range st.ReadFiles {
+		if cur, err := getSACL(f); err == nil {
+			if next, changed := removeSACLEntry(cur, readACE); changed {
+				if err := setSACL(f, next); err != nil {
+					errs = append(errs, f+" : "+err.Error())
+				}
 			}
 		}
 	}

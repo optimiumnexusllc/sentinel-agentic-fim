@@ -52,6 +52,8 @@ type Policy struct {
 	Servers        []string    `json:"servers,omitempty"`    // all servers, high availability (host:port)
 	Assessment     *Assessment `json:"assessment,omitempty"` // configuration benchmark (CIS-style)
 	Databases      []DBTarget  `json:"databases,omitempty"`  // database catalogs to monitor
+	ReadWatch      []string    `json:"read_watch,omitempty"` // sensitive files whose reads are reported (globs)
+	ReadAllow      []string    `json:"read_allow,omitempty"` // legitimate readers (program globs)
 }
 
 // Command is a remote action, signed with the policy.

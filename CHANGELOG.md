@@ -5,6 +5,10 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Surveillance des lectures de fichiers sensibles (vol de secrets).**
+  - Linux : fanotify en mode permission, qui attribue même les lecteurs brefs.
+  - Windows : audit `ReadData` (4663).
+  - Lecteurs légitimes exclus ; criticité 4 et T1005 ; retrait soumis aux quatre yeux.
 - **Console en anglais.**
   - Choix par utilisateur : menu du compte, page de connexion ou `?lang=en` ; langue du navigateur par défaut.
   - Dictionnaire de 1 566 entrées couvrant 100 % des textes de la console, les règles, les profils, les raisons du score et les analyses du système expert.
