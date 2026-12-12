@@ -3,7 +3,9 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/agent"
@@ -26,7 +28,7 @@ func TestBuiltinBenchmarksEvaluate(t *testing.T) {
 		count := map[string]int{}
 		for _, r := range res {
 			count[r.Status]++
-			if r.Status == "error" {
+			if r.Status == "error" && !(os.Geteuid() != 0 && strings.Contains(r.Evidence, "permission denied")) {
 				t.Errorf("%s / %s : %s", b.ID, r.ID, r.Evidence)
 			}
 			if b.Platform != runtime.GOOS && r.Status != "na" && r.Status != "pass" && r.Status != "fail" {
