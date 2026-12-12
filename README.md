@@ -73,7 +73,7 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 | **Qualifier** | Rapprochement ServiceNow / Jira, score de risque explicable 0–100, MITRE ATT&CK, enquête par une **IA hébergée chez vous** |
 | **Protéger** | Fichiers verrouillés et restaurés, tentatives bloquées attribuées, rançongiciel suspendu, fichiers leurres |
 | **Prouver** | Références signées Ed25519 vérifiables avec OpenSSL, audit chaîné, rapports **PCI DSS 4.0.1, DORA, ISO 27001, SWIFT CSCF** |
-| **Exploiter** | Appliance tout-en-un hors ligne, agents joints d'office, déploiement en masse, sauvegardes, mise à jour avec retour arrière |
+| **Exploiter** | Déploiement en une commande depuis GitHub (`deploy.sh`), appliance tout-en-un hors ligne, agents joints d'office, déploiement en masse, sauvegardes, mise à jour avec retour arrière |
 | **Personnaliser** | Marque blanche de la page de connexion jusqu'au menu GRUB, plusieurs marques par serveur, packs signés |
 
 ---
@@ -256,7 +256,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | `ci` | Ubuntu, Windows | 64 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
 | `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
-| `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
+| `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | **Déploiement en une seule commande** (`deploy.sh` : git clone, Go installé et vérifié, construction, installation, marque, agents par SSH ; mise à jour par `curl \| sudo bash` ; mode hors ligne). Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
 | `e2e-integrity` | Ubuntu 24.04, Windows Server 2022, 2025 | **Contrôles avancés provoqués pour de vrai** : verrou et restauration, tentative bloquée attribuée, SUID, capacités, flux alternatif exécutable, ACL élargie, liens, horodatage falsifié, binaire différent de son paquet, signature Authenticode, inventaire, leurre, **rançongiciel simulé suspendu** | ✅ |
@@ -296,15 +296,40 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 
 ## Démarrage rapide
 
-### En production : serveur tout-en-un, une commande
-
-Un seul paquet contient le serveur, la console et **tous les agents** (Linux deb/rpm/tar.gz, Windows zip/MSI). Il fonctionne hors ligne.
+### En production : tout-en-un, une seule commande
 
 ```bash
-make bundle                     # ou le paquet de la publication GitHub
-tar -xzf dist/sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
+curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/sentinel-agentic-fim/main/deploy.sh \
+  | sudo bash -s -- --public-host fim.banque.local --open-firewall -y
+```
+
+Ou depuis un clone :
+
+```bash
+git clone https://github.com/optimiumnexusllc/sentinel-agentic-fim.git && cd sentinel-agentic-fim
+sudo ./deploy.sh --public-host fim.banque.local --open-firewall -y
+```
+
+**Ce que fait `deploy.sh`** :
+- il récupère la plateforme : **git clone**, publication GitHub vérifiée, ou paquet hors ligne (`--bundle`) ;
+- il installe Go à part si nécessaire (empreinte vérifiée) et **construit le paquet** ;
+- il installe le serveur, la console, la sauvegarde, **l'agent de la machine** et l'habillage du système ;
+- en option, il importe votre marque (`--brand-pack`) et **déploie les agents par SSH** (`--deploy-hosts`).
+
+Relancée, la même commande **met à jour** : sauvegarde préalable, retour arrière automatique. Dépôt privé : `GITHUB_TOKEN`. Toutes les options : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md#tout-en-un-depuis-github--une-seule-commande-deploysh).
+
+```bash
+# tout en une fois : marque de la banque, agents de production, environnement affiché
+sudo ./deploy.sh --public-host fim.banque.local --env-label PRODUCTION \
+  --brand-pack marque-banque.json --brand-activate --deploy-hosts serveurs.txt --ssh-key /root/.ssh/deploy -y
+```
+
+**Réseau isolé** : un seul paquet contient le serveur, la console et **tous les agents** (Linux deb, rpm, tar.gz ; Windows zip, MSI). Il fonctionne hors ligne.
+
+```bash
+tar -xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
 cd sentinel-agentic-fim-server-1.8.0-linux-amd64
-sudo ./install.sh --public-host fim.banque.local --open-firewall
+sudo ./install.sh --public-host fim.banque.local --open-firewall     # ou : sudo ./deploy.sh --bundle <paquet>
 ```
 
 L'installeur fait tout le reste :

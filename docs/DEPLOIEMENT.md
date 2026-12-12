@@ -15,7 +15,59 @@ Prérequis :
 - 4 vCPU, 8 Go de RAM et 100 Go de disque pour environ 2 000 agents (à ajuster selon le volume d'événements) ;
 - `curl`, `openssl`, `tar`, horloge synchronisée (NTP).
 
-### Installation en une commande
+### Tout-en-un depuis GitHub : une seule commande (`deploy.sh`)
+
+`deploy.sh`, à la racine du dépôt, enchaîne tout :
+1. il récupère la plateforme par **git clone**, par la **publication GitHub** (empreinte SHA-256 vérifiée) ou par un **paquet hors ligne** ;
+2. si besoin, il installe **Go à part** (version de `go.mod`, empreinte vérifiée sur go.dev, jamais à la place du Go du système) et **construit le paquet** ;
+3. il **installe** le serveur, la console, la sauvegarde, l'agent de la machine et l'habillage ;
+4. en option, il **importe une marque** et **déploie les agents** par SSH ;
+5. il affiche l'état final.
+
+Relancé, il **met à jour** : sauvegarde préalable, retour arrière automatique en cas d'échec. Un verrou empêche deux déploiements simultanés. Tout est journalisé dans `/var/log/sentinel-fim-deploy.log`.
+
+```bash
+# dépôt public : rien d'autre à installer que curl
+curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/sentinel-agentic-fim/main/deploy.sh \
+  | sudo bash -s -- --public-host fim.banque.local --open-firewall -y
+
+# depuis un clone (ou « make deploy ARGS="…" »)
+git clone https://github.com/optimiumnexusllc/sentinel-agentic-fim.git && cd sentinel-agentic-fim
+sudo ./deploy.sh --public-host fim.banque.local --open-firewall -y
+
+# tout en une fois : marque de la banque, agents de production, environnement affiché
+sudo ./deploy.sh --public-host fim.banque.local --env-label PRODUCTION \
+  --brand-pack marque-banque.json --brand-activate \
+  --deploy-hosts serveurs.txt --deploy-group production --ssh-key /root/.ssh/deploy -y
+```
+
+| Option | Effet |
+|---|---|
+| `--from source \| release \| bundle` | source (défaut : le clone courant s'il existe, sinon la dernière publication si elle existe, sinon git clone) |
+| `--repo URL`, `--ref BRANCHE\|ÉTIQUETTE`, `--dir DOSSIER` | dépôt (miroir interne possible, ex. GitLab de la banque), révision, dossier du clone (`/opt/sentinel-fim-src`) |
+| `--version X.Y.Z` | publication à installer (défaut : la dernière) |
+| `--bundle FICHIER` | paquet hors ligne, pour un réseau isolé |
+| `--brand-pack F [--brand-activate]` | importe un pack de marque exporté de la console |
+| `--deploy-hosts F [--deploy-group G] [--ssh-key K]` | déploie et joint les agents (une cible `utilisateur@hôte[:port]` par ligne) |
+| `--check` | pré-contrôles seulement, aucune modification |
+| `--keep-go` | conserve le Go de construction (sinon retiré après usage) |
+| toute autre option | transmise à l'installeur : `--public-host`, `--tls-cert`, `--tls-key`, `--port`, `--branding`, `--env-label`, `--agent-group`, `--no-local-agent`, `--brand`, `--backup-gpg`, `--open-firewall`, `--with-browser`, `-y`… |
+
+**Dépôt privé.** Passez un jeton en lecture seule par la variable `GITHUB_TOKEN`. Le jeton voyage dans un en-tête HTTP : jamais dans une URL, un argument visible dans la liste des processus ou `.git/config`.
+
+```bash
+export GITHUB_TOKEN=github_pat_…   # droits : Contents (lecture)
+curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+  https://raw.githubusercontent.com/optimiumnexusllc/sentinel-agentic-fim/main/deploy.sh \
+  | sudo --preserve-env=GITHUB_TOKEN bash -s -- --public-host fim.banque.local -y
+```
+
+**Recette.** La tâche `oneliner` de la recette `e2e-server` le vérifie sur une machine vierge où Go est absent pour root :
+- git clone, installation de Go, construction, installation, import et activation d'une marque, déploiement d'un agent par SSH ;
+- puis la même commande passée par `| sudo bash`, qui met à jour avec sauvegarde préalable ;
+- puis le mode hors ligne `--bundle` avec `--check`, et le refus d'un paquet invalide.
+
+### Installation en une commande (paquet déjà téléchargé)
 
 ```bash
 tar -xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz

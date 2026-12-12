@@ -2,7 +2,7 @@ VERSION := $(shell grep -oP 'Version = "\K[^"]+' server/internal/saf/brand.go)
 OSQUERY_VERSION  ?= 5.25.0
 TETRAGON_VERSION ?= v1.8.0
 
-.PHONY: build test run demo agents bundle install-server agent-linux docker docker-allinone clean
+.PHONY: build test run demo agents bundle install-server deploy agent-linux docker docker-allinone clean
 
 build:
 	cd server && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../bin/ ./cmd/...
@@ -31,6 +31,11 @@ install-server:
 	$(MAKE) bundle ARCH=$(HOST_ARCH)
 	tar -C build -xzf dist/sentinel-agentic-fim-server-$(VERSION)-linux-$(HOST_ARCH).tar.gz
 	sudo build/sentinel-agentic-fim-server-$(VERSION)-linux-$(HOST_ARCH)/install.sh $(INSTALL_ARGS)
+
+# Déploiement tout-en-un de ce clone (construction, installation, mise à jour) :
+#   make deploy ARGS="--public-host fim.banque.local --env-label PRODUCTION"
+deploy:
+	sudo ./deploy.sh $(ARGS)
 
 upstream/osquery.tar.gz:
 	curl -fL -o $@ https://github.com/osquery/osquery/releases/download/$(OSQUERY_VERSION)/osquery-$(OSQUERY_VERSION)_1.linux_x86_64.tar.gz

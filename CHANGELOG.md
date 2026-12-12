@@ -2,6 +2,20 @@
 
 Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les recettes de bout en bout (voir [README](README.md#validé-en-conditions-réelles)). Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; numérotation [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+- **`deploy.sh` : déploiement tout-en-un en une seule commande.**
+  - Sources : git clone, publication GitHub vérifiée (SHA256SUMS) ou paquet hors ligne.
+  - Go installé à part si nécessaire, empreinte vérifiée ; construction du paquet.
+  - Installation complète ; import de la marque ; déploiement des agents par SSH ; mise à jour en relançant la même commande.
+  - Dépôt privé par `GITHUB_TOKEN`, transmis en en-tête HTTP uniquement ; verrou ; journal `/var/log/sentinel-fim-deploy.log`.
+- `make deploy ARGS="…"` ; recette `e2e-server` / `oneliner`.
+- Les publications reprennent les notes de ce journal.
+
+### Modifié
+- Une réinstallation de la même version fait aussi une sauvegarde préalable.
+
 ## [1.8.0] — 2026-12-12 · Marque blanche
 
 ### Ajouté

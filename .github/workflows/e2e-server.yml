@@ -94,3 +94,59 @@ jobs:
         run: |
           sudo journalctl -u sentinel-fim-server --no-pager | tail -80
           sudo tail -50 /var/log/sentinel-fim-server-setup.log || true
+
+  # Déploiement en une seule commande (deploy.sh) : git clone, Go installé à part et
+  # vérifié, construction, installation, marque blanche, agents déployés par SSH ;
+  # puis la même commande « | sudo bash » met à jour, et le mode hors ligne réinstalle.
+  oneliner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }   # -eo pipefail : un échec avant « | tee » fait échouer l'étape
+    steps:
+      - uses: actions/checkout@v4
+      - name: Préparation (cible SSH, pack de marque)
+        run: |
+          sudo apt-get install -y -q openssh-server python3-pil >/dev/null && sudo systemctl start ssh
+          sudo ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/deploy
+          mkdir -p ~/.ssh && sudo cat /root/.ssh/deploy.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          echo "$(whoami)@localhost" > /tmp/hosts
+          python3 tools/e2e/make-brand-pack.py /tmp/pack.json
+          sudo sh -c 'command -v go' && echo "::notice::Go présent pour root" || echo "Go absent pour root : deploy.sh doit l'installer"
+      - name: Une commande — git clone, construction, installation, marque, agents
+        run: |
+          sudo ./deploy.sh --repo "file://$GITHUB_WORKSPACE" --ref "$GITHUB_REF_NAME" --dir /opt/sentinel-fim-src \
+            --public-host localhost,127.0.0.1 --no-local-agent --branding minimal --env-label RECETTE \
+            --brand-pack /tmp/pack.json --brand-activate \
+            --deploy-hosts /tmp/hosts --ssh-key /root/.ssh/deploy -y | tee /tmp/d1.log
+          grep -q "git clone" /tmp/d1.log
+          grep -Eq "Go [0-9.]+ (installé à part|$)" /tmp/d1.log
+          grep -q "paquet sentinel-agentic-fim-server-" /tmp/d1.log
+          grep -q "profil « banque-a »" /tmp/d1.log
+          grep -q "1 machine(s) jointe(s), 0 en échec" /tmp/d1.log
+          grep -q "Déploiement terminé" /tmp/d1.log
+          systemctl is-active sentinel-fim-server sentinel-fim-agent
+          systemctl is-enabled sentinel-fim-server sentinel-fim-agent
+          curl -fsk https://localhost:8443/api/brand | grep -q '"name":"VIGIE Banque A"'
+          sudo sentinel-fim-server-setup agents | grep -q "en ligne"
+          grep -q 'V I G I E' /etc/issue
+          sudo test -s /var/log/sentinel-fim-deploy.log
+      - name: La même commande, sans clone local (curl | sudo bash) — mise à jour
+        run: |
+          cat deploy.sh | sudo bash -s -- --from source --repo "file://$GITHUB_WORKSPACE" --ref "$GITHUB_REF_NAME" \
+            --dir /opt/sentinel-fim-src --no-local-agent -y | tee /tmp/d2.log
+          grep -q "sauvegarde préalable" /tmp/d2.log
+          curl -fsk https://localhost:8443/healthz
+          curl -fsk https://localhost:8443/api/brand | grep -q '"name":"VIGIE Banque A"'
+          sudo sentinel-fim-server-setup agents | grep -q "en ligne"
+      - name: Hors ligne (--bundle) et pré-contrôles (--check)
+        run: |
+          B=$(ls /opt/sentinel-fim-src/dist/sentinel-agentic-fim-server-*-linux-amd64.tar.gz)
+          sudo ./deploy.sh --bundle "$B" --check | tee /tmp/d3.log && grep -q "prêt pour l'installation" /tmp/d3.log
+          sudo ./deploy.sh --bundle "$B" --no-local-agent -y | tee /tmp/d4.log && grep -q "Déploiement terminé" /tmp/d4.log
+          if sudo ./deploy.sh --bundle /etc/hostname -y; then echo "::error::paquet invalide accepté"; exit 1; fi
+      - name: Journaux
+        if: failure()
+        run: |
+          sudo tail -80 /var/log/sentinel-fim-deploy.log || true
+          sudo tail -40 /var/lib/sentinel-fim-deploy/build.log || true
+          sudo journalctl -u sentinel-fim-server --no-pager | tail -40

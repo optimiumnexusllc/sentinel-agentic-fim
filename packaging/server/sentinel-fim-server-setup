@@ -386,8 +386,9 @@ do_install() {
   preflight || die "pré-contrôles en échec (voir ci-dessus) ; « check » pour les rejouer"
   NEW_PASSWORD=0
   ensure_user
-  if [ -n "$prev" ] && [ "$prev" != "$(bundle_version)" ] && [ -d "$DATA/db" ]; then
-    step "Mise à jour $prev → $(bundle_version) : sauvegarde préalable"
+  if [ -n "$prev" ] && [ -d "$DATA/db" ]; then
+    if [ "$prev" != "$(bundle_version)" ]; then step "Mise à jour $prev → $(bundle_version) : sauvegarde préalable"
+    else step "Réinstallation de la version $prev : sauvegarde préalable"; fi
     PRE_BACKUP=$(do_backup --quiet --tag "avant-$(bundle_version)")
     ok "$PRE_BACKUP"
   fi
