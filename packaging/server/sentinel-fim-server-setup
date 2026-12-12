@@ -645,7 +645,7 @@ do_backup() {
   fi
   sha256sum "$f" >"$f.sha256"
   # rétention (les sauvegardes « avant-… » des mises à jour sont gardées à part)
-  ls -1t "$BACKUP_DIR" 2>/dev/null | grep -E '^sentinel-fim-[0-9]{8}-[0-9]{6}\.tar\.gz(\.gpg)?$' | sed "s#^#$BACKUP_DIR/#" | awk -v k="$BACKUP_KEEP" 'NR>k' | while read -r old; do rm -f "$old" "$old.sha256"; done
+  ls -1t "$BACKUP_DIR" 2>/dev/null | { grep -E '^sentinel-fim-[0-9]{8}-[0-9]{6}\.tar\.gz(\.gpg)?$' || true; } | sed "s#^#$BACKUP_DIR/#" | awk -v k="$BACKUP_KEEP" 'NR>k' | while read -r old; do rm -f "$old" "$old.sha256"; done
   if [ $quiet = 1 ]; then echo "$f"; else ok "sauvegarde : $f ($(du -h "$f" | cut -f1))"; fi
 }
 
