@@ -145,7 +145,7 @@ fetch_release() {
   local js tag name url sums
   js=$(release_json)
   [ -n "$js" ] || die "publication introuvable${VERSION:+ (v$VERSION)} : utilisez --from source ou --bundle"
-  tag=$(printf '%s' "$js" | grep -m1 -o '"tag_name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')
+  tag=$(printf '%s' "$js" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
   VERSION=${tag#v}
   name="sentinel-agentic-fim-server-$VERSION-linux-$ARCH.tar.gz"
   # API URL of an asset: in each asset object, "url" comes before "name"
