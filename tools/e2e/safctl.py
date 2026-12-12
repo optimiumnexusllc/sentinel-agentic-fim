@@ -145,7 +145,7 @@ def main():
                     and (not a.contains or a.contains.split("=", 1)[1].lower() in str(e.get(a.contains.split("=", 1)[0], "")).lower())]
             if hits:
                 for e in hits[:5]:
-                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta")}))  # ASCII: safe on any console
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "pid", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta")}))  # ASCII: safe on any console
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")

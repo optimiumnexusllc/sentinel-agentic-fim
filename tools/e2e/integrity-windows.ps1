@@ -84,8 +84,18 @@ if ($sig -notmatch '"status": "valid"' -or $sig -notmatch 'Microsoft') { throw "
 
 Step '8. Fichier leurre modifié'
 # from a separate short-lived process: touching a decoy makes the agent suspend its author
+$before = (Get-FileHash -LiteralPath $decoy.FullName).Hash
 cmd.exe /c "echo chiffre>> `"$($decoy.FullName)`""
-W --q $decoy.Name --finding decoy_touched
+Write-Host "cmd : code $LASTEXITCODE, empreinte $before -> $((Get-FileHash -LiteralPath $decoy.FullName).Hash)"
+python tools\e2e\safctl.py wait-event --timeout 150 --q $decoy.Name --finding decoy_touched
+if ($LASTEXITCODE) {
+  Write-Host '--- diagnostic : événements du fichier leurre, attributs, journal'
+  python tools\e2e\safctl.py wait-event --timeout 5 --q $decoy.Name
+  Get-Item -Force -LiteralPath $decoy.FullName | Format-List FullName, Attributes, Length, LastWriteTime
+  Get-Content C:\ProgramData\SENTINEL-FIM\decoys.json
+  Get-Content $log -Tail 20
+  throw 'fichier leurre modifié non signalé'
+}
 
 Step '9. Rançongiciel simulé : chiffrement, renommage, notes de rançon (programme distinct)'
 @'
@@ -102,7 +112,7 @@ foreach ($d in 'Compta', 'Paie', 'Tresorerie') {
 Start-Sleep 600
 '@ | Set-Content -Encoding UTF8 C:\Windows\Temp\ransom-sim.ps1
 $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\Windows\Temp\ransom-sim.ps1' -PassThru -WindowStyle Hidden
-W --q 'C:\Finance' --action ransomware --contains cmdline=ransom-sim --timeout 240 | Tee-Object -FilePath $env:TEMP\rw.json
+W --q 'C:\Finance' --action ransomware --contains "pid=$($p.Id)" --timeout 240 | Tee-Object -FilePath $env:TEMP\rw.json
 if (-not (Select-String -Path $env:TEMP\rw.json -Pattern 'suspendu' -Quiet)) { throw "programme non suspendu : $(Get-Content $env:TEMP\rw.json -Raw)" }
 $threads = (Get-Process -Id $p.Id).Threads
 $suspended = @($threads | Where-Object { $_.ThreadState -eq 'Wait' -and $_.WaitReason -eq 'Suspended' }).Count

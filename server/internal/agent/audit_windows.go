@@ -353,6 +353,7 @@ func (w *winAuditor) handle(x string) {
 	if !ok || ev.PID == int64(os.Getpid()) {
 		return
 	}
+	ev.Object = w.canonical(ev.Object)
 	if ev.EventID == 4656 {
 		w.blocked(ev)
 		return
@@ -441,4 +442,19 @@ func (w *winAuditor) blocked(ev auditAccess) {
 		e.PPID, e.Parent = int64(ppid), pimg
 	}
 	w.a.emit(e)
+}
+
+// canonical maps an audited object name onto the watcher's form: the
+// alternate data stream is the file itself, and the letter case of the
+// monitored root is the one the console knows (NTFS names are case-insensitive).
+func (w *winAuditor) canonical(p string) string {
+	if i := strings.LastIndexByte(p, ':'); i > strings.LastIndexByte(p, '\\') && i > 1 {
+		p = p[:i]
+	}
+	for _, r := range w.a.Patterns().Roots() {
+		if len(p) >= len(r) && strings.EqualFold(p[:len(r)], r) && (len(p) == len(r) || p[len(r)] == '\\') {
+			return r + p[len(r):]
+		}
+	}
+	return p
 }
