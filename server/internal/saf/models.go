@@ -77,7 +77,7 @@ type User struct {
 	PasswordChangedAt time.Time `json:"password_changed_at"`
 	PassHistory       []string  `json:"pass_history,omitempty"` // last 4 hashes (PCI DSS 8.3.7)
 	MFAEnabled        bool      `json:"mfa_enabled"`
-	Scope             []string  `json:"scope,omitempty"` // tenant (MSSP): host groups visible to the account; empty = all
+	Scope             []string  `json:"scope,omitempty"`       // tenant (MSSP): host groups visible to the account; empty = all
 	MFASecret         string    `json:"mfa_secret,omitempty"`  // AES-GCM sealed TOTP secret
 	MFAPending        string    `json:"mfa_pending,omitempty"` // sealed secret awaiting confirmation
 	MFALastStep       int64     `json:"mfa_last_step,omitempty"`

@@ -2005,9 +2005,9 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username, Name, Email, Role, Password string
 		Disabled                              bool
-		SSO                                   bool `json:"sso"` // pre-provisioned federated account (no password)
-		MFAReset                              bool `json:"mfa_reset"`
-		Unlock                                bool `json:"unlock"`
+		SSO                                   bool     `json:"sso"` // pre-provisioned federated account (no password)
+		MFAReset                              bool     `json:"mfa_reset"`
+		Unlock                                bool     `json:"unlock"`
 		BreakGlass                            bool     `json:"break_glass"`
 		Scope                                 []string `json:"scope"` // tenant: groups of hosts the account may see ("" = all)
 	}
