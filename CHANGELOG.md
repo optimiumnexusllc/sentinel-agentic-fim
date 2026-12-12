@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Dérive Git** ([détails](docs/DERIVE-GIT.md)) : une branche revue d'un dépôt décrit l'état attendu d'un répertoire de serveurs. Une modification identique à Git est reconnue comme le déploiement d'un commit, avec son auteur ; toute autre est une dérive. Le contrôle de dérive liste les fichiers modifiés, absents et hors Git. Accès HTTPS par jeton ou SSH par clé de déploiement ; clone nu, crochets désactivés.
 - **Preuve à long terme de l'archive** ([détails](docs/PREUVE-LONG-TERME.md)) :
   - chaque sceau quotidien est aussi signé en **SLH-DSA-SHA2-128s** (FIPS 205, post-quantique, validé contre les vecteurs NIST) ;
   - il est horodaté par une **autorité RFC 3161** (prestataire eIDAS ou autorité interne) ;

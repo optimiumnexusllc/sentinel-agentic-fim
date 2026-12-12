@@ -45,6 +45,7 @@ type Store struct {
 	Pages      map[string]*PaymentPage
 	Assess     map[string]*HostAssessment // configuration assessment, per host
 	NetDevices map[string]*NetDevice      // agentless network devices
+	GitSources map[string]*GitSource      // Git repositories as desired state
 
 	nodeKeys map[string]string // sha256(node_key) -> host id
 
@@ -81,7 +82,7 @@ func OpenStore(dir string, maxEvents int) (*Store, error) {
 		Baselines: map[string]*Baseline{}, Queries: map[string]*DistQuery{}, Secrets: map[string]*EnrollSecret{},
 		Carves: map[string]*Carve{}, SettingsKV: map[string]*Settings{}, nodeKeys: map[string]string{},
 		Versions: map[string]*FileVersion{}, Hashes: map[string]*HashEntry{}, Approvals: map[string]*Approval{}, Pages: map[string]*PaymentPage{},
-		Assess: map[string]*HostAssessment{}, NetDevices: map[string]*NetDevice{},
+		Assess: map[string]*HostAssessment{}, NetDevices: map[string]*NetDevice{}, GitSources: map[string]*GitSource{},
 	}
 	for _, f := range []string{"snapshot.jsonl", "journal.jsonl"} {
 		if err := s.replay(filepath.Join(dir, f)); err != nil {
@@ -178,6 +179,8 @@ func (s *Store) apply(r journalRec) {
 		applyTo(s.Assess, r)
 	case "netdevices":
 		applyTo(s.NetDevices, r)
+	case "gitsources":
+		applyTo(s.GitSources, r)
 	}
 }
 
@@ -213,7 +216,7 @@ func (s *Store) compact() error {
 		writeTable(w, "baselines", s.Baselines), writeTable(w, "queries", s.Queries), writeTable(w, "secrets", s.Secrets),
 		writeTable(w, "carves", s.Carves), writeTable(w, "settings", s.SettingsKV),
 		writeTable(w, "versions", s.Versions), writeTable(w, "hashes", s.Hashes), writeTable(w, "approvals", s.Approvals),
-		writeTable(w, "pages", s.Pages), writeTable(w, "assessments", s.Assess), writeTable(w, "netdevices", s.NetDevices),
+		writeTable(w, "pages", s.Pages), writeTable(w, "assessments", s.Assess), writeTable(w, "netdevices", s.NetDevices), writeTable(w, "gitsources", s.GitSources),
 	} {
 		if e != nil {
 			f.Close()

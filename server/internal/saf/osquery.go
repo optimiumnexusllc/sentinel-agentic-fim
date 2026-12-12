@@ -609,7 +609,7 @@ func (a *App) osqDistWrite(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		limit := 5000
-		if q.Purpose == "baseline" || q.Purpose == "drift" {
+		if q.Purpose == "baseline" || q.Purpose == "drift" || q.Purpose == "gitdrift" {
 			limit = 100000
 		}
 		if len(rows) > limit {
@@ -632,6 +632,8 @@ func (a *App) osqDistWrite(w http.ResponseWriter, r *http.Request) {
 			a.onBaselineRows(q)
 		case "drift":
 			a.onDriftRows(q)
+		case "gitdrift":
+			a.onGitRows(q)
 		case "investigate":
 			a.onInvestigationResult(q)
 		case "inventory":

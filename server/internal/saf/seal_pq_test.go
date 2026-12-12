@@ -97,7 +97,10 @@ func TestSealsPostQuantumAndTimestamp(t *testing.T) {
 	// a token swapped between two seals is detected
 	tsRaw, _ := os.ReadFile(a.tsPath())
 	lines := strings.Split(strings.TrimSpace(string(tsRaw)), "\n")
-	tok := func(l string) string { i := strings.Index(l, `"token":"`) + 9; return l[i : i+strings.Index(l[i:], `"`)] }
+	tok := func(l string) string {
+		i := strings.Index(l, `"token":"`) + 9
+		return l[i : i+strings.Index(l[i:], `"`)]
+	}
 	swapped := strings.Replace(lines[0], tok(lines[0]), tok(lines[1]), 1) + "\n" + lines[1] + "\n"
 	os.WriteFile(a.tsPath(), []byte(swapped), 0o600)
 	if ok, list = a.verifySeals(); ok || sealOf(t, list, d1).TSStatus != "invalid" {

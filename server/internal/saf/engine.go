@@ -525,6 +525,7 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 			break
 		}
 	}
+	a.gitRisk(h, e, &risk, &reasons)
 	if !e.Authorized && e.Action != "read" {
 		risk += 20
 		reasons = append(reasons, "Aucun changement approuvé ne couvre cette modification")

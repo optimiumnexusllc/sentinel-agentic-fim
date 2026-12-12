@@ -81,6 +81,12 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/gitsources", a.auth(R, a.apiGitSources))
+	mux.HandleFunc("GET /api/gitsources/{id}", a.auth(R, a.apiGitSource))
+	mux.HandleFunc("POST /api/gitsources", a.auth(D, a.apiGitSourceSave))
+	mux.HandleFunc("PUT /api/gitsources/{id}", a.auth(D, a.apiGitSourceSave))
+	mux.HandleFunc("DELETE /api/gitsources/{id}", a.auth(D, a.apiGitSourceDelete))
+	mux.HandleFunc("POST /api/gitsources/{id}/sync", a.auth(A, a.apiGitSourceSync))
 	mux.HandleFunc("GET /api/netdevices", a.auth(R, a.apiNetDevices))
 	mux.HandleFunc("POST /api/netdevices", a.auth(D, a.apiNetDeviceSave))
 	mux.HandleFunc("PUT /api/netdevices/{id}", a.auth(D, a.apiNetDeviceSave))

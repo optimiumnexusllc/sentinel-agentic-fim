@@ -118,6 +118,8 @@ def main():
     na = sub.add_parser("netdev-add"); na.add_argument("file")
     sub.add_parser("netdev-key")
     nc = sub.add_parser("netdev-collect"); nc.add_argument("name"); nc.add_argument("--expect", default="ok")
+    ga = sub.add_parser("git-add"); [ga.add_argument(x) for x in ("name", "url", "branch", "repo_dir", "host_dir", "hosts")]
+    gs = sub.add_parser("git-check"); gs.add_argument("name"); gs.add_argument("--expect", default=""); gs.add_argument("--timeout", type=int, default=240)
     scr = sub.add_parser("secret-create"); scr.add_argument("group")
     km = sub.add_parser("k8s-manifest"); km.add_argument("group"); km.add_argument("image"); km.add_argument("server"); km.add_argument("out")
     wa = sub.add_parser("wait-agents"); wa.add_argument("n", type=int); wa.add_argument("--timeout", type=int, default=300)
@@ -305,6 +307,40 @@ def main():
     elif a.cmd == "netdev-key":
         _, r = call("GET", "/api/netdevices")
         print(r["public_key"])
+    elif a.cmd == "git-add":
+        code, r = call("POST", "/api/gitsources", {"name": a.name, "url": a.url, "branch": a.branch, "repo_dir": a.repo_dir, "host_dir": a.host_dir, "hosts": a.hosts, "enabled": True, "interval_min": 60})
+        if code != 200:
+            sys.exit(f"source refusée : {r}")
+        print(json.dumps({"id": r["id"], "name": r["name"]}))
+    elif a.cmd == "git-check":
+        # sync now, then wait for every host's drift check; --expect kind:path,... must all be present
+        _, r = call("GET", "/api/gitsources")
+        src = next((x for x in r["sources"] if x["name"] == a.name), None)
+        if not src:
+            sys.exit(f"source {a.name} inconnue")
+        code, r = call("POST", f"/api/gitsources/{src['id']}/sync")
+        if code != 200:
+            sys.exit(f"synchronisation : {r}")
+        print(f"commit {r['commit'][:10]} · {r['file_count']} fichier(s) · {r['hosts_queried']} hôte(s) interrogé(s)")
+        end = time.time() + a.timeout
+        while time.time() < end:
+            _, d = call("GET", f"/api/gitsources/{src['id']}")
+            res = d.get("results") or []
+            if res and all(x["status"] in ("conform", "drift", "error") for x in res):
+                for x in res:
+                    print(f"  {x['hostname']} : {x['status']} · {x['conform']} conforme(s)" + (f" · {x['error']}" if x.get("error") else ""))
+                    for dr in x.get("drift") or []:
+                        print(f"    {dr['kind']:9} {dr['path']}")
+                got = {f"{dr['kind']}:{dr['path']}" for x in res for dr in (x.get("drift") or [])}
+                want = {w for w in a.expect.split(",") if w}
+                if want - got:
+                    sys.exit(f"écarts attendus absents : {sorted(want - got)}")
+                if any(x["status"] == "error" for x in res):
+                    sys.exit("contrôle en échec")
+                break
+            time.sleep(5)
+        else:
+            sys.exit("contrôle de dérive Git non terminé")
     elif a.cmd == "netdev-collect":
         _, r = call("GET", "/api/netdevices")
         d = next((x for x in r["devices"] if x["name"] == a.name), None)

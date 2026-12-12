@@ -535,8 +535,8 @@ type Settings struct {
 	LLMEndpoint         string                 `json:"llm_endpoint"` // OpenAI-compatible, on-premise
 	LLMModel            string                 `json:"llm_model"`
 	LLMKey              string                 `json:"llm_key"`                    // sealed at rest
-	TSAURL              string                 `json:"tsa_url,omitempty"`    // RFC 3161 time-stamping authority for the seals
-	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"` // its root (PEM): tokens are then "trusted"
+	TSAURL              string                 `json:"tsa_url,omitempty"`          // RFC 3161 time-stamping authority for the seals
+	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"`       // its root (PEM): tokens are then "trusted"
 	ContentLanguage     string                 `json:"content_language,omitempty"` // fr | en: texts written by the on-premise AI
 	LLMProvider         string                 `json:"llm_provider"`               // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
 	LLMCA               string                 `json:"llm_ca,omitempty"`           // PEM of the internal CA of the inference server

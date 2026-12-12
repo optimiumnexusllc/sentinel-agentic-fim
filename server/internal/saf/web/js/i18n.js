@@ -33,7 +33,7 @@
     [/^(\d+) hôte\(s\) évalué\(s\)$/, "$1 host(s) assessed"], [/^(\d+) en attente$/, "$1 pending"], [/^dont (\d+) de sévérité haute$/, "of which $1 high severity"],
     [/^(\d+) constat\(s\) couverts$/, "$1 finding(s) covered"], [/^(\d+) haute\(s\)$/, "$1 high"], [/^(\d+) contrôles, version (\w+)\.?$/, "$1 checks, version $2."],
     [/^(\d+) événement\(s\)$/, "$1 event(s)"], [/^(\d+) alerte\(s\)$/, "$1 alert(s)"], [/^(\d+) fichier\(s\)$/, "$1 file(s)"], [/^(\d+) agent\(s\)$/, "$1 agent(s)"],
-    [/^(\d+) sélectionnée\(s\)$/, "$1 selected"], [/^(\d+) écart\(s\)$/, "$1 deviation(s)"], [/^(\d+) ligne\(s\)$/, "$1 line(s)"], [/^(\d+) sceau\(x\)$/, "$1 seal(s)"], [/^(\d+) sceau\(x\) horodaté\(s\)$/, "$1 seal(s) time-stamped"],
+    [/^(\d+) sélectionnée\(s\)$/, "$1 selected"], [/^(\d+) écart\(s\)$/, "$1 deviation(s)"], [/^(\d+) ligne\(s\)$/, "$1 line(s)"], [/^(\d+) sceau\(x\)$/, "$1 seal(s)"], [/^(\d+) conforme\(s\)$/, "$1 compliant"], [/^(\d+) conforme$/, "$1 compliant"], [/^(\d+) dérive$/, "$1 drift"], [/^(\d+) contrôle en cours$/, "$1 check in progress"], [/^(\d+) sceau\(x\) horodaté\(s\)$/, "$1 seal(s) time-stamped"],
     [/^Page (\d+) sur (\d+)$/, "Page $1 of $2"], [/^(\d+) sur (\d+)$/, "$1 of $2"],
     [/^(\d+) critique\(s\)$/, "$1 critical"], [/^(\d+) couvertes par un changement$/, "$1 covered by a change"], [/^Couverture (\d+) ?%$/, "Coverage $1%"],
     [/^Criticité du chemin (\d)\/4 \((.+)\)$/, (m, a, b) => `Path criticality ${a}/4 (${tr(b) ?? b})`],

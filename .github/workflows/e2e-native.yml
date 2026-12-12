@@ -31,7 +31,8 @@ jobs:
           packaging/native/build-native-agent.sh dist
           (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
           sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-linux-*.tar.gz /var/lib/saf/dist/
-          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          # SAF_TEST_GIT_FILE: the Git recipe uses a local repository (file://)
+          sudo SAF_TEST_GIT_FILE=1 SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
           for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
       - name: Installation par la commande de la console
         run: |
@@ -45,6 +46,22 @@ jobs:
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
             sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
             python3 tools/e2e/safctl.py agent-status; exit 1; }
+      - name: Dérive Git (dépôt de référence, déploiement reconnu, écart détecté)
+        run: |
+          R=/tmp/infra-git; git init -q -b main $R; mkdir -p $R/ssh
+          printf 'PermitRootLogin no\nMaxAuthTries 3\n' > $R/ssh/zz-e2e-git.conf
+          printf 'ClientAliveInterval 300\n' > $R/ssh/zz-e2e-absent.conf
+          git -C $R add -A; git -C $R -c user.name="Alice Dupont" -c user.email=alice@banque.test commit -qm "Durcissement SSH validé (CAB-1234)"
+          python3 tools/e2e/safctl.py git-add durcissement-ssh "file://$R" main ssh /etc/ssh/sshd_config.d "*"
+          python3 tools/e2e/safctl.py git-check durcissement-ssh --timeout 60 >/dev/null || true   # first sync
+          # deployment identical to the branch: recognised as the commit
+          sudo mkdir -p /etc/ssh/sshd_config.d && printf 'PermitRootLogin no\nMaxAuthTries 3\n' | sudo tee /etc/ssh/sshd_config.d/zz-e2e-git.conf >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-git.conf --contains "reasons=Conforme à Git" --timeout 120
+          # local change outside Git: drift
+          printf 'PermitRootLogin yes\nMaxAuthTries 3\n' | sudo tee /etc/ssh/sshd_config.d/zz-e2e-git.conf >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-git.conf --contains "reasons=Différent de la version Git" --timeout 120
+          python3 tools/e2e/safctl.py git-check durcissement-ssh --expect "modified:/etc/ssh/sshd_config.d/zz-e2e-git.conf,missing:/etc/ssh/sshd_config.d/zz-e2e-absent.conf"
+          sudo rm -f /etc/ssh/sshd_config.d/zz-e2e-git.conf
       - name: Partage réseau (NAS SMB monté en CIFS)
         if: matrix.os != 'ubuntu-24.04-arm'
         run: |

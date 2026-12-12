@@ -156,3 +156,46 @@ reconnu	recognised
 absente	absent
 SIGNATURE INVALIDE	INVALID SIGNATURE
 horodatage	time-stamping
+Ajouter une source	Add a source
+Attendu (Git)	Expected (Git)
+Aucun contrôle de dérive pour l'instant : « Synchroniser et contrôler ».	No drift check yet: "Sync and check".
+Aucun écart : l'hôte est conforme à la branche.	No deviation: the host matches the branch.
+Aucune source Git. Reliez un répertoire de dépôt (Ansible, Puppet, Terraform, fichiers de configuration) au répertoire correspondant de vos serveurs.	No Git source. Link a repository directory (Ansible, Puppet, Terraform, configuration files) to the matching directory of your servers.
+Branche	Branch
+Branche de référence	Reference branch
+Client git absent du serveur : installez le paquet git.	git client missing on the server: install the git package.
+Clé de déploiement (lecture seule) pour les dépôts en SSH :	Deploy key (read-only) for SSH repositories:
+Comparaison active	Comparison enabled
+Contrôle en cours	Check in progress
+Correspondance	Mapping
+Dernier commit	Last commit
+Dépôt (https://, ssh:// ou compte@hôte:chemin)	Repository (https://, ssh:// or account@host:path)
+Dépôt non synchronisé.	Repository not synchronised.
+Dépôt synchronisé	Repository synchronised
+Dérive Git	Git drift
+Dérive Git — la configuration attendue est celle du dépôt	Git drift — the expected configuration is the repository's
+Fichier sur l'hôte	File on the host
+Hôtes concernés	Hosts in scope
+Jeton d'accès HTTPS (lecture seule, facultatif)	HTTPS access token (read-only, optional)
+Les événements ne seront plus comparés à ce dépôt (historique conservé).	Events will no longer be compared with this repository (history kept).
+Nouvelle source Git	New Git source
+Première synchronisation à la prochaine minute, ou « Synchroniser et contrôler ».	First synchronisation within a minute, or "Sync and check".
+Répertoire dans le dépôt (vide : racine)	Directory in the repository (empty: root)
+Répertoire sur les hôtes	Directory on the hosts
+Source Git	Git source
+Source enregistrée	Source saved
+Supprimer la source Git	Delete the Git source
+Sur l'hôte	On the host
+Synchronisation toutes les (minutes)	Synchronise every (minutes)
+Synchroniser et contrôler	Sync and check
+Synchronisée	Synchronised
+Tête de branche	Branch head
+absent de l'hôte	missing from the host
+hôte(s) interrogé(s)	host(s) queried
+hôtes :	hosts:
+jamais synchronisée	never synchronised
+modifié	modified
+État attendu	Expected state
+hors Git	outside Git
+conforme(s)	compliant
+Un répertoire d'un dépôt Git (branche revue, fusionnée) décrit le contenu attendu d'un répertoire de vos serveurs. Toute modification identique à la branche est reconnue comme le déploiement d'un commit, avec son auteur ; toute autre est une dérive. Le contrôle de dérive interroge les agents et liste les fichiers modifiés, absents ou hors Git. PCI DSS 1.2.2, 2.2, 6.5.1 et 11.5.2 ; DORA art. 9.	A directory of a Git repository (reviewed, merged branch) describes the expected content of a directory on your servers. Any change identical to the branch is recognised as the deployment of a commit, with its author; any other is drift. The drift check queries the agents and lists files that are modified, missing or outside Git. PCI DSS 1.2.2, 2.2, 6.5.1 and 11.5.2; DORA art. 9.

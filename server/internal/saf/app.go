@@ -613,6 +613,7 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			a.checkHealth()
 			go a.scanPaymentPages() // may run a browser: never block housekeeping
 			a.scheduleNetDevices()
+			a.scheduleGitSources()
 			a.pullCollectors()
 			purgeRates()
 		case <-flush.C:
