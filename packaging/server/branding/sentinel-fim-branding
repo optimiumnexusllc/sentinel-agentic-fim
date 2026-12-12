@@ -279,6 +279,9 @@ esac
 GRUB_TERMINAL=""
 case " \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in *" splash "*) ;; *) GRUB_CMDLINE_LINUX_DEFAULT="\${GRUB_CMDLINE_LINUX_DEFAULT:+\$GRUB_CMDLINE_LINUX_DEFAULT }splash" ;; esac
 case " \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in *" quiet "*) ;; *) GRUB_CMDLINE_LINUX_DEFAULT="\$GRUB_CMDLINE_LINUX_DEFAULT quiet" ;; esac
+# Plymouth ignores the firmware framebuffer (simpledrm) unless told otherwise and then waits
+# for a native GPU driver: servers with a basic BMC/VGA adapter and VMs never got the splash
+case " \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in *" plymouth.use-simpledrm"*) ;; *) GRUB_CMDLINE_LINUX_DEFAULT="\$GRUB_CMDLINE_LINUX_DEFAULT plymouth.use-simpledrm" ;; esac
 # Plymouth only draws its splash when the LAST console= is the screen: with a serial
 # console listed last (cloud images: console=tty1 console=ttyS0) it falls back to text.
 # The serial console is kept, the screen console is moved to the end.
