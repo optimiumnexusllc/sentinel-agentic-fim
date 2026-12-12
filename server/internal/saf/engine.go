@@ -343,8 +343,9 @@ func (a *App) afterAlerts(newAlerts []*Alert, st *Settings) {
 }
 
 func actionFamily(a string) string {
-	if a == "read" {
-		return "read"
+	switch a {
+	case "read", "blocked", "ransomware":
+		return a // a refused write or a ransomware verdict is never the same event as a change
 	}
 	return "write"
 }
@@ -375,6 +376,9 @@ func (a *App) mergeTarget(h *Host, e *Event) *Event {
 		if x.Path != e.Path || x.Source == e.Source || actionFamily(x.Action) != actionFamily(e.Action) {
 			return false
 		}
+		if strings.HasPrefix(x.Source, "agent") && strings.HasPrefix(e.Source, "agent") {
+			return false // two channels of the same native agent report distinct facts
+		}
 		d := x.TS.Sub(e.TS)
 		if d < -20*time.Second || d > 20*time.Second {
 			return false
@@ -393,6 +397,20 @@ func (a *App) mergeTarget(h *Host, e *Event) *Event {
 		target.SHA256, target.Size, target.Mode = e.SHA256, e.Size, nz(e.Mode, target.Mode)
 	}
 	target.Blocked = target.Blocked || e.Blocked
+	target.Findings = append(target.Findings, e.Findings...)
+	target.Changes = uniq(append(target.Changes, e.Changes...))
+	if target.Meta == nil {
+		target.Meta, target.PrevMeta = e.Meta, e.PrevMeta
+	}
+	if target.Package == nil {
+		target.Package = e.Package
+	}
+	if target.Signature == nil {
+		target.Signature = e.Signature
+	}
+	if target.Identity == nil {
+		target.Identity = e.Identity
+	}
 	if !strings.Contains(target.Source, e.Source) {
 		target.Source += "+" + e.Source
 	}
