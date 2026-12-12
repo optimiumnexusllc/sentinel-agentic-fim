@@ -106,7 +106,7 @@ func (a *Agent) reportRead(p string, pi *procInfo, source string) {
 		return
 	}
 	e := Event{Path: p, Action: "read", Source: source, Process: pi.exe, PID: pi.pid, PPID: pi.ppid, Parent: pi.parent,
-		Cmdline: pi.cmdline, User: pi.user, AUID: pi.auid, ProcSHA: pi.exeSHA, Container: pi.container, Identity: pi.id,
+		Cmdline: pi.cmdline, User: pi.user, AUID: pi.auid, ProcSHA: pi.exeSHA, Container: pi.container, Identity: pi.id, Pod: pi.pod,
 		Operation: "ouverture en lecture d'un fichier sensible"}
 	if cat, ok := a.Patterns().Category(p); ok {
 		e.Category = cat

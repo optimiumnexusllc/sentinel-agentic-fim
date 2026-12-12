@@ -101,6 +101,7 @@ type Event struct {
 	Source    string    `json:"source"`              // inotify|fanotify|rdcw|scan|start
 	Category  string    `json:"category,omitempty"`
 	Identity  *Identity `json:"identity,omitempty"` // account and logon session of the author
+	Pod       *PodInfo  `json:"pod,omitempty"`      // Kubernetes / container context of the author
 	// advanced integrity
 	Changes   []string    `json:"changes,omitempty"`    // content, mode, owner, acl, streams, flags, xattrs, label, caps, link, nlink, type, mtime_back
 	Meta      *Meta       `json:"meta,omitempty"`       // metadata after the change
@@ -526,7 +527,7 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 	if pi != nil {
 		ev.Process, ev.PID, ev.PPID, ev.Parent, ev.Cmdline, ev.User, ev.AUID = pi.exe, pi.pid, pi.ppid, pi.parent, pi.cmdline, pi.user, pi.auid
 		ev.Identity = pi.id
-		ev.ProcSHA, ev.Container, ev.Operation = pi.exeSHA, pi.container, pi.op
+		ev.ProcSHA, ev.Container, ev.Operation, ev.Pod = pi.exeSHA, pi.container, pi.op, pi.pod
 		switch ev.Source {
 		case "inotify":
 			ev.Source = "inotify+fanotify"

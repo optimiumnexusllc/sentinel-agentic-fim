@@ -176,6 +176,12 @@
         <a class="btn sm mt" href="/download/Deploy-SentinelAgents.ps1">${icon.download} Deploy-SentinelAgents.ps1</a>
         <p class="hint mt" style="margin-bottom:0">Aussi : MSI pour GPO, Intune et SCCM (<span class="mono">/download/</span>), paquets deb/rpm pour les dépôts internes, rôle Ansible — voir la documentation « Agents ».</p>
       </div></div>
+      <div class="panel mb"><div class="hd"><h3>Kubernetes (DaemonSet)</h3></div><div class="bd">
+        <p class="hint" style="margin-top:0">Un agent par nœud, lancé dans l'espace de montage du nœud : manifestes des pods statiques, kubelet, PKI, runtime et CNI surveillés (profil « Kubernetes — nœuds », groupe <span class="mono">kubernetes</span>), et chaque modification attribuée au pod qui l'a faite (espace de noms, pod, conteneur, image). L'image se construit depuis <span class="mono">deploy/kubernetes/</span>.</p>
+        <div class="form c2"><label class="f">Groupe<select class="input" id="k8g">${d.groups.map((g) => `<option ${g.group === "kubernetes" ? "selected" : ""}>${esc(g.group)}</option>`).join("")}</select></label>
+        <label class="f">Image de l'agent<input class="input mono" id="k8i" placeholder="registry.banque.local/sentinel-fim-agent:${esc(SAF.state.brand?.version || "")}"></label></div>
+        ${SAF.can("admin") ? `<button class="btn sm pri mt" id="k8d">${icon.download} Manifeste à appliquer (kubectl apply -f)</button>` : `<p class="hint">Réservé aux administrateurs : le manifeste contient le secret d'enrôlement.</p>`}
+      </div></div>
       </div><div>
       <div class="panel mb"><div class="hd"><h3>Jointures</h3><div class="sp"><span class="muted">${online} / ${hosts.length} en ligne</span></div></div><div class="bd" style="padding-top:4px">
         ${joined.length ? `<table class="tbl" style="font-size:12.5px"><thead><tr><th>Hôte</th><th>Groupe</th><th>Agent</th><th>Joint</th></tr></thead><tbody>${joined.map((h) => `<tr><td><span class="sev ${h.online ? "low" : "critical"}" title="${h.online ? "en ligne" : "hors ligne"}">●</span> <a href="#/parc/${encodeURIComponent(h.id)}">${esc(h.hostname)}</a></td><td>${esc(h.group || "")}</td><td>${SAF.plat(h.platform)} <span class="mono dim">${esc(h.agent_version || "")}</span></td><td class="dim">${SAF.ago(h.enrolled_at)}</td></tr>`).join("")}</tbody></table>` : `<p class="hint">Aucun agent joint pour l'instant.</p>`}
@@ -190,6 +196,13 @@
         <p class="hint">Champs lus : number/key, short_description/summary, approval/state, start_date, end_date, u_fim_hosts, u_fim_paths (ou lignes « hosts: » / « paths: » dans la description Jira).</p></div></div>
       </div></div></div>`;
   };
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest("#k8d")) {
+      const img = $("#k8i")?.value.trim();
+      window.open(`/api/deploy/kubernetes?group=${encodeURIComponent($("#k8g").value)}${img ? `&image=${encodeURIComponent(img)}` : ""}`, "_blank", "noopener");
+    }
+  });
 
   /* ================= SETTINGS ================= */
   SAF.pages.parametres = async function (c) {

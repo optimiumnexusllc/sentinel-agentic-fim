@@ -1,0 +1,60 @@
+# SENTINEL-AGENTIC-FIM — agent natif en DaemonSet (un agent par nœud).
+# Généré par la console (Déploiement → Kubernetes) avec le secret du groupe,
+# l'autorité épinglée et les serveurs : à appliquer avec kubectl apply -f.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sentinel-fim
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sentinel-fim-agent
+  namespace: sentinel-fim
+type: Opaque
+data:
+  server: {{SERVER_B64}}
+  ca.pem: {{CA_PEM_B64}}
+  enroll_secret: {{SECRET_B64}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: sentinel-fim-agent
+  namespace: sentinel-fim
+  labels: { app.kubernetes.io/name: sentinel-fim-agent, app.kubernetes.io/vendor: optimium-nexus }
+spec:
+  selector:
+    matchLabels: { app.kubernetes.io/name: sentinel-fim-agent }
+  updateStrategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 1 } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: sentinel-fim-agent }
+    spec:
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: agent
+          image: {{IMAGE}}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+          volumeMounts:
+            - { name: node, mountPath: /node }
+            - { name: secret, mountPath: /secret, readOnly: true }
+      volumes:
+        - name: node
+          hostPath: { path: /var/lib/sentinel-fim-k8s, type: DirectoryOrCreate }
+        - name: secret
+          secret: { secretName: sentinel-fim-agent, defaultMode: 0400 }

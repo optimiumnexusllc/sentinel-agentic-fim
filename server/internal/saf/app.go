@@ -275,6 +275,21 @@ func (a *App) migrate() {
 			}
 		}
 	}
+	if st.SchemaVersion < 6 {
+		// 1.9: built-in profiles added since (Kubernetes nodes)
+		for _, d := range defaultProfiles() {
+			if s.Profiles[d.ID] == nil {
+				s.Profiles[d.ID] = d
+				s.Put("profiles", d.ID, d)
+			}
+		}
+		for _, r := range v2Rules() {
+			if s.Rules[r.ID] == nil {
+				s.Rules[r.ID] = r
+				s.Put("rules", r.ID, r)
+			}
+		}
+	}
 	st.SchemaVersion = schemaVersion
 	s.Put("settings", "global", st)
 	log.Printf("données migrées vers le schéma v%d", schemaVersion)

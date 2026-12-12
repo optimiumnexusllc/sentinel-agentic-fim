@@ -430,6 +430,12 @@ func normNative(c map[string]any) *Event {
 		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"])), Identity: identityFrom(c["identity"])}
 	advancedFrom(e, c)
 	e.content, e.prevContent = str(c["content"]), str(c["prev_content"])
+	if c["pod"] != nil {
+		var p PodInfo
+		if decodeInto(c["pod"], &p) && (p.Pod != "" || p.Container != "" || p.Image != "") {
+			e.Pod = &p
+		}
+	}
 	return e
 }
 

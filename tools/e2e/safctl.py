@@ -10,11 +10,13 @@ déploiement de la console, attente d'événements.
   safctl.py agent-status
   safctl.py scm [--drift CONTROLE] [--timeout 300]   (évaluation de configuration ; --drift : régression attendue)
   safctl.py netdev-add FICHIER.json | netdev-key | netdev-collect NOM [--expect ok|error|hostkey]
+  safctl.py secret-create GROUPE | k8s-manifest GROUPE IMAGE SERVEUR FICHIER | wait-agents N [--timeout 300]
   safctl.py directory-setup FICHIER.json        (annuaire AD/LDAP : réglages fusionnés puis test)
   safctl.py directory-test [--login U --password P]
   safctl.py directory-login U P [--role analyst | --refused]
 Variables : SAF_URL (https://localhost:8443), SAF_USER (admin), SAF_PASSWORD,
 SAF_NEW_PASSWORD (remplace le mot de passe initial à usage unique)."""
+import urllib.parse
 import argparse, base64, hashlib, hmac, http.cookiejar, json, os, pathlib, ssl, struct, sys, time, urllib.request
 
 URL = os.environ.get("SAF_URL", "https://localhost:8443").rstrip("/")
@@ -116,6 +118,9 @@ def main():
     na = sub.add_parser("netdev-add"); na.add_argument("file")
     sub.add_parser("netdev-key")
     nc = sub.add_parser("netdev-collect"); nc.add_argument("name"); nc.add_argument("--expect", default="ok")
+    scr = sub.add_parser("secret-create"); scr.add_argument("group")
+    km = sub.add_parser("k8s-manifest"); km.add_argument("group"); km.add_argument("image"); km.add_argument("server"); km.add_argument("out")
+    wa = sub.add_parser("wait-agents"); wa.add_argument("n", type=int); wa.add_argument("--timeout", type=int, default=300)
     sub.add_parser("hosts")
     w.add_argument("--need-identity", action="store_true")
     w.add_argument("--action", default=""); w.add_argument("--finding", default="")
@@ -167,7 +172,7 @@ def main():
                 hits = ok
             if hits:
                 for e in hits[:5]:
-                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "pid", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta", "category", "mitre", "diff_summary")}))  # ASCII: safe on any console
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "pid", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta", "category", "mitre", "diff_summary", "pod", "container")}))  # ASCII: safe on any console
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
@@ -271,6 +276,27 @@ def main():
                 sys.exit(f"{len(items)} résultats pour {bench['checks']} contrôles")
             if h["errors"]:
                 sys.exit("contrôles en erreur sur un hôte réel")
+    elif a.cmd == "secret-create":
+        code, r = call("POST", "/api/secrets", {"name": "Secret " + a.group, "group": a.group})
+        if code != 200:
+            sys.exit(f"secret refusé ({code}) : {r}")
+        print(json.dumps({"group": r.get("group"), "id": r.get("id")}))
+    elif a.cmd == "k8s-manifest":
+        req = urllib.request.Request(URL + "/api/deploy/kubernetes?" + urllib.parse.urlencode({"group": a.group, "image": a.image, "server": a.server}), headers={"X-SAF-Request": "1"})
+        with op.open(req, timeout=30) as r:
+            pathlib.Path(a.out).write_bytes(r.read())
+        print("manifeste écrit :", a.out)
+    elif a.cmd == "wait-agents":
+        end = time.time() + a.timeout
+        while time.time() < end:
+            _, fleet = call("GET", "/api/agents")
+            on = [h for h in fleet or [] if h.get("online")]
+            if len(on) >= a.n:
+                for h in on:
+                    print(h["hostname"], h["group"], h["platform"])
+                return
+            time.sleep(5)
+        sys.exit(f"moins de {a.n} agent(s) en ligne")
     elif a.cmd == "netdev-add":
         code, r = call("POST", "/api/netdevices", json.loads(pathlib.Path(a.file).read_text(encoding="utf-8")))
         if code != 200:

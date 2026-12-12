@@ -1,0 +1,87 @@
+# SENTINEL-AGENTIC-FIM — recette Kubernetes : agent natif en DaemonSet sur un
+# vrai cluster (kind, 2 nœuds). Manifeste généré par la console, agents joints
+# sur chaque nœud, pod statique déposé par un pod (règle critique), écriture
+# d'un pod attribuée au pod (espace de noms, nom, conteneur, image).
+name: e2e-kubernetes
+on:
+  workflow_dispatch:
+  push: { branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Cluster kind (plan de contrôle + nœud de travail)
+        run: |
+          curl -fsSLo /tmp/kind https://github.com/kubernetes-sigs/kind/releases/download/v0.24.0/kind-linux-amd64 && sudo install -m 0755 /tmp/kind /usr/local/bin/kind
+          mkdir -p /tmp/k8s-data
+          cat > /tmp/kind.yaml <<'EOF2'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+              extraMounts: [{ hostPath: /tmp/k8s-data, containerPath: /srv/bank-data }]
+            - role: worker
+          EOF2
+          kind create cluster --config /tmp/kind.yaml --wait 180s
+          GW=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | tr ' ' '\n' | grep -m1 '^[0-9.]*$')
+          echo "GW=$GW" >> "$GITHUB_ENV"; echo "passerelle du réseau kind : $GW"
+          kubectl get nodes -o wide
+      - name: Serveur et image de l'agent
+        run: |
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server && CGO_ENABLED=0 go build -trimpath -o ../deploy/kubernetes/sentinel-fim-agent ./cmd/sentinel-fim-agent)
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host "localhost,127.0.0.1,$GW" > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+          docker build -q -t sentinel-fim-agent:e2e deploy/kubernetes
+          kind load docker-image sentinel-fim-agent:e2e
+      - name: Manifeste de la console, DaemonSet, agents joints sur chaque nœud
+        run: |
+          python3 tools/e2e/safctl.py secret-create kubernetes
+          echo '{"paths": [{"path": "/srv/bank-data/%%", "category": "Données applicatives (hostPath)", "criticality": 4}]}' > /tmp/p.json
+          python3 tools/e2e/safctl.py profile-merge prf_kubernetes_node /tmp/p.json
+          python3 tools/e2e/safctl.py k8s-manifest kubernetes sentinel-fim-agent:e2e "$GW:8443" /tmp/agent.yaml
+          grep -q 'kind: DaemonSet' /tmp/agent.yaml
+          kubectl apply -f /tmp/agent.yaml
+          kubectl -n sentinel-fim rollout status ds/sentinel-fim-agent --timeout=180s
+          python3 tools/e2e/safctl.py wait-agents 2 --timeout 240 || { kubectl -n sentinel-fim logs ds/sentinel-fim-agent --tail=40; exit 1; }
+          sleep 60   # scope of the kubernetes profile, learning of the node files
+      - name: Pod malveillant — pod statique déposé et données modifiées, attribuées au pod
+        run: |
+          cat <<'EOF2' | kubectl apply -f -
+          apiVersion: v1
+          kind: Pod
+          metadata: { name: evil, namespace: default }
+          spec:
+            nodeSelector: { node-role.kubernetes.io/control-plane: "" }
+            tolerations: [{ operator: Exists }]
+            restartPolicy: Never
+            containers:
+              - name: writer
+                image: busybox:1.36
+                command: ["sh", "-c", "sleep 15; printf 'apiVersion: v1\\nkind: Pod\\nmetadata: {name: backdoor}\\n' > /manifests/backdoor.yaml; for i in 1 2 3 4 5 6; do echo \"iban=FR76$i\" >> /data/virements.csv; sleep 10; done; sleep 600"]
+                volumeMounts: [{ name: m, mountPath: /manifests }, { name: d, mountPath: /data }]
+            volumes:
+              - { name: m, hostPath: { path: /etc/kubernetes/manifests } }
+              - { name: d, hostPath: { path: /srv/bank-data } }
+          EOF2
+          kubectl wait --for=condition=Ready pod/evil --timeout=120s
+          python3 tools/e2e/safctl.py wait-event --q /etc/kubernetes/manifests/backdoor.yaml --timeout 180 | tee /tmp/static.log
+          grep -q '"severity": "critical"' /tmp/static.log
+          python3 tools/e2e/safctl.py wait-event --q /srv/bank-data/virements.csv --need-process --contains pod=evil --timeout 180 | tee /tmp/pod.log
+          grep -q '"namespace": "default"' /tmp/pod.log
+          grep -q '"container": "writer"' /tmp/pod.log
+          grep -q 'busybox' /tmp/pod.log
+      - name: Journaux
+        if: failure()
+        run: |
+          kubectl -n sentinel-fim logs ds/sentinel-fim-agent --tail=60 || true
+          docker exec kind-control-plane tail -40 /var/lib/sentinel-fim-k8s/agent.log || true
+          tail -40 /tmp/server.log

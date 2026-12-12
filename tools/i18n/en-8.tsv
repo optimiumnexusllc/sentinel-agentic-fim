@@ -118,3 +118,24 @@ suspendue	suspended
 Partages réseau (NAS, SMB, NFS) : analyse toutes les (minutes)	Network shares (NAS, SMB, NFS): scan every (minutes)
 constaté par l'analyse du partage réseau (NAS)	found by the network share scan (NAS)
 Partage réseau (NAS)	Network share (NAS)
+Pod Kubernetes	Kubernetes pod
+Image	Image
+Kubernetes (DaemonSet)	Kubernetes (DaemonSet)
+Un agent par nœud, lancé dans l'espace de montage du nœud : manifestes des pods statiques, kubelet, PKI, runtime et CNI surveillés (profil « Kubernetes — nœuds », groupe kubernetes), et chaque modification attribuée au pod qui l'a faite (espace de noms, pod, conteneur, image). L'image se construit depuis deploy/kubernetes/.	One agent per node, run in the node's mount namespace: static pod manifests, kubelet, PKI, runtime and CNI monitored ("Kubernetes — nodes" profile, kubernetes group), and each change attributed to the pod that made it (namespace, pod, container, image). The image is built from deploy/kubernetes/.
+Un agent par nœud, lancé dans l'espace de montage du nœud : manifestes des pods statiques, kubelet, PKI, runtime et CNI surveillés (profil « Kubernetes — nœuds », groupe	One agent per node, run in the node's mount namespace: static pod manifests, kubelet, PKI, runtime and CNI monitored ("Kubernetes — nodes" profile, group
+), et chaque modification attribuée au pod qui l'a faite (espace de noms, pod, conteneur, image). L'image se construit depuis	), and each change attributed to the pod that made it (namespace, pod, container, image). The image is built from
+Image de l'agent	Agent image
+Manifeste à appliquer (kubectl apply -f)	Manifest to apply (kubectl apply -f)
+Réservé aux administrateurs : le manifeste contient le secret d'enrôlement.	Reserved to administrators: the manifest contains the enrolment secret.
+Kubernetes — nœuds (plan de contrôle et kubelet)	Kubernetes — nodes (control plane and kubelet)
+Manifestes des pods statiques, configuration et certificats du kubelet et du plan de contrôle, runtime de conteneurs, CNI. S'applique au groupe « kubernetes » (agent déployé en DaemonSet).	Static pod manifests, kubelet and control plane configuration and certificates, container runtime, CNI. Applies to the "kubernetes" group (agent deployed as a DaemonSet).
+Pod statique déposé sur un nœud Kubernetes	Static pod dropped on a Kubernetes node
+Un manifeste du répertoire des pods statiques est lancé par le kubelet sans passer par l'API : persistance et contournement des contrôles d'admission.	A manifest of the static pod directory is started by the kubelet without going through the API: persistence and bypass of admission controls.
+PKI ou accès au plan de contrôle Kubernetes modifiés	Kubernetes PKI or control plane access modified
+Clé, certificat ou kubeconfig du plan de contrôle : prise de contrôle du cluster possible.	Control plane key, certificate or kubeconfig: cluster takeover possible.
+Kubernetes — pods statiques	Kubernetes — static pods
+Kubernetes — accès au plan de contrôle	Kubernetes — control plane access
+Kubernetes — PKI	Kubernetes — PKI
+Kubernetes — kubelet	Kubernetes — kubelet
+Runtime de conteneurs	Container runtime
+Réseau des conteneurs (CNI)	Container network (CNI)

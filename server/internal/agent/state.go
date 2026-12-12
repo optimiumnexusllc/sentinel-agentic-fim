@@ -296,6 +296,7 @@ type procInfo struct {
 	exe, parent, cmdline, user, auid string
 	exeSHA, container, op            string
 	id                               *Identity
+	pod                              *PodInfo
 	at                               time.Time
 }
 

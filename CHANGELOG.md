@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Kubernetes** : agent natif en DaemonSet, manifeste généré par la console.
+  - Profil des nœuds : pods statiques, PKI, kubelet, runtime, CNI.
+  - Règles « pod statique déposé » et « PKI modifiée ».
+  - Chaque modification est attribuée au pod auteur (espace de noms, pod, conteneur, image ; containerd, CRI-O, Docker).
+  - Recette `e2e-kubernetes` sur un cluster kind de deux nœuds. Voir [docs/KUBERNETES.md](docs/KUBERNETES.md).
 - **Partages réseau (NAS)** : chemins sur un montage SMB/NFS (Linux) ou UNC (Windows).
   - Analyse dédiée et fréquente des racines réseau, réglable dans la politique d'agent.
   - Notification SMB en temps réel sous Windows.

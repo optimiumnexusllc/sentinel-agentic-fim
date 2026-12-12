@@ -6,12 +6,14 @@ package saf
 import (
 	"bytes"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -184,6 +186,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/secrets", a.auth(D, a.apiSecretCreate))
 	mux.HandleFunc("DELETE /api/secrets/{id}", a.auth(D, a.apiSecretRevoke))
 	mux.HandleFunc("GET /api/deploy", a.auth(A, a.apiDeploy))
+	mux.HandleFunc("GET /api/deploy/kubernetes", a.auth(D, a.apiDeployKubernetes))
 	mux.HandleFunc("GET /api/local/join", a.local(a.apiLocalJoin))
 	mux.HandleFunc("GET /api/local/agents", a.local(a.apiLocalAgents))
 	mux.HandleFunc("GET /api/local/summary", a.local(a.apiLocalSummary))
@@ -2113,6 +2116,51 @@ func (a *App) apiDeploy(w http.ResponseWriter, r *http.Request) {
 	st := a.Settings()
 	writeJSON(w, 200, map[string]any{"server": base, "ca_sha256": a.caFP, "groups": groups,
 		"itsm": map[string]string{"servicenow": base + "/api/itsm/servicenow", "jira": base + "/api/itsm/jira", "token": st.ITSMToken}})
+}
+
+// apiDeployKubernetes renders the DaemonSet of a group (secret of the group,
+// pinned CA, servers). The YAML carries the enrolment secret: reserved to
+// administrators and audited.
+func (a *App) apiDeployKubernetes(w http.ResponseWriter, r *http.Request) {
+	group := nz(r.URL.Query().Get("group"), "kubernetes")
+	image := nz(r.URL.Query().Get("image"), "sentinel-fim-agent:"+Version)
+	if !regexp.MustCompile(`^[A-Za-z0-9._/:@-]{1,255}$`).MatchString(image) {
+		bad(w, "image invalide")
+		return
+	}
+	server := r.URL.Query().Get("server")
+	if server == "" {
+		host := strings.Split(a.Cfg.PublicHost, ",")[0]
+		_, port, _ := strings.Cut(a.Cfg.Listen, ":")
+		server = nz(strings.Join(a.agentServers(), ","), host+":"+nz(port, "443"))
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9_.:-]+(,[A-Za-z0-9_.:-]+)*$`).MatchString(server) {
+		bad(w, "serveur invalide")
+		return
+	}
+	a.Store.mu.RLock()
+	var sec *EnrollSecret
+	for _, s := range a.Store.Secrets {
+		if !s.Revoked && strings.EqualFold(s.Group, group) {
+			sec = s
+		}
+	}
+	a.Store.mu.RUnlock()
+	if sec == nil {
+		bad(w, "aucun secret d'enrôlement actif pour le groupe « "+group+" » (Paramètres → Secrets d'enrôlement)")
+		return
+	}
+	tpl, err := webFS.ReadFile("web/install/kubernetes.yaml")
+	if err != nil {
+		notFound(w)
+		return
+	}
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	out := strings.NewReplacer("{{SERVER_B64}}", b64(server), "{{CA_PEM_B64}}", b64(string(a.caPEM)), "{{SECRET_B64}}", b64(sec.Secret), "{{IMAGE}}", image).Replace(string(tpl))
+	a.Audit(actor(r), clientIP(r), "deploy.kubernetes", group, "manifeste DaemonSet généré (image "+image+")")
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="sentinel-fim-agent-`+group+`.yaml"`)
+	w.Write([]byte(out))
 }
 
 // ---------------------------------------------------------------- installers & downloads

@@ -62,7 +62,11 @@ func (m *segMeta) mayContain(text string) bool {
 
 // searchText is what a free-text search looks at, lower-cased.
 func searchText(e *Event) string {
-	return strings.ToLower(e.Path + " " + e.Hostname + " " + e.Process + " " + e.User + " " + e.Category + " " + e.ChangeRef + " " + strings.Join(e.Mitre, " "))
+	t := e.Path + " " + e.Hostname + " " + e.Process + " " + e.User + " " + e.Category + " " + e.ChangeRef + " " + strings.Join(e.Mitre, " ")
+	if e.Pod != nil {
+		t += " " + e.Pod.Namespace + "/" + e.Pod.Pod + " " + e.Pod.Container + " " + e.Pod.Image
+	}
+	return strings.ToLower(t)
 }
 
 func (s *Store) eventsDir() string { return filepath.Join(s.dir, "events") }

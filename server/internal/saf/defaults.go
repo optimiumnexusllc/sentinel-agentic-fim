@@ -15,7 +15,7 @@ func defaultSettings() *Settings {
 	}
 }
 
-const schemaVersion = 5
+const schemaVersion = 6
 
 // Secrets and private keys are never captured nor diffed (Wazuh "nodiff" equivalent).
 var defaultNoDiff = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/ssh/ssh_host_*_key",
@@ -84,6 +84,10 @@ func v2Rules() []*Rule {
 			RuleMatch{Path: "**#script:**", Action: "modified", Source: "web"}, "escalate", "critical", 40, "T1059.007"),
 		r("rul_pay_header", "En-tête de sécurité HTTP modifié", "Modification ou suppression d'un en-tête de sécurité d'une page de paiement (PCI DSS 11.6.1).",
 			RuleMatch{Path: "**#header:**", Source: "web"}, "escalate", "high", 25),
+		r("rul_k8s_static_pod", "Pod statique déposé sur un nœud Kubernetes", "Un manifeste du répertoire des pods statiques est lancé par le kubelet sans passer par l'API : persistance et contournement des contrôles d'admission.",
+			RuleMatch{Path: "/etc/kubernetes/manifests/**"}, "escalate", "critical", 35, "T1610", "T1053.007"),
+		r("rul_k8s_pki", "PKI ou accès au plan de contrôle Kubernetes modifiés", "Clé, certificat ou kubeconfig du plan de contrôle : prise de contrôle du cluster possible.",
+			RuleMatch{Path: "{/etc/kubernetes/pki/**,/etc/kubernetes/*.conf,/var/lib/kubelet/pki/**}"}, "escalate", "high", 25, "T1552.004"),
 		r("rul_csp_violation", "Script bloqué dans le navigateur d'un client (CSP)", "Le navigateur d'un client a signalé le chargement d'une ressource non autorisée sur une page de paiement.",
 			RuleMatch{Path: "**", Source: "csp"}, "escalate", "high", 25, "T1059.007"),
 	}
@@ -134,6 +138,19 @@ func defaultProfiles() []*Profile {
 				{"/opt/swift/%%", "SWIFT", 4}, {"/opt/bank/%%/conf/%%", "Applications bancaires", 4},
 				{"/opt/tomcat/conf/%%", "Intergiciels", 3}, {"/etc/kafka/%%", "Intergiciels", 3},
 			},
+		},
+		{
+			ID: "prf_kubernetes_node", Name: "Kubernetes — nœuds (plan de contrôle et kubelet)", Platform: "linux", Builtin: true, Enabled: true, Realtime: true,
+			Description: "Manifestes des pods statiques, configuration et certificats du kubelet et du plan de contrôle, runtime de conteneurs, CNI. S'applique au groupe « kubernetes » (agent déployé en DaemonSet).",
+			Groups:      []string{"kubernetes"}, Frameworks: []string{"pci", "dora", "iso27001"}, UpdatedAt: now, CaptureContent: true,
+			Paths: []PathSpec{
+				{"/etc/kubernetes/manifests/%%", "Kubernetes — pods statiques", 4}, {"/etc/kubernetes/%.conf", "Kubernetes — accès au plan de contrôle", 4},
+				{"/etc/kubernetes/pki/%%", "Kubernetes — PKI", 4}, {"/var/lib/kubelet/config.yaml", "Kubernetes — kubelet", 4},
+				{"/var/lib/kubelet/pki/%%", "Kubernetes — PKI", 4}, {"/etc/systemd/system/kubelet.service.d/%%", "Kubernetes — kubelet", 4},
+				{"/etc/containerd/%%", "Runtime de conteneurs", 4}, {"/etc/crio/%%", "Runtime de conteneurs", 4}, {"/etc/docker/daemon.json", "Runtime de conteneurs", 4},
+				{"/etc/cni/net.d/%%", "Réseau des conteneurs (CNI)", 3}, {"/opt/cni/bin/%%", "Réseau des conteneurs (CNI)", 4},
+			},
+			Excludes: []string{"/var/lib/kubelet/pki/kubelet-client-current.pem"},
 		},
 		{
 			ID: "prf_windows_core", Name: "Windows — socle critique (PCI DSS 11.5.2)", Platform: "windows", Builtin: true, Enabled: true,

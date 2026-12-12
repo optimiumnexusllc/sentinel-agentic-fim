@@ -182,7 +182,7 @@ func (a *Agent) ransomAlert(author Event, info RansomInfo) {
 	dir := commonDir(info.Sample)
 	ev := Event{Path: dir, Action: "ransomware", Source: "agent", Category: "Rançongiciel",
 		Process: author.Process, PID: author.PID, PPID: author.PPID, Parent: author.Parent, Cmdline: author.Cmdline,
-		User: author.User, AUID: author.AUID, ProcSHA: author.ProcSHA, Container: author.Container, Identity: author.Identity,
+		User: author.User, AUID: author.AUID, ProcSHA: author.ProcSHA, Container: author.Container, Identity: author.Identity, Pod: author.Pod,
 		Operation: "comportement de rançongiciel : " + info.Trigger, Ransom: &info,
 		Findings: []Finding{{Code: "ransomware", Severity: "critical", Detail: info.Trigger}}}
 	log.Printf("ALERTE rançongiciel : %s (programme %s, pid %d) — réponse : %s %s", info.Trigger, nz(author.Process, "inconnu"), author.PID, info.Response, info.Result)

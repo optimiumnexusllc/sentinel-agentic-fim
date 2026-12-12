@@ -247,7 +247,9 @@ func describeProcessLite(pid int64) *procInfo {
 			pi.exe = ps.name + " (terminé)"
 		}
 	}
-	pi.container = containerOf(pid)
+	if id := containerID(pid); id != "" {
+		pi.container, pi.pod = id[:12], podOf(id)
+	}
 	// loginuid: the human account behind sudo/su
 	if au := readTrim(fmt.Sprintf("/proc/%d/loginuid", pid)); au != "" && au != "4294967295" {
 		pi.auid = userName(au)
@@ -426,14 +428,21 @@ var reContainer = regexp.MustCompile(`(?:docker|cri-containerd|crio|libpod|conta
 
 // containerOf returns the container id (Docker, containerd, CRI-O, Podman).
 func containerOf(pid int64) string {
+	if id := containerID(pid); id != "" {
+		return id[:12]
+	}
+	return ""
+}
+
+// containerID returns the full container id of a process (cgroup).
+func containerID(pid int64) string {
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
 	if err != nil {
 		return ""
 	}
 	for _, l := range strings.Split(string(b), "\n") {
 		if m := reContainer.FindStringSubmatch(l); m != nil {
-			id := m[1] + m[2]
-			return id[:12]
+			return m[1] + m[2]
 		}
 	}
 	return ""

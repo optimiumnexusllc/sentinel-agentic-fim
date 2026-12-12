@@ -188,6 +188,7 @@ type Event struct {
 	ParentProc  string             `json:"parent_process,omitempty"`
 	Cmdline     string             `json:"cmdline,omitempty"`
 	Container   string             `json:"container,omitempty"`
+	Pod         *PodInfo           `json:"pod,omitempty"`            // Kubernetes / container context of the writer
 	ProcessSHA  string             `json:"process_sha256,omitempty"` // fingerprint of the writing executable
 	Identity    *UserIdentity      `json:"identity,omitempty"`       // account and logon session of the author (native agent)
 	Directory   *DirectoryIdentity `json:"directory,omitempty"`      // what the corporate directory says about the author
@@ -667,4 +668,14 @@ type DirInventory struct {
 	Allowed     []string `json:"allowed"`  // name patterns allowed (glob); empty = only the required files
 	Required    []string `json:"required"` // names that must be present
 	Description string   `json:"description,omitempty"`
+}
+
+// PodInfo is the container / Kubernetes context of the writer of a file.
+type PodInfo struct {
+	Runtime   string `json:"runtime"`
+	Pod       string `json:"pod,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
+	Container string `json:"container,omitempty"`
+	Image     string `json:"image,omitempty"`
+	UID       string `json:"uid,omitempty"`
 }
