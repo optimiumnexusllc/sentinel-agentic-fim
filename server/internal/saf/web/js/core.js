@@ -287,6 +287,10 @@ SAF.nav = [
 ];
 
 SAF.go = (h) => (location.hash = h);
+// tenant accounts (MSSP): alerts, events and hosts of their groups only
+SAF.TENANT_PAGES = new Set(["alertes", "evenements", "parc"]);
+SAF.tenant = () => ((SAF.state.me && SAF.state.me.scope) || []).length > 0;
+SAF.navAllowed = (n) => !n.id ? !SAF.tenant() || n.sect === "Opérations" : !SAF.tenant() || SAF.TENANT_PAGES.has(n.id);
 SAF.route = function () {
   if (!SAF.state.me) return;
   if (SAF._lastHash !== location.hash && $("#modal-root")) $("#modal-root").innerHTML = ""; // a drawer or dialog never outlives its page
@@ -294,7 +298,8 @@ SAF.route = function () {
   const [route, query] = location.hash.replace(/^#\/?/, "").split("?");
   SAF.routeQuery = new URLSearchParams(query || "");
   const [id, ...rest] = route.split("/");
-  const page = SAF.pages[id] ? id : "dashboard";
+  let page = SAF.pages[id] ? id : SAF.tenant() ? "alertes" : "dashboard";
+  if (SAF.tenant() && !SAF.TENANT_PAGES.has(page)) page = "alertes";
   const item = SAF.nav.find((n) => n.id === page) || {};
   $$(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.id === page));
   $("#ptitle").textContent = item.label || "";
@@ -316,7 +321,7 @@ SAF.renderShell = function () {
   const me = SAF.state.me,
     b = SAF.state.brand;
   const nav = SAF.nav
-    .filter((n) => !n.role || SAF.can(n.role))
+    .filter((n) => (!n.role || SAF.can(n.role)) && SAF.navAllowed(n))
     .map((n) => (n.sect ? `<div class="sect">${esc(n.sect)}</div>` : `<a href="#/${n.id}" data-id="${n.id}" title="${esc(n.label)}">${SAF.icon[n.icon]}<span class="lbl">${esc(n.label)}</span>${n.badge ? `<span class="badge" id="nav-badge" hidden></span>` : ""}${n.badge2 ? `<span class="badge" id="nav-badge2" style="background:var(--sec);box-shadow:0 0 12px rgba(var(--sec-rgb),.6)" hidden></span>` : ""}</a>`))
     .join("");
   const initials = ((me.name || me.username).match(/\p{L}+/gu) || ["?"]).map((x) => x[0]).join("").slice(0, 2).toUpperCase();
@@ -427,7 +432,7 @@ SAF.palette = async function () {
   let sel = 0, items = [];
   const draw = () => {
     const q = input.value.toLowerCase().trim();
-    const pages = SAF.nav.filter((n) => n.id && (!n.role || SAF.can(n.role))).map((n) => ({ ic: n.icon, t: n.label, s: "Page", h: `#/${n.id}` }));
+    const pages = SAF.nav.filter((n) => n.id && (!n.role || SAF.can(n.role)) && SAF.navAllowed(n)).map((n) => ({ ic: n.icon, t: n.label, s: "Page", h: `#/${n.id}` }));
     const hs = hosts.map((h) => ({ ic: "hosts", t: h.hostname, s: `${h.group} · ${h.platform}`, h: `#/parc/${h.id}` }));
     const as = alerts.map((a) => ({ ic: "alert", t: `#${a.seq} ${a.title}`, s: `${a.hostname} · ${a.path}`, h: `#/alertes/${a.id}` }));
     items = [...pages, ...as, ...hs].filter((i) => !q || (i.t + " " + i.s).toLowerCase().includes(q)).slice(0, 40);

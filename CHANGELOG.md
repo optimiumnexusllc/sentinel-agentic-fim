@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Mandants (MSSP)** ([détails](docs/MANDANTS.md)) : un compte limité à des groupes d'hôtes ne voit que leurs alertes, événements et hôtes. Toute autre fonction lui est refusée par défaut, et un objet d'un autre mandant répond 404. Un test vérifie chaque route de l'API.
 - **Tenue en charge à 10 000 agents** ([détails](docs/PERFORMANCE.md)) : générateur `sentinel-fim-load` et recette `perf`. Le moteur est 7 fois plus rapide grâce aux index d'événements, d'alertes, de requêtes et de captures, aux références groupées et à un journal allégé. Mesure de référence : 0 erreur, p99 de 1,09 s.
 - **Analyses de sécurité en intégration continue** : govulncheck, staticcheck, OWASP ZAP (analyse de base de la console).
 - **Attestation TPM 2.0 et IMA** ([détails](docs/ATTESTATION.md)) : citation des registres de démarrage et IMA avec un nonce du serveur, signée par une clé d'attestation épinglée. Le journal IMA est rejoué sur le PCR 10. Alertes : citation invalide, journal altéré, programme malveillant exécuté, clé changée, chaîne de démarrage modifiée. Vérification en bibliothèque standard, testée contre swtpm.

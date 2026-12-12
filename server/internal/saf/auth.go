@@ -182,6 +182,11 @@ func (a *App) auth(minRole string, h http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, 403, map[string]any{"error": "droits insuffisants"})
 			return
 		}
+		if len(u.Scope) > 0 && !scopedRoutes[r.Pattern] {
+			// tenant accounts: default deny outside the routes that filter by tenant
+			writeJSON(w, 403, map[string]any{"error": "fonction hors du périmètre de votre mandant"})
+			return
+		}
 		ctx := context.WithValue(r.Context(), ctxKey{}, u)
 		h(w, r.WithContext(context.WithValue(ctx, sessKey{}, se)))
 	}

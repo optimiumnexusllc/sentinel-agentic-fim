@@ -80,7 +80,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/dashboard", a.auth(R, a.apiDashboard))
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
-	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.inScope("event", a.apiEvent)))
 	mux.HandleFunc("POST /api/hosts/{id}/attest", a.auth(A, a.apiAttest))
 	mux.HandleFunc("POST /api/hosts/{id}/attest/repin", a.auth(D, a.apiAttestRepin))
 	mux.HandleFunc("GET /api/events/{id}/rollback", a.auth(R, a.apiRollbackPlan))
@@ -119,17 +119,17 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/storage", a.auth(R, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Store.Stats()) }))
 
 	mux.HandleFunc("GET /api/alerts", a.auth(R, a.apiAlerts))
-	mux.HandleFunc("GET /api/alerts/{id}", a.auth(R, a.apiAlert))
-	mux.HandleFunc("POST /api/alerts/{id}/status", a.auth(A, a.apiAlertStatus))
-	mux.HandleFunc("POST /api/alerts/{id}/assign", a.auth(A, a.apiAlertAssign))
-	mux.HandleFunc("POST /api/alerts/{id}/note", a.auth(A, a.apiAlertNote))
+	mux.HandleFunc("GET /api/alerts/{id}", a.auth(R, a.inScope("alert", a.apiAlert)))
+	mux.HandleFunc("POST /api/alerts/{id}/status", a.auth(A, a.inScope("alert", a.apiAlertStatus)))
+	mux.HandleFunc("POST /api/alerts/{id}/assign", a.auth(A, a.inScope("alert", a.apiAlertAssign)))
+	mux.HandleFunc("POST /api/alerts/{id}/note", a.auth(A, a.inScope("alert", a.apiAlertNote)))
 	mux.HandleFunc("POST /api/alerts/{id}/reanalyze", a.auth(A, a.apiAlertReanalyze))
 	mux.HandleFunc("POST /api/alerts/{id}/investigate", a.auth(A, a.apiAlertInvestigate))
 	mux.HandleFunc("POST /api/alerts/{id}/collect", a.auth(A, a.apiAlertCollect))
 	mux.HandleFunc("POST /api/alerts/bulk", a.auth(A, a.apiAlertsBulk))
 
 	mux.HandleFunc("GET /api/hosts", a.auth(R, a.apiHosts))
-	mux.HandleFunc("GET /api/hosts/{id}", a.auth(R, a.apiHost))
+	mux.HandleFunc("GET /api/hosts/{id}", a.auth(R, a.inScope("host", a.apiHost)))
 	mux.HandleFunc("PUT /api/hosts/{id}", a.auth(D, a.apiHostUpdate))
 	mux.HandleFunc("DELETE /api/hosts/{id}", a.auth(D, a.apiHostDelete))
 	mux.HandleFunc("GET /api/hosts/{id}/policy", a.auth(R, a.apiHostPolicy))
@@ -603,7 +603,11 @@ func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
 	if from.IsZero() {
 		from = since
 	}
+	scope := userScope(r)
 	out := a.Store.Search(EventQuery{From: from, To: to, HostID: host, Action: act, Text: text, Limit: limit, Filter: func(e *Event) bool {
+		if !scope.has(e.Group) {
+			return false
+		}
 		if host != "" && e.HostID != host {
 			return false
 		}
@@ -659,9 +663,13 @@ func (a *App) apiEvent(w http.ResponseWriter, r *http.Request) {
 func (a *App) apiAlerts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	st, sev, text, host := q.Get("status"), q.Get("severity"), strings.ToLower(q.Get("q")), q.Get("host")
+	scope := userScope(r)
 	a.Store.mu.RLock()
 	out := []*Alert{}
 	for _, al := range a.Store.Alerts {
+		if !scope.has(al.Group) {
+			continue
+		}
 		if st == "open" && !(al.Status == "new" || al.Status == "acknowledged" || al.Status == "investigating") {
 			continue
 		}
@@ -929,7 +937,11 @@ func (a *App) apiHosts(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := []hv{}
+	scope := userScope(r)
 	for _, h := range a.Store.Hosts {
+		if !scope.has(h.Group) {
+			continue
+		}
 		out = append(out, hv{viewHost(h), hostOnline(h) || time.Since(h.RealtimeLastSeen) < 3*time.Minute, open[h.ID], bsl[h.ID]})
 	}
 	a.Store.mu.RUnlock()
@@ -1996,7 +2008,8 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 		SSO                                   bool `json:"sso"` // pre-provisioned federated account (no password)
 		MFAReset                              bool `json:"mfa_reset"`
 		Unlock                                bool `json:"unlock"`
-		BreakGlass                            bool `json:"break_glass"`
+		BreakGlass                            bool     `json:"break_glass"`
+		Scope                                 []string `json:"scope"` // tenant: groups of hosts the account may see ("" = all)
 	}
 	if readJSON(r, &req) != nil {
 		bad(w, "requête invalide")
@@ -2004,6 +2017,11 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if roleRank[req.Role] == 0 {
 		bad(w, "rôle invalide")
+		return
+	}
+	req.Scope = cleanScope(req.Scope)
+	if len(req.Scope) > 0 && req.Role == "admin" {
+		bad(w, "un compte limité à un mandant ne peut pas être administrateur de la plateforme")
 		return
 	}
 	id := r.PathValue("id")
@@ -2053,6 +2071,10 @@ func (a *App) apiUserSave(w http.ResponseWriter, r *http.Request) {
 			bad(w, err.Error())
 			return
 		}
+	}
+	if strings.Join(req.Scope, ",") != strings.Join(u.Scope, ",") {
+		a.Audit(actor(r), clientIP(r), "user.scope", nz(u.Username, req.Username), nz(strings.Join(req.Scope, ", "), "tous les mandants"))
+		u.Scope = req.Scope
 	}
 	if req.BreakGlass != u.BreakGlass {
 		if req.BreakGlass && u.PassHash == "" && req.Password == "" {

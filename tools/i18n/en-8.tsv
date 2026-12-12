@@ -327,3 +327,6 @@ ALTÉRÉ : ne correspond pas au PCR 10	ALTERED: does not match PCR 10
 mesure(s)	measurement(s)
 inconnue(s)	unknown
 malveillante(s)	malicious
+Mandant (MSSP) : groupes d'hôtes visibles, séparés par des virgules (vide : tous)	Tenant (MSSP): visible host groups, comma-separated (empty: all)
+Un compte de mandant ne voit que les alertes, événements et hôtes de ses groupes ; toute autre fonction lui est refusée. Rôle administrateur exclu.	A tenant account sees only the alerts, events and hosts of its groups; every other function is refused. Administrator role excluded.
+mandant :	tenant:

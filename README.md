@@ -231,6 +231,7 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Surveillance des lectures** : toute lecture d'un fichier sensible (empreintes de mots de passe, clés privées, exports de cartes) est signalée avec le programme et le compte, sous Linux comme sous Windows.
 - **Intégrité des bases de données** : catalogues PostgreSQL, MySQL, SQL Server et Oracle (procédures, déclencheurs, rôles, privilèges), avec la différence du code ([détails](docs/BASES-DE-DONNEES.md)).
 - **Console en français et en anglais** : choix par utilisateur (menu du compte, page de connexion ou `?lang=en`), réponses de l'IA dans la langue réglée.
+- **Mandants (MSSP)** : une plateforme pour plusieurs banques. Les comptes sont cloisonnés par groupes d'hôtes, avec refus par défaut, et chaque route de l'API est vérifiée en CI ([détails](docs/MANDANTS.md)).
 - **Attestation TPM 2.0 et IMA** : le TPM de l'hôte certifie la chaîne de démarrage et tout ce que le noyau a exécuté. Un journal altéré, un bootkit ou un programme malveillant exécuté sont détectés, même avec un noyau compromis ([détails](docs/ATTESTATION.md)).
 - **Serveur MCP** : votre assistant IA (Claude, copilote interne) interroge la plateforme par le Model Context Protocol. Les outils sont en lecture seule, les jetons révocables et chaque appel est audité ([détails](docs/MCP.md)).
 - **Réduction du bruit apprise, sous gouvernance** : les habitudes de vos serveurs sont apprises puis proposées. Elles n'abaissent le risque qu'après approbation d'un analyste, et un incident confirmé les retire ([détails](docs/BRUIT.md)).
