@@ -298,3 +298,32 @@ jamais utilisé	never used
 jusqu'au	until
 Copiez ce jeton maintenant : il ne sera plus affiché.	Copy this token now: it will not be shown again.
 appel(s)	call(s)
+Attestation TPM	TPM attestation
+Attestation TPM des agents Linux toutes les (heures, 0 : à la demande)	TPM attestation of Linux agents every (hours, 0: on demand)
+Attestation TPM et mesures IMA	TPM attestation and IMA measurements
+Attestation demandée	Attestation requested
+Attester maintenant	Attest now
+Aucune attestation : TPM 2.0 et tpm2-tools requis sur l'hôte. « Attester maintenant » envoie un nonce à l'agent, qui renvoie une citation signée par la clé d'attestation de son TPM et le journal des mesures IMA du noyau.	No attestation: TPM 2.0 and tpm2-tools required on the host. "Attest now" sends a nonce to the agent, which returns a quote signed by its TPM's attestation key and the kernel's IMA measurement log.
+Chaîne de démarrage	Boot chain
+Citation vérifiée	Quote verified
+Clé oubliée : la prochaine attestation l'épingle	Key forgotten: the next attestation pins it
+Exécuté (malveillant)	Executed (malicious)
+IMA inactif sur l'hôte	IMA inactive on the host
+Journal IMA	IMA log
+L'agent répond à sa prochaine synchronisation (≤ 60 s).	The agent answers at its next synchronisation (≤ 60 s).
+PCR 0 à 7	PCR 0 to 7
+Programmes mesurés sans provenance connue (	Measured programs without known provenance (
+Retour arrière d'un fichier	File rollback
+Réépingler la clé	Re-pin the key
+Réépingler la clé d'attestation	Re-pin the attestation key
+de provenance connue ·	of known provenance ·
+inchangée	unchanged
+modifiée :	modified:
+non vérifiable (banque SHA-1 inactive)	unverifiable (SHA-1 bank inactive)
+rejoué, conforme au PCR 10	replayed, matches PCR 10
+· clé d'attestation	· attestation key
+À faire uniquement si l'équipe système confirme un remplacement de carte mère ou une remise à zéro du TPM.	Only if the system team confirms a motherboard replacement or a TPM reset.
+ALTÉRÉ : ne correspond pas au PCR 10	ALTERED: does not match PCR 10
+mesure(s)	measurement(s)
+inconnue(s)	unknown
+malveillante(s)	malicious

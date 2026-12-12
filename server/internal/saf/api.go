@@ -81,6 +81,8 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("POST /api/hosts/{id}/attest", a.auth(A, a.apiAttest))
+	mux.HandleFunc("POST /api/hosts/{id}/attest/repin", a.auth(D, a.apiAttestRepin))
 	mux.HandleFunc("GET /api/events/{id}/rollback", a.auth(R, a.apiRollbackPlan))
 	mux.HandleFunc("POST /api/events/{id}/rollback", a.auth(D, a.apiRollback))
 	mux.HandleFunc("POST /mcp", a.mcpHandler) // Model Context Protocol (token, not session)
@@ -1830,6 +1832,10 @@ func (a *App) apiSettingsSave(w http.ResponseWriter, r *http.Request) {
 		st.LLMKey = cur.LLMKey
 	} else if st.LLMKey != "" {
 		st.LLMKey = a.seal(st.LLMKey)
+	}
+	if st.AttestHours < 0 || st.AttestHours > 168 {
+		bad(w, "attestation TPM : entre 0 et 168 heures")
+		return
 	}
 	if err := validSigstoreSettings(&st); err != nil {
 		bad(w, err.Error())

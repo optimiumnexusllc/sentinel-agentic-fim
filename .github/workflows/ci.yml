@@ -19,6 +19,8 @@ jobs:
           # Ubuntu 24.04 forbids unprivileged user namespaces: allow them so that
           # Chromium runs with its sandbox (never --no-sandbox in the tests)
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # software TPM: the TPM 2.0 attestation tests run against swtpm and tpm2-tools
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q swtpm swtpm-tools tpm2-tools >/dev/null
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/
           GOOS=linux GOARCH=arm64 go vet ./internal/agent/ ./cmd/sentinel-fim-agent/

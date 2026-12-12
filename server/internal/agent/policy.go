@@ -60,7 +60,7 @@ type Policy struct {
 // Command is a remote action, signed with the policy.
 type Command struct {
 	ID      string            `json:"id"`
-	Kind    string            `json:"kind"` // scan | diagnostics | assess | upgrade | restart | restore_audit | unprotect | rollback
+	Kind    string            `json:"kind"` // scan | diagnostics | assess | upgrade | restart | restore_audit | unprotect | rollback | attest
 	Args    map[string]string `json:"args,omitempty"`
 	Issued  int64             `json:"issued"`
 	Expires int64             `json:"expires"`
@@ -222,6 +222,16 @@ func (a *Agent) runCommand(ctx context.Context, c Command) {
 			writeFileAtomic(filepath.Join(a.cfg.DataDir, "unprotected"), []byte(a.unprotectToken(a.Policy().Version)), 0o600)
 		}
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "protection contre l'arrêt levée"))
+	case "attest":
+		row, err := a.attest(ctx, c.Args["nonce"])
+		if err == nil {
+			row["command"] = c.ID
+			if err = a.sendResults(ctx, []osqResult{{Name: "saf_attest", HostIdentifier: a.hostID, UnixTime: time.Now().Unix(), Snapshot: []map[string]any{row}}}); err == nil {
+				a.ackCommand(ctx, c, "done", fmt.Sprintf("citation TPM envoyée (%v)", row["selection"]))
+				break
+			}
+		}
+		a.ackCommand(ctx, c, "error", err.Error())
 	case "rollback":
 		detail, err := a.rollback(c)
 		a.ackCommand(ctx, c, statusOf(err), errText(err, detail)) // the write itself is reported by the watcher

@@ -5,6 +5,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Attestation TPM 2.0 et IMA** ([détails](docs/ATTESTATION.md)) : citation des registres de démarrage et IMA avec un nonce du serveur, signée par une clé d'attestation épinglée. Le journal IMA est rejoué sur le PCR 10. Alertes : citation invalide, journal altéré, programme malveillant exécuté, clé changée, chaîne de démarrage modifiée. Vérification en bibliothèque standard, testée contre swtpm.
 - **Serveur MCP** ([détails](docs/MCP.md)) : un assistant IA interroge la plateforme par le Model Context Protocol (événements, alertes, hôtes, historiques, campagnes, intégrité de l'archive ; notes d'alerte avec le rôle analyste). Jetons révocables stockés en empreinte, appels audités, pont stdio `sentinel-fim-mcp` avec épinglage de l'autorité.
 - **Réduction du bruit apprise** ([détails](docs/BRUIT.md)) : les changements récurrents et bénins (même chemin normalisé, même programme, même action) sont appris puis proposés. Après approbation d'un analyste, avec le principe des quatre yeux, ils abaissent le risque de 20 points ; jamais pour un interpréteur, une suppression critique, une empreinte malveillante ou un constat élevé. Un incident confirmé retire l'habitude.
 - **Retour arrière universel** ([détails](docs/RETOUR-ARRIERE.md)) : depuis un événement, la version précédente est restaurée (fichier modifié ou supprimé), ou le fichier créé est mis en quarantaine.

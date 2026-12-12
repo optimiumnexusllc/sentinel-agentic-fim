@@ -1,6 +1,29 @@
 /* SENTINEL-AGENTIC-FIM — fleet, changes, baselines, live query, compliance. © Optimium Nexus LLC. */
 "use strict";
 (function () {
+  const tpmPanel = (h) => {
+    if (h.platform !== "linux" || h.agent_kind !== "native") return "";
+    const t = h.attestation;
+    const RP = { ok: ["resolved", "rejoué, conforme au PCR 10"], mismatch: ["new", "ALTÉRÉ : ne correspond pas au PCR 10"], unverifiable: ["acknowledged", "non vérifiable (banque SHA-1 inactive)"], absent: ["false_positive", "IMA inactif sur l'hôte"] };
+    const body = !t ? `<p class="hint" style="margin:0">Aucune attestation : TPM 2.0 et tpm2-tools requis sur l'hôte. « Attester maintenant » envoie un nonce à l'agent, qui renvoie une citation signée par la clé d'attestation de son TPM et le journal des mesures IMA du noyau.</p>` :
+      `<dl class="kv"><dt>Résultat</dt><dd><span class="st ${t.status === "ok" ? "resolved" : "new"}">${t.status === "ok" ? "Citation vérifiée" : "Échec"}</span> <span class="muted">${esc(t.detail)} · ${SAF.fmtDate(t.at)}</span></dd>
+        <dt>TPM</dt><dd>${esc(t.tpm || "—")} · clé d'attestation <span class="mono">${esc(t.ak_fingerprint || "—")}</span></dd>
+        <dt>Chaîne de démarrage</dt><dd>${(t.boot_changed || []).length ? `<span class="st new">modifiée : ${esc(t.boot_changed.join(", "))}</span>` : `<span class="st resolved">inchangée</span>`} <span class="muted">PCR 0 à 7</span></dd>
+        <dt>Journal IMA</dt><dd><span class="st ${(RP[t.ima_replay] || RP.absent)[0]}">${(RP[t.ima_replay] || RP.absent)[1]}</span> <span class="muted">${t.ima_entries} mesure(s) · ${t.ima_known} de provenance connue · ${(t.ima_unknown || []).length} inconnue(s)${(t.ima_malicious || []).length ? ` · <b style="color:var(--crit)">${t.ima_malicious.length} malveillante(s)</b>` : ""}</span></dd></dl>
+        ${(t.ima_malicious || []).length ? SAF.table([{ h: "Exécuté (malveillant)", f: (x) => `<span class="mono">${esc(x.path)}</span>` }, { h: "Référence", f: (x) => esc(x.label) }], t.ima_malicious) : ""}
+        ${(t.ima_unknown || []).length ? `<details class="mt"><summary class="muted">Programmes mesurés sans provenance connue (${t.ima_unknown.length})</summary>${SAF.table([{ h: "Chemin", f: (x) => `<span class="mono" style="font-size:12px">${esc(x.path)}</span>` }, { h: "SHA-256", f: (x) => `<span class="mono muted" style="font-size:11px">${esc(x.sha256.slice(0, 16))}…</span>` }], t.ima_unknown, { max: 200 })}</details>` : ""}`;
+    return `<div class="panel mb"><div class="hd"><h3>Attestation TPM et mesures IMA</h3><div class="sp">${SAF.can("analyst") ? `<button class="btn sm" data-attest="${esc(h.id)}">${icon.shield} Attester maintenant</button>` : ""}${SAF.can("admin") && t && t.status !== "ok" ? ` <button class="btn sm" data-tpmrepin="${esc(h.id)}">Réépingler la clé</button>` : ""}</div></div><div class="bd">${body}</div></div>`;
+  };
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-attest],[data-tpmrepin]");
+    if (!b || !b.closest(".page")) return;
+    try {
+      if (b.dataset.attest) { await SAF.post(`/api/hosts/${b.dataset.attest}/attest`); SAF.toast("Attestation demandée", "L'agent répond à sa prochaine synchronisation (≤ 60 s).", "ok"); }
+      else if (await SAF.confirm("Réépingler la clé d'attestation", "À faire uniquement si l'équipe système confirme un remplacement de carte mère ou une remise à zéro du TPM.", "Réépingler")) {
+        const r = await SAF.post(`/api/hosts/${b.dataset.tpmrepin}/attest/repin`); SAF.toast(r && r.approval_required ? "Soumis à approbation" : "Clé oubliée : la prochaine attestation l'épingle", "", "ok");
+      }
+    } catch (e) { SAF.err(e); }
+  });
   const { esc, $, $$, icon } = SAF;
   const crit = (n) => `<span title="Criticité ${n}/4" style="letter-spacing:2px;color:${n >= 4 ? "var(--crit)" : n >= 3 ? "var(--hi)" : "var(--pri)"}">${"●".repeat(n || 0)}<span class="muted">${"●".repeat(4 - (n || 0))}</span></span>`;
 
@@ -73,9 +96,9 @@
         const st = h.agent_status || {};
         const ago = h.agent_status_at && !h.agent_status_at.startsWith("0001") ? SAF.ago(h.agent_status_at) : "jamais";
         const mb = (b) => (b ? (b / 1048576).toFixed(0) + " Mo" : "—");
-        const CMD = { scan: ["Analyse d'intégrité complète", "analyst"], diagnostics: ["Diagnostic", "analyst"], restart: ["Redémarrer l'agent", "admin"], upgrade: ["Mettre à jour (binaire signé)", "admin"], unprotect: ["Lever la protection contre l'arrêt", "admin"], restore_audit: ["Retirer l'audit Windows ajouté", "admin"] };
+        const CMD = { attest: ["Attestation TPM", "analyst"], rollback: ["Retour arrière d'un fichier", "admin"], scan: ["Analyse d'intégrité complète", "analyst"], diagnostics: ["Diagnostic", "analyst"], restart: ["Redémarrer l'agent", "admin"], upgrade: ["Mettre à jour (binaire signé)", "admin"], unprotect: ["Lever la protection contre l'arrêt", "admin"], restore_audit: ["Retirer l'audit Windows ajouté", "admin"] };
         const cmds = (h.agent_commands || []).slice().reverse();
-        return `<div class="grid g2"><div class="panel"><div class="hd"><h3>Agent natif SENTINEL</h3><span class="chip" style="margin-left:auto">télémétrie ${ago}</span></div><div class="bd"><dl class="kv">
+        return `${tpmPanel(h)}<div class="grid g2"><div class="panel"><div class="hd"><h3>Agent natif SENTINEL</h3><span class="chip" style="margin-left:auto">télémétrie ${ago}</span></div><div class="bd"><dl class="kv">
           <dt>État</dt><dd>${st.state === "running" ? `<span class="st resolved">En fonctionnement</span>` : st.state === "stopping" ? `<span class="st new">Arrêté</span>` : esc(st.state || "—")}${st.paused ? ` <span class="st acknowledged">Surveillance suspendue</span>` : ""}${st.state_tampered ? ` <span class="st new">Altération détectée</span>` : ""}</dd>
           <dt>Version</dt><dd>${esc(st.version || "—")} · ${esc(st.platform || "")}</dd><dt>Empreinte du binaire</dt><dd class="mono" style="font-size:11px">${esc((st.binary_sha256 || "").slice(0, 32))}…</dd>
           <dt>Attribution</dt><dd>${esc(st.attribution || "—")}</dd><dt>Fichiers suivis</dt><dd>${st.files ?? "—"} · ${st.watches ?? "—"} répertoire(s) surveillé(s)</dd>

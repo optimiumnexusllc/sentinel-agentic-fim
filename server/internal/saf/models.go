@@ -36,6 +36,8 @@ type Host struct {
 	AgentStatusAt      time.Time         `json:"agent_status_at,omitempty"`
 	InventoryCheckedAt time.Time         `json:"inventory_checked_at,omitempty"`
 	AgentCommands      []AgentCommand    `json:"agent_commands,omitempty"`
+	AttestAK           string            `json:"attest_ak,omitempty"`   // TPM attestation key (PEM), pinned at the first quote
+	Attestation        *HostAttestation  `json:"attestation,omitempty"` // last TPM / IMA attestation
 	AgentTamperAlerted bool              `json:"agent_tamper_alerted,omitempty"`
 	AgentLog           []AgentLogLine    `json:"agent_log,omitempty"` // agent warnings and errors (osquery status log)
 	Preflight          *preflight.Report `json:"preflight,omitempty"` // eBPF sensor readiness (relay)
@@ -543,6 +545,7 @@ type Settings struct {
 	ProvenancePaths     string                 `json:"provenance_paths,omitempty"`      // globs where binaries need a known provenance
 	TSAURL              string                 `json:"tsa_url,omitempty"`               // RFC 3161 time-stamping authority for the seals
 	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"`            // its root (PEM): tokens are then "trusted"
+	AttestHours         int                    `json:"attest_hours,omitempty"`          // TPM attestation of Linux agents every N hours (0 = on demand)
 	NoRollbackCopy      bool                   `json:"no_rollback_copy,omitempty"`      // do not keep the exact (sealed) copy of captured versions
 	ContentLanguage     string                 `json:"content_language,omitempty"`      // fr | en: texts written by the on-premise AI
 	LLMProvider         string                 `json:"llm_provider"`                    // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
