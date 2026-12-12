@@ -145,13 +145,13 @@ fetch_release() {
   local js tag name url sums
   js=$(release_json)
   [ -n "$js" ] || die "publication introuvable${VERSION:+ (v$VERSION)} : utilisez --from source ou --bundle"
-  tag=$(printf '%s' "$js" | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+  tag=$(printf '%s' "$js" | grep -m1 -o '"tag_name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/')
   VERSION=${tag#v}
   name="sentinel-agentic-fim-server-$VERSION-linux-$ARCH.tar.gz"
   # API URL of an asset: in each asset object, "url" comes before "name"
   asset_url() { printf '%s' "$js" | sed 's/[{},]/\n/g' | awk -v n="\"$1\"" '
       /"url": *"https:\/\/api\.github\.com\/repos\/[^"]*\/releases\/assets\/[0-9]+"/ { u = $0; sub(/.*"url": *"/, "", u); sub(/".*/, "", u) }
-      /"name":/ && index($0, n) > 0 && u != "" { print u; exit }'; }
+      /"name":/ && index($0, n) > 0 && u != "" && !done { print u; done = 1 }'; }
   url=$(asset_url "$name"); sums=$(asset_url SHA256SUMS)
   [ -n "$url" ] || die "paquet $name absent de la publication $tag"
   curl -fSL --retry 3 "${AUTH_HDR[@]}" -H "Accept: application/octet-stream" -o "$WORK/$name" "$url"
@@ -177,7 +177,8 @@ need_go() { # Go of go.mod, installed apart (never replaces the system's Go)
   dl="go$want.linux-$ARCH.tar.gz"
   js=$(curl -fsSL --max-time 30 "https://go.dev/dl/?mode=json&include=all") || die "go.dev injoignable : installez Go $want ou utilisez --bundle"
   # go.dev JSON, one key per line or compact: the sha256 that follows the file's name
-  sum=$(printf '%s' "$js" | sed 's/[{},]/\n/g' | awk -v f="\"$dl\"" '/"filename"/ { hit = index($0, f) > 0 } hit && /"sha256"/ { gsub(/.*"sha256": *"|".*/, ""); print; exit }')
+  # (awk reads to the end: an early exit would break the pipe under pipefail)
+  sum=$(printf '%s' "$js" | sed 's/[{},]/\n/g' | awk -v f="\"$dl\"" '/"filename"/ { hit = index($0, f) > 0 } hit && !done && /"sha256"/ { gsub(/.*"sha256": *"|".*/, ""); print; done = 1 }')
   [ -n "$sum" ] || die "Go $want introuvable sur go.dev"
   url="https://go.dev/dl/$dl"
   curl -fsSL --retry 3 -o "$WORK/$dl" "$url"
@@ -241,7 +242,7 @@ esac
 step "Installation (ou mise à jour)"
 rm -rf "$WORK/bundle"; install -d -m 0700 "$WORK/bundle"
 tar -C "$WORK/bundle" -xzf "$BUNDLE"
-INST=$(find "$WORK/bundle" -maxdepth 2 -name install.sh -type f | head -1)
+INST=$(find "$WORK/bundle" -maxdepth 2 -name install.sh -type f -print -quit)
 [ -n "$INST" ] || die "install.sh introuvable dans le paquet"
 SETUP=$(dirname "$INST")/sbin/sentinel-fim-server-setup
 if [ $CHECK = 1 ]; then "$SETUP" check "${INSTALL_ARGS[@]}"; exit $?; fi
