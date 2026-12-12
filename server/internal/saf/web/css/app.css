@@ -383,3 +383,5 @@ input.wl-color{width:42px;height:36px;padding:2px;border-radius:8px;border:1px s
 .wl .callout .btn{margin-left:8px}
 .wl-side .callout{font-size:12.5px;padding:9px 12px}
 .wl .callout{font-size:13px}
+.wl textarea.input:not(.mono){font-family:var(--sans)}
+.wl .f>span:first-child{display:block;margin-bottom:6px}

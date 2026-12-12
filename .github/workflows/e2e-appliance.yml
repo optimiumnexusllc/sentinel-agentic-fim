@@ -129,7 +129,7 @@ jobs:
           $S "grep -q 'V I G I E' /etc/issue && grep -q 'VIGIE Banque A' /etc/issue.net && grep -q '^B_PROMPT=VIGIE' /etc/sentinel-fim-server/brand.env && grep -q 'banque-a' /etc/sentinel-release"
           $S "sudo cmp /var/lib/sentinel-fim-server/branding/os/grub-background.png /boot/grub/themes/sentinel/background.png"
           $S "sudo cmp /var/lib/sentinel-fim-server/branding/os/boot-logo.png /usr/share/plymouth/themes/sentinel/logo.png"
-          $S "grep -q 'VIGIE Banque A' /boot/grub/grub.cfg && sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel/wordmark.png"
+          $S "sudo grep -q 'VIGIE Banque A' /boot/grub/grub.cfg && sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel/wordmark.png"
           $S "sudo sentinel-fim-server-setup branding status" | tee branding2.log
           grep -q "marque : banque-a" branding2.log
           # reboot with the new brand: GRUB background and boot logo of the pack on screen

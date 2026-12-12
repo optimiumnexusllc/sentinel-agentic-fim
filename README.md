@@ -84,6 +84,24 @@ Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit
 <p align="center"><img src="docs/images/appliance-grub.png" width="49%" alt="Menu GRUB SENTINEL"> <img src="docs/images/appliance-plymouth.png" width="49%" alt="Écran de démarrage SENTINEL"></p>
 <p align="center"><sub>Captures réelles de la VM de recette au redémarrage : menu GRUB, puis écran de démarrage.</sub></p>
 
+### Marque blanche complète, de la console jusqu'au démarrage
+- **Tout se règle depuis la console (Configuration → Marque blanche), avec aperçu en direct** de la console, de la connexion, du menu GRUB, de l'écran de démarrage et du terminal :
+  - identité, logos, police, couleurs, thème **sombre, clair ou automatique** ;
+  - page de connexion (mention légale à accepter) ;
+  - classification affichée, bandeau, libellés du menu, CSS ;
+  - rapports (filigrane, pied de page), notifications, SIEM (CEF), MFA ;
+  - système de l'appliance.
+- **Plusieurs marques sur un seul serveur.** Un profil est actif ; d'autres sont servis par nom d'accès (filiales, clients). Chaque enregistrement crée une révision restaurable et journalisée.
+- **Contrôlé et sûr.**
+  - Fichiers vérifiés (type réel, taille, dimensions), SVG assainis, CSS borné.
+  - Lisibilité contrôlée (WCAG 2.1).
+  - Champs verrouillés par l'éditeur.
+  - Packs de marque signés Ed25519 pour passer de la recette à la production : `sentinel-fim-server-setup brand export|import|activate`.
+- **Le système suit seul.** La marque active s'applique d'elle-même au menu GRUB, à l'écran de démarrage, aux bannières, à l'accueil et à l'invite du shell. La recette le vérifie sur les images d'un vrai redémarrage. Détail : [docs/MARQUE-BLANCHE.md](docs/MARQUE-BLANCHE.md).
+
+<p align="center"><img src="docs/images/marque-blanche.png" width="100%" alt="Éditeur de marque blanche avec aperçu en direct"></p>
+<p align="center"><sub>Éditeur de marque blanche : profil « Banque A », thème clair, page de connexion en deux panneaux, aperçu en direct.</sub></p>
+
 ### 2. Une IA qui enquête, pas un chatbot, et qui reste chez vous
 L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détails de l'alerte, profil de l'hôte, référence signée, historique du fichier, réputation, changements approuvés, alertes similaires, et vérifications exécutées en direct sur l'hôte. Il rend ensuite un verdict sourcé et des actions recommandées.
 - **Modèles ouverts sur le matériel de la banque** : Ollama, vLLM, llama.cpp ou Azure OpenAI privé. **Validé avec un vrai modèle** (Qwen 2.5 3B) : 7 outils appelés, verdict « malveillant » à 96 %, sur un simple processeur.
@@ -199,7 +217,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
-| `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
+| `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ⏳ |
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
