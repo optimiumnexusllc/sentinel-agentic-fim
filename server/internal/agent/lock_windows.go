@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"log"
 	"strings"
 	"syscall"
 )
@@ -43,7 +44,9 @@ func platformLock(p string) error {
 		} else {
 			sacl = "S:"
 		}
-		setSACL(p, insertACE(sacl, "S:", lockAuditACE)) // best effort: the lock itself is the DACL
+		if err := setSACL(p, insertACE(sacl, "S:", lockAuditACE)); err != nil { // the lock itself is the DACL
+			log.Printf("audit des tentatives bloquées sur %s : %v", p, err)
+		}
 	}
 	return nil
 }

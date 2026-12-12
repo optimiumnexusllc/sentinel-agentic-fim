@@ -314,3 +314,20 @@ func ReleaseProtections(dataDir string) error {
 	}
 	return nil
 }
+
+// relock puts the operating system locks back (after the agent rewrote the
+// audit entries of a monitored tree, which replaces those of its files).
+func (m *lockManager) relock() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.active {
+		return
+	}
+	for p, e := range m.files {
+		if e.OS {
+			if err := platformLock(p); err != nil {
+				log.Printf("verrou de %s : %v", p, err)
+			}
+		}
+	}
+}

@@ -17,10 +17,11 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 CPUQuota=25%
 MemoryMax=512M
-# Least privilege: read every file, observe writers, nothing else.
+# Least privilege: read every file, observe writers; lock (immutable
+# attribute) and restore protected files; suspend a ransomware process.
 # No filesystem namespacing (ProtectSystem/ProtectHome) on purpose: the
 # agent must see the host's real mounts to monitor and attribute changes.
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_ADMIN CAP_SYS_PTRACE
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_LINUX_IMMUTABLE CAP_KILL
 NoNewPrivileges=yes
 ProtectKernelModules=yes
 ProtectClock=yes

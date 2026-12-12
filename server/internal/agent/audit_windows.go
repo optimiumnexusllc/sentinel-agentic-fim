@@ -229,6 +229,7 @@ func startWinAudit(a *Agent, roots []string) (*winAuditor, error) {
 		if out, err := exec.Command("auditpol.exe", "/set", "/subcategory:"+fileSystemAuditGUID, "/failure:enable").CombinedOutput(); err == nil {
 			st.FailureChanged = true
 			st.save(a.cfg.DataDir)
+			log.Printf("audit « Système de fichiers » activé (échecs) pour les tentatives bloquées")
 		} else {
 			log.Printf("audit des échecs (tentatives bloquées) : %v %s", err, strings.TrimSpace(string(out)))
 		}
@@ -255,6 +256,7 @@ func (w *winAuditor) applyWhenReady(roots []string) {
 func (w *winAuditor) applyRoots(roots []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	defer w.a.locks.relock() // the failure-audit entries of locked files are put back
 	w.a.metaBusy.Add(1)
 	defer func() {
 		time.Sleep(5 * time.Second) // let the last security notifications settle

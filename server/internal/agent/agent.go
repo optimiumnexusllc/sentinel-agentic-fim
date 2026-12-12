@@ -668,8 +668,14 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 			seen[p] = true
 			cur := fileState(p, fi)
 			prev, known := a.state.Get(p)
+			// Linux: the change time also moves with extended attributes,
+			// capabilities, flags and a content rewritten with its date put
+			// back. Windows: it moves with any audit entry change (the agent's
+			// own SACLs included), so it is not used there: the DACL, owner
+			// and streams are compared directly.
+			ctimeSame := prev.CtimeNs == cur.CtimeNs || runtime.GOOS == "windows"
 			unchanged := known && prev.Size == cur.Size && prev.MtimeNs == cur.MtimeNs && prev.Mode == cur.Mode && prev.UID == cur.UID && prev.Inode == cur.Inode &&
-				prev.CtimeNs == cur.CtimeNs && prev.Link == cur.Link && prev.Streams == cur.Streams && prev.ACL == cur.ACL && prev.Owner == cur.Owner
+				ctimeSame && prev.Link == cur.Link && prev.Streams == cur.Streams && prev.ACL == cur.ACL && prev.Owner == cur.Owner
 			if unchanged && (prev.SHA256 != "" || cur.Link != "") {
 				return
 			}

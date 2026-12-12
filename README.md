@@ -62,6 +62,12 @@ Chaque changement est rattaché à son auteur : programme, empreinte SHA-256 du 
 - **Identité précise de l'auteur** : compte local, compte de domaine Active Directory, compte d'annuaire LDAP (SSSD, winbind, nslcd), compte Microsoft Entra ID, compte de service ou système, chacun reconnu comme tel. Pour chaque changement : la **session d'ouverture** (console, SSH, Bureau à distance, accès réseau SMB, tâche planifiée, service), **l'adresse et le poste d'origine** d'une session distante, le protocole d'authentification (Kerberos, NTLM), le contrôleur de domaine et **la personne réelle derrière `sudo`, `su`, `pkexec`, `doas` ou `run0`**.
 - **L'annuaire de la banque complète le tableau** : nom, fonction, service, groupes (imbriqués), groupes privilégiés. Un changement fait par un compte **désactivé, verrouillé ou expiré** dans l'annuaire, un compte de service utilisé en session interactive ou un accès réseau à un fichier critique font monter le risque.
 
+### Contrôles d'intégrité avancés et protection active
+Au-delà de l'empreinte : **ACL, propriétaire et flux de données alternatifs** (Windows), **attributs étendus, étiquette SELinux, capacités, attribut immuable, ACL POSIX** (Linux), **liens symboliques et physiques**, dates de création et de changement. L'agent en tire des constats notés et rattachés à MITRE ATT&CK : programme SUID déposé, fichier modifiable par tous, exécutable caché dans un flux, lien redirigé, `/etc/shadow` exposé par un lien physique, **horodatage falsifié**, fichier système **différent de son paquet** (dpkg/rpm), exécutable Windows **non signé ou à la signature invalide** (Authenticode, catalogues Windows).
+- **Rançongiciel** : comportement de chaque programme (contenu devenu aléatoire, extensions, notes de rançon, **fichiers leurres**), alerte consolidée et **suspension ou arrêt automatique** du programme.
+- **Protection active** : fichiers verrouillés (attribut immuable sous Linux, refus d'écriture sous Windows avec **chaque tentative bloquée attribuée** à son programme et à son compte), **restauration automatique** depuis un coffre chiffré.
+- **Inventaire des répertoires sensibles** : tout fichier inattendu ou fichier requis manquant est signalé, en temps réel et chaque jour.
+
 ### Connexion à la console par Active Directory, LDAP et LDAPS
 Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit pour le produit, **sans dépendance** : LDAPS et StartTLS (LDAP en clair refusé), autorité de certification de la banque, bascule entre plusieurs contrôleurs, **groupes imbriqués Active Directory**, correspondance groupe → rôle, création du compte à la première connexion, raisons de refus précises (compte désactivé, verrouillé, expiré, mot de passe à changer…). Un compte désactivé ou retiré de ses groupes dans l'annuaire **perd ses sessions ouvertes en moins de 10 minutes**. Le mot de passe du compte de service est chiffré au repos et toute modification qui affaiblit la configuration passe par les quatre yeux.
 
@@ -187,6 +193,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
+| `e2e-integrity` | Ubuntu 24.04, Windows Server 2022, 2025 | **Contrôles avancés provoqués pour de vrai** : verrou et restauration, tentative bloquée attribuée, SUID, capacités, flux alternatif exécutable, ACL élargie, liens, horodatage falsifié, binaire différent de son paquet, signature Authenticode, inventaire, leurre, **rançongiciel simulé suspendu** | ⏳ |
 | `e2e-directory` | Ubuntu 24.04 | **Annuaires réels** : OpenLDAP (LDAPS, StartTLS, LDAP en clair refusé) et **contrôleur de domaine Active Directory** (Samba AD DC) : groupes imbriqués, administrateurs du domaine, comptes désactivés, mauvais mot de passe, injection de filtre ; hôte rattaché par SSSD, changement fait par un compte de l'annuaire via `sudo` attribué à la personne réelle et enrichi par l'annuaire | ✅ |
 | `e2e-windows` | Windows Server 2022, 2025 | Édition osquery sous Windows : MSI officiel, installation sous Windows PowerShell 5.1, service stable, détection NTFS, désinstallation | ✅ |
 
@@ -207,6 +214,7 @@ Documentation :
 - [Architecture](docs/ARCHITECTURE.md)
 - [Agents : attribution, gestion centrale, sécurité](docs/AGENTS.md)
 - [Annuaires (AD, LDAP, LDAPS) et identification des utilisateurs](docs/ANNUAIRE-IDENTITES.md)
+- [Contrôles d'intégrité avancés et protection active](docs/INTEGRITE-AVANCEE.md)
 - [IA on-premise](docs/IA.md)
 - [Déploiement](docs/DEPLOIEMENT.md)
 - [Conformité et comparatif avec les solutions du marché](docs/CONFORMITE.md)

@@ -12,7 +12,8 @@ Deux éditions d'agent sont fournies. Elles parlent le même protocole et sont g
 | Détection temps réel | inotify (Linux), ReadDirectoryChangesW (Windows) | inotify / audit, journal USN NTFS |
 | Attribution du processus — Linux | **fanotify** (4.20+) : écritures, et depuis 5.1 **créations, suppressions, renommages et droits** (mode FID) ; exécutable et son empreinte SHA-256, PID, parent, ligne de commande, compte, compte humain derrière `sudo` (loginuid), conteneur | audit, ou eBPF via Tetragon |
 | Attribution du processus — Windows | **audit NTFS (événement 4663)** : programme, PID, parent, compte, type d'accès ; SACL fusionnée et réversible | non : le journal USN signale le changement sans son auteur (vérifié en recette) |
-| Blocage des écritures | non | oui (eBPF, si le noyau le permet) |
+| Blocage des écritures | **verrouillage de fichiers** : attribut immuable (Linux), refus d'écriture avec tentatives attribuées (Windows), restauration automatique | oui (eBPF, sélectif par programme, si le noyau le permet) |
+| Contrôles avancés | **ACL, propriétaire, flux alternatifs (Windows) ; xattr, SELinux, capacités, immuable (Linux) ; liens, horodatage falsifié, origine paquet/Authenticode, rançongiciel, leurres** | non |
 | État d'intégrité persistant | oui : empreinte précédente jointe à chaque événement | non |
 | Changements faits agent arrêté | **détectés au redémarrage** | seulement au prochain contrôle de dérive |
 | Analyse de rattrapage | horaire, débit plafonné (40 Mo/s par défaut) | non |
@@ -60,6 +61,7 @@ sentinel-fim-agent install        Windows : crée le service (démarrage auto, r
 sentinel-fim-agent uninstall      retire le service (Windows : restaure d'abord l'audit)
 sentinel-fim-agent start | stop | status
 sentinel-fim-agent audit-restore  Windows : retire uniquement les entrées d'audit ajoutées par l'agent
+sentinel-fim-agent release        lève les verrous posés par l'agent et retire les fichiers leurres (désinstallation)
 sentinel-fim-agent service        point d'entrée du service Windows
 sentinel-fim-agent version
 ```
@@ -73,6 +75,10 @@ sentinel-fim-agent version
 ## Qui est l'utilisateur : identité de l'auteur
 
 Chaque événement porte aussi le bloc `identity` : compte (local, domaine Active Directory, annuaire LDAP via SSSD/winbind/nslcd, Entra ID, service, système), SID ou UID, type de session (console, SSH, RDP, réseau, service, tâche), origine d'une session distante (adresse, poste), authentification (Kerberos, NTLM) et contrôleur, personne réelle derrière `sudo`/`su`/`pkexec`/`doas`/`run0`. Sous Windows : sujet de l'événement 4663, session LSA, événement 4624 de la session, client RDP. Sous Linux : comptes du système et de l'annuaire, session logind, environnement du processus. Détail et enrichissement par l'annuaire : [ANNUAIRE-IDENTITES.md](ANNUAIRE-IDENTITES.md).
+
+## Contrôles avancés et protection active
+
+Droits complets, attributs, liens, dates, entropie, origine des fichiers (paquet dpkg/rpm, Authenticode), détection des rançongiciels avec réponse automatique, fichiers leurres, verrouillage et restauration, inventaire des répertoires sensibles : [INTEGRITE-AVANCEE.md](INTEGRITE-AVANCEE.md).
 
 ## Gestion centrale
 
@@ -93,7 +99,7 @@ Alertes émises par la plateforme : **arrêt du service** de l'agent (hors fenê
 
 Configuration locale (`agent.json`) : `server`, `ca_file`, `secret_file`, `data_dir`, `log_file`, `proxy`, `keep_secret` ; `hash_max_mb`, `scan_mbps`, `scan_minutes` forcent localement une valeur (sinon la politique centrale s'applique).
 
-Données locales : `node_key`, `server_key`, `state.json` (scellé), `spool.jsonl` (événements en attente), `registry.json` et `audit-state.json` (Windows), `unprotected` (levée de protection scellée), `commands.log` (commandes déjà exécutées, contre le rejeu), `status.json` (dernière télémétrie, lisible localement).
+Données locales : `node_key`, `server_key`, `state.json` (scellé), `vault/` (copies de référence des fichiers verrouillés, AES-256-GCM), `locks.json`, `decoys.json`, `spool.jsonl` (événements en attente), `registry.json` et `audit-state.json` (Windows), `unprotected` (levée de protection scellée), `commands.log` (commandes déjà exécutées, contre le rejeu), `status.json` (dernière télémétrie, lisible localement).
 
 Impact : priorité CPU et E/S basses, plafond CPU 25 % et mémoire 512 Mo (systemd), hachage à débit plafonné, aucune modification d'horodatage d'accès (O_NOATIME). Sous Linux, l'installeur porte `fs.inotify.max_user_watches` à 262 144.
 
