@@ -24,6 +24,7 @@
 #   --brand-pack FICHIER [--brand-activate]   importe une marque (pack signé de la console)
 #   --deploy-hosts FICHIER [--deploy-group G] [--ssh-key F]   déploie et joint les agents par SSH
 # Divers : --check (pré-contrôles seulement)   --keep-go   -h | --help
+#   --go-download   construit avec le Go officiel exact de go.mod (ignore le Go du système)
 # Toute autre option est transmise à l'installeur (--public-host, --branding, --env-label,
 # --agent-group, --no-local-agent, --brand, --tls-cert, --tls-key, --port, --data-dir,
 # --backup-gpg, --open-firewall, --with-browser, --grub-timeout, -y…) : voir docs/DEPLOIEMENT.md.
@@ -33,7 +34,7 @@ umask 022
 REPO_DEFAULT=https://github.com/optimiumnexusllc/sentinel-agentic-fim.git
 OWNER_REPO=optimiumnexusllc/sentinel-agentic-fim
 FROM="" REPO=$REPO_DEFAULT REF=main DIR=/opt/sentinel-fim-src VERSION="" BUNDLE_FILE="" GO_VERSION=""
-BRAND_PACK="" BRAND_ACTIVATE=0 DEPLOY_HOSTS="" DEPLOY_GROUP="" SSH_KEY="" CHECK=0 KEEP_GO=0
+BRAND_PACK="" BRAND_ACTIVATE=0 DEPLOY_HOSTS="" DEPLOY_GROUP="" SSH_KEY="" CHECK=0 KEEP_GO=0 GO_DOWNLOAD=0
 INSTALL_ARGS=()
 WORK=/var/lib/sentinel-fim-deploy
 LOG=/var/log/sentinel-fim-deploy.log
@@ -72,6 +73,7 @@ while [ $# -gt 0 ]; do
     --ssh-key) SSH_KEY=$2; shift ;;
     --check) CHECK=1 ;;
     --keep-go) KEEP_GO=1 ;;
+    --go-download) GO_DOWNLOAD=1 ;;
     -h|--help) usage; exit 0 ;;
     *) INSTALL_ARGS+=("$1") ;;
   esac
@@ -165,6 +167,7 @@ need_go() { # Go of go.mod, installed apart (never replaces the system's Go)
   want=${GO_VERSION:-$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$1/server/go.mod")}
   for g in "$WORK/go/bin/go" "$(command -v go 2>/dev/null || true)"; do
     [ -n "$g" ] && [ -x "$g" ] || continue
+    [ $GO_DOWNLOAD = 1 ] && [ "$g" != "$WORK/go/bin/go" ] && continue
     have=$("$g" env GOVERSION 2>/dev/null | sed 's/^go//')
     if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | head -1)" = "$want" ]; then GO=$g; ok "Go $have"; return; fi
   done

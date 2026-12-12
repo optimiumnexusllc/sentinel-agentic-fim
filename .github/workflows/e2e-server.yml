@@ -114,13 +114,13 @@ jobs:
           sudo sh -c 'command -v go' && echo "::notice::Go présent pour root" || echo "Go absent pour root : deploy.sh doit l'installer"
       - name: Une commande — git clone, construction, installation, marque, agents
         run: |
-          # PATH minimal : Go de l'outillage du runner invisible, deploy.sh l'installe lui-même
-          sudo env PATH=/usr/sbin:/usr/bin:/sbin:/bin ./deploy.sh --repo "file://$GITHUB_WORKSPACE" --ref "$GITHUB_REF_NAME" --dir /opt/sentinel-fim-src \
+          # --go-download : le Go du runner est ignoré, deploy.sh installe le Go officiel de go.mod
+          sudo ./deploy.sh --go-download --repo "file://$GITHUB_WORKSPACE" --ref "$GITHUB_REF_NAME" --dir /opt/sentinel-fim-src \
             --public-host localhost,127.0.0.1 --no-local-agent --branding minimal --env-label RECETTE \
             --brand-pack /tmp/pack.json --brand-activate \
             --deploy-hosts /tmp/hosts --ssh-key /root/.ssh/deploy -y | tee /tmp/d1.log
           grep -q "git clone" /tmp/d1.log
-          grep -Eq "Go [0-9.]+( installé à part|$)" /tmp/d1.log
+          grep -q "installé à part" /tmp/d1.log && grep -q "Go de construction retiré" /tmp/d1.log
           grep -q "paquet sentinel-agentic-fim-server-" /tmp/d1.log
           grep -q "profil « banque-a »" /tmp/d1.log
           grep -q "1 machine(s) jointe(s), 0 en échec" /tmp/d1.log

@@ -51,6 +51,7 @@ sudo ./deploy.sh --public-host fim.banque.local --env-label PRODUCTION \
 | `--deploy-hosts F [--deploy-group G] [--ssh-key K]` | déploie et joint les agents (une cible `utilisateur@hôte[:port]` par ligne) |
 | `--check` | pré-contrôles seulement, aucune modification |
 | `--keep-go` | conserve le Go de construction (sinon retiré après usage) |
+| `--go-download` | construit avec le Go officiel exact de `go.mod`, téléchargé et vérifié (ignore le Go du système) |
 | toute autre option | transmise à l'installeur : `--public-host`, `--tls-cert`, `--tls-key`, `--port`, `--branding`, `--env-label`, `--agent-group`, `--no-local-agent`, `--brand`, `--backup-gpg`, `--open-firewall`, `--with-browser`, `-y`… |
 
 **Dépôt privé.** Passez un jeton en lecture seule par la variable `GITHUB_TOKEN`. Le jeton voyage dans un en-tête HTTP : jamais dans une URL, un argument visible dans la liste des processus ou `.git/config`.
@@ -65,7 +66,7 @@ curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
 **Recette.** La tâche `oneliner` de la recette `e2e-server` le vérifie sur une machine vierge où Go est absent pour root :
 - git clone, installation de Go, construction, installation, import et activation d'une marque, déploiement d'un agent par SSH ;
 - puis la même commande passée par `| sudo bash`, qui met à jour avec sauvegarde préalable ;
-- puis le mode hors ligne `--bundle` avec `--check`, et le refus d'un paquet invalide.
+- puis le mode hors ligne `--bundle` avec `--check`, et le refus d'un paquet invalide. Le Go du runner y est ignoré (`--go-download`) : le téléchargement et la vérification de Go sont recettés aussi.
 
 ### Installation en une commande (paquet déjà téléchargé)
 
