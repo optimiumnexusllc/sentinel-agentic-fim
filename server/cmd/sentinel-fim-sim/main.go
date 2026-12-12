@@ -286,7 +286,6 @@ func main() {
 	if *secret == "" {
 		log.Fatal("--secret requis (Console → Déploiement)")
 	}
-	rand.Seed(time.Now().UnixNano())
 	var hosts []*host
 	for i := 0; i < *nHosts; i++ {
 		h := &host{files: map[string]string{}}

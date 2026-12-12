@@ -21,13 +21,17 @@ permissions:
 env:
   SAF_PASSWORD: "E2e-Password-2026!"
 
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Serveur et agent natif
         run: |
@@ -45,7 +49,7 @@ jobs:
         run: |
           cp /tmp/server.log . || true
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null && sudo chown "$(id -u)" agent.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-integrite-linux
@@ -61,8 +65,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Agent natif et serveur
         shell: pwsh
@@ -91,7 +95,7 @@ jobs:
         run: |
           Copy-Item C:\ProgramData\SENTINEL-FIM\log\agent.log . -ErrorAction SilentlyContinue
           Copy-Item C:\saf\server.err, C:\saf\server.out . -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-integrite-${{ matrix.os }}

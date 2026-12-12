@@ -13,6 +13,10 @@ permissions:
 env:
   SAF_PASSWORD: "E2e-Password-2026!"
 
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   linux:
     strategy:
@@ -22,8 +26,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Paquets natifs et serveur
         run: |
@@ -138,7 +142,7 @@ jobs:
           sudo journalctl -u sentinel-fim-agent --no-pager | tail -100 > agent-journal.txt || true
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true; cp /tmp/server.log . || true
           sudo chown "$(id -u):$(id -g)" agent.log agent-journal.txt 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-native-${{ matrix.os }}
@@ -155,8 +159,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Agent natif et serveur
         shell: pwsh
@@ -280,7 +284,7 @@ jobs:
           $acl = Get-Acl -Audit C:\Windows\System32\drivers\etc
           $left = $acl.GetAuditRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq 'S-1-1-0' -and $_.InheritanceFlags -eq 'ContainerInherit, ObjectInherit' }
           if ($left) { throw "Entrée d'audit de l'agent laissée après désinstallation : $($acl.Sddl)" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-native-${{ matrix.os }}
@@ -296,8 +300,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Serveur et agent macOS
         run: |

@@ -288,6 +288,16 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", xfo)
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// cross-origin isolation: the console loads only its own resources.
+		// guard.js is the exception: the bank's payment pages load it from
+		// their own origin, so it must stay embeddable cross-origin.
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Embedder-Policy", "require-corp")
+		corp := "same-origin"
+		if r.URL.Path == "/guard.js" {
+			corp = "cross-origin"
+		}
+		h.Set("Cross-Origin-Resource-Policy", corp)
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors "+frame+"; base-uri 'none'; form-action 'self'")
 		if !a.Cfg.DevInsecure {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

@@ -13,6 +13,10 @@ env:
   GH_TOKEN: ${{ github.token }}   # listing of upstream release assets on failure
   OSQUERY_VERSION: "5.25.0"
   TETRAGON_VERSION: "v1.8.0"
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   e2e:
     strategy:
@@ -22,9 +26,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { submodules: recursive }
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Construire serveur, relais, collecteur
         working-directory: server
@@ -83,7 +87,7 @@ jobs:
         run: |
           sudo journalctl -u sentinel-fim-sensor -u sentinel-fim-relay -u sentinel-fim-agent --no-pager | tail -200 > journal.txt || true
           cp /tmp/server.log . || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-linux-${{ matrix.os }}

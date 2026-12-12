@@ -10,6 +10,10 @@ on:
   push: { tags: ["v*"], branches: [recette] }   # pousser sur la branche « recette » lance la recette
 permissions:
   contents: read
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   llm:
     runs-on: ubuntu-24.04
@@ -17,8 +21,8 @@ jobs:
     env:
       MODEL: ${{ github.event.inputs.model || 'qwen2.5:3b' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Ollama et modèle
         run: |
@@ -32,6 +36,6 @@ jobs:
           SAF_LLM_ENDPOINT: http://127.0.0.1:11434/v1
           SAF_LLM_MODEL: ${{ env.MODEL }}
         run: go test -count=1 -run TestAIRealModel -v ./internal/saf/ 2>&1 | tee ../llm-e2e.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: recette-ia, path: llm-e2e.txt }

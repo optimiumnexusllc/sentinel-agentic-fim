@@ -104,7 +104,7 @@ func (f *fakeDir) serve(c net.Conn) {
 		}
 		id, op := p.children[0].int(), p.children[1]
 		switch op.tag {
-		case berClassApplication | berConstructed | 0: // bind
+		case berClassApplication | berConstructed: // [APPLICATION 0] bind
 			dn, pw := strings.ToLower(op.children[1].str()), op.children[2].str()
 			f.mu.Lock()
 			f.binds++
@@ -180,7 +180,7 @@ func (f *fakeDir) match(p *berPacket, dn string, e map[string][]string) bool {
 		return false
 	}
 	switch p.tag {
-	case berClassContext | berConstructed | 0:
+	case berClassContext | berConstructed: // [0]
 		for _, c := range p.children {
 			if !f.match(c, dn, e) {
 				return false

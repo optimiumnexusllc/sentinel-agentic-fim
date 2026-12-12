@@ -394,7 +394,7 @@ func (a *App) ingestContent(c *Carve, archive []byte) error {
 		if err != nil {
 			return err
 		}
-		if hd.Typeflag != tar.TypeReg && hd.Typeflag != tar.TypeRegA {
+		if hd.Typeflag != tar.TypeReg {
 			continue
 		}
 		data, err := io.ReadAll(io.LimitReader(tr, 8<<20))

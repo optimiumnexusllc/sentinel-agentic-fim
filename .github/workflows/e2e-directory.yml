@@ -15,13 +15,17 @@ permissions:
 env:
   SAF_PASSWORD: "E2e-Password-2026!"
 
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   openldap:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Annuaire OpenLDAP réel (LDAPS, StartTLS) et SSSD
         run: tools/e2e/lab-openldap.sh
@@ -71,7 +75,7 @@ jobs:
           sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null || true
           sudo journalctl -u sssd -u slapd --no-pager | tail -100 > annuaire.txt || true
           sudo chown "$(id -u):$(id -g)" agent.log 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-openldap
@@ -84,8 +88,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Contrôleur de domaine Active Directory réel (Samba AD DC)
         run: tools/e2e/lab-samba-ad.sh
@@ -116,7 +120,7 @@ jobs:
         run: |
           cp /tmp/server.log . || true
           sudo journalctl -u samba-ad-dc --no-pager | tail -150 > samba.txt || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: recette-samba-ad

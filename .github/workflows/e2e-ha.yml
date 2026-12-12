@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+# un push plus récent sur la même branche remplace les exécutions en attente
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   ha:
     runs-on: ubuntu-24.04
@@ -19,8 +23,8 @@ jobs:
       S: ssh -p 2222 -i /home/runner/vm/key -o StrictHostKeyChecking=no operateur@localhost
       HOSTS: localhost,127.0.0.1,10.0.2.2,fim-principal,fim-secours
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: "1.24", cache-dependency-path: server/go.mod }
       - name: Paquet tout-en-un et VM du secours
         run: |

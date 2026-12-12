@@ -140,8 +140,6 @@ func TestGuardAndCollector(t *testing.T) {
 		t.Fatalf("one session (extension?) must not alert: %d", n)
 	}
 	// the same script seen in a second, independent session → alert
-	a.Store.mu.Lock()
-	a.Store.mu.Unlock()
 	// delivered through the DMZ collector this time
 	var mu sync.Mutex
 	queue := []CollectedItem{{Seq: 7, Kind: "guard", Token: p.ReportToken, TS: time.Now(), Body: rep("session-0003", evil, `{"o":"https://cdn-analytics.evil.example","t":"script"}`)},

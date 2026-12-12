@@ -223,7 +223,7 @@ func parseFilter(s string) ([]byte, string, error) {
 	}
 	switch s[0] {
 	case '&', '|':
-		tag := byte(berClassContext | berConstructed | 0)
+		tag := byte(berClassContext | berConstructed) // [0]
 		if s[0] == '|' {
 			tag = berClassContext | berConstructed | 1
 		}
@@ -494,7 +494,7 @@ func ldapResult(op string, p *berPacket) error {
 }
 
 func (l *ldapConn) startTLS(cfg *tls.Config) error {
-	req := berSeq(berClassApplication|berConstructed|23, berStr(berClassContext|0, "1.3.6.1.4.1.1466.20037"))
+	req := berSeq(berClassApplication|berConstructed|23, berStr(berClassContext /* [0] */, "1.3.6.1.4.1.1466.20037"))
 	id, err := l.send(req)
 	if err != nil {
 		return err
@@ -521,7 +521,7 @@ func (l *ldapConn) Bind(dn, password string) error {
 	if password == "" {
 		return &LDAPError{Code: 49, Op: "bind", Diagnostic: "mot de passe vide refusé"}
 	}
-	req := berSeq(berClassApplication|berConstructed|0, berInt(berClassUniversal|2, 3), berStr(berClassUniversal|4, dn), berStr(berClassContext|0, password))
+	req := berSeq(berClassApplication|berConstructed /* [APPLICATION 0] */, berInt(berClassUniversal|2, 3), berStr(berClassUniversal|4, dn), berStr(berClassContext /* [0] */, password))
 	id, err := l.send(req)
 	if err != nil {
 		return err

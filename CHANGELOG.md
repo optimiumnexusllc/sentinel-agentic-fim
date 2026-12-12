@@ -94,6 +94,12 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ### Modifié
 - Une réinstallation de la même version fait aussi une sauvegarde préalable.
 - Service de l'agent Linux : `CAP_SETUID` et `CAP_SETGID` ajoutés pour lancer un client de base de données sous son compte local (authentification *peer*).
+- Console : en-têtes d'isolation inter-origines (`Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`) ; `guard.js` reste chargeable par les pages de paiement de la banque.
+- Intégration continue : actions GitHub en version 7 (checkout, setup-go, upload-artifact) ; une exécution en attente est remplacée par le push suivant sur la même branche ; `ci` et `security` ne tournent plus en double sur `recette`.
+
+### Corrigé
+- Recette `security` : rapport OWASP ZAP écrit dans un dossier accessible au conteneur ; remarques staticcheck corrigées (API dépréciées, constantes BER, littéral HTTP).
+- Page Durcissement : erreur de la console quand aucune évaluation n'existe.
 
 ## [1.8.0] — 2026-12-12 · Marque blanche
 
