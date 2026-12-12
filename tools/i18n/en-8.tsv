@@ -245,3 +245,13 @@ Un même contenu (même SHA-256) apparu sur plusieurs hôtes est un déploiement
 justifié(s) ·	justified ·
 sans justification)	without justification)
 aucune	none
+L'agent l'applique à sa prochaine synchronisation (≤ 60 s).	The agent applies it at its next synchronisation (≤ 60 s).
+Retour arrière	Rollback
+Retour arrière demandé	Rollback requested
+en attente de l'agent	waiting for the agent
+exécutée	executed
+refusée par l'agent	rejected by the agent
+Mettre en quarantaine le fichier créé (déplacé dans le répertoire de l'agent, réversible)	Quarantine the created file (moved to the agent's directory, reversible)
+seul le contenu d'un fichier est restauré (droits et attributs : correction manuelle)	only the content of a file is restored (permissions and attributes: manual correction)
+restauration réservée aux hôtes équipés de l'agent natif	rollback is available on hosts with the native agent only
+contenu précédent non capturé (capture de contenu désactivée, fichier trop volumineux ou antérieur à la surveillance)	previous content not captured (content capture disabled, file too large or older than monitoring)

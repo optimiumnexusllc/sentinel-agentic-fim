@@ -81,6 +81,8 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/events/{id}/rollback", a.auth(R, a.apiRollbackPlan))
+	mux.HandleFunc("POST /api/events/{id}/rollback", a.auth(D, a.apiRollback))
 	mux.HandleFunc("GET /api/campaigns", a.auth(R, a.apiCampaigns))
 	mux.HandleFunc("GET /api/campaigns/{id}", a.auth(R, a.apiCampaign))
 	mux.HandleFunc("GET /api/provenance", a.auth(R, a.apiProvenance))

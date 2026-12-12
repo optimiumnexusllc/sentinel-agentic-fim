@@ -453,6 +453,12 @@ func (a *App) storeVersion(h *Host, path string, data []byte, c *Carve) *FileVer
 	if strings.HasPrefix(c.RefID, "evt_") {
 		v.EventID = c.RefID
 	}
+	if int64(len(data)) <= int64(nzI(a.Settings().ContentMaxKB, 256))*1024 && !a.Settings().NoRollbackCopy {
+		// exact bytes, sealed: what rollback writes back (the text copy is redacted and normalised)
+		if os.WriteFile(filepath.Join(a.versionsDir(), v.ID+".raw"), []byte(a.sealBytes(data, v.ID)), 0o600) == nil {
+			v.Restorable = true
+		}
+	}
 	head := data
 	if len(head) > 8000 {
 		head = head[:8000]

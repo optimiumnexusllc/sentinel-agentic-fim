@@ -5,6 +5,11 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Retour arrière universel** ([détails](docs/RETOUR-ARRIERE.md)) : depuis un événement, la version précédente est restaurée (fichier modifié ou supprimé), ou le fichier créé est mis en quarantaine.
+  - Le contenu est une copie exacte, scellée, transmise dans la politique signée avec son empreinte.
+  - L'agent n'écrase jamais un changement plus récent et refuse tout chemin hors profil.
+  - Principe des quatre yeux quand il est actif.
+  - Linux, Windows, macOS ; l'agent Linux reçoit CAP_CHOWN pour conserver le propriétaire.
 - **Campagnes de changement** ([détails](docs/CAMPAGNES.md)) : un même contenu sur plusieurs hôtes est regroupé et jugé dans son ensemble. Une copie sans justification à côté d'une copie justifiée relève probablement du même déploiement, hors périmètre ; un contenu inexpliqué sur trois hôtes en moins d'une heure est une propagation latérale (T1570, au moins haute). Événements consultables par empreinte.
 - **Provenance logicielle** ([détails](docs/PROVENANCE.md)) :
   - import de SBOM CycloneDX et SPDX ;

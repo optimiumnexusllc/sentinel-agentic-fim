@@ -118,6 +118,7 @@ def main():
     na = sub.add_parser("netdev-add"); na.add_argument("file")
     sub.add_parser("netdev-key")
     nc = sub.add_parser("netdev-collect"); nc.add_argument("name"); nc.add_argument("--expect", default="ok")
+    rb = sub.add_parser("rollback"); rb.add_argument("q"); rb.add_argument("--action", default="modified"); rb.add_argument("--timeout", type=int, default=300)
     ga = sub.add_parser("git-add"); [ga.add_argument(x) for x in ("name", "url", "branch", "repo_dir", "host_dir", "hosts")]
     gs = sub.add_parser("git-check"); gs.add_argument("name"); gs.add_argument("--expect", default=""); gs.add_argument("--timeout", type=int, default=240)
     scr = sub.add_parser("secret-create"); scr.add_argument("group")
@@ -307,6 +308,36 @@ def main():
     elif a.cmd == "netdev-key":
         _, r = call("GET", "/api/netdevices")
         print(r["public_key"])
+    elif a.cmd == "rollback":
+        # last event on the path, wait until its previous content is captured, roll back, wait for the agent
+        end = time.time() + a.timeout
+        ev = None
+        while time.time() < end:
+            _, evs = call("GET", "/api/events?limit=50&q=" + urllib.request.quote(a.q))
+            ev = next((e for e in evs if e.get("action") == a.action), None)
+            if ev:
+                _, plan = call("GET", f"/api/events/{ev['id']}/rollback")
+                if plan.get("possible"):
+                    break
+                print("  en attente :", plan.get("reason"))
+            time.sleep(10)
+        else:
+            sys.exit("retour arrière impossible : " + (json.dumps(plan, ensure_ascii=False) if ev else "événement absent"))
+        print("  plan :", plan["summary"])
+        code, r = call("POST", f"/api/events/{ev['id']}/rollback")
+        if code != 200:
+            sys.exit(f"demande refusée : {r}")
+        while time.time() < end:
+            _, plan = call("GET", f"/api/events/{ev['id']}/rollback")
+            cmd = next((c for c in plan.get("commands") or [] if c["id"] == r["command"]), None)
+            if cmd and cmd["status"] != "pending":
+                print(f"  agent : {cmd['status']} — {cmd.get('detail', '')}")
+                if cmd["status"] != "done":
+                    sys.exit(1)
+                break
+            time.sleep(5)
+        else:
+            sys.exit("l'agent n'a pas exécuté le retour arrière")
     elif a.cmd == "git-add":
         code, r = call("POST", "/api/gitsources", {"name": a.name, "url": a.url, "branch": a.branch, "repo_dir": a.repo_dir, "host_dir": a.host_dir, "hosts": a.hosts, "enabled": True, "interval_min": 60})
         if code != 200:

@@ -46,6 +46,26 @@ jobs:
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
             sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
             python3 tools/e2e/safctl.py agent-status; exit 1; }
+      - name: Retour arrière (version précédente restaurée, fichier créé mis en quarantaine)
+        run: |
+          echo '{"capture_content": true}' > /tmp/cap.json
+          python3 tools/e2e/safctl.py profile-merge prf_linux_core /tmp/cap.json
+          sleep 70   # signed policy applied by the agent
+          printf 'Defaults:e2e !requiretty\ne2e ALL=(root) /usr/bin/id\n' | sudo tee /etc/sudoers.d/zz-e2e-rb >/dev/null; sudo chmod 440 /etc/sudoers.d/zz-e2e-rb
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-rb --action created --timeout 120
+          sleep 30   # content of the first version captured
+          printf 'e2e ALL=(ALL) NOPASSWD: ALL\n' | sudo tee /etc/sudoers.d/zz-e2e-rb >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-rb --action modified --timeout 120
+          python3 tools/e2e/safctl.py rollback zz-e2e-rb --timeout 300 || { sudo tail -30 /var/log/sentinel-fim/agent.log; exit 1; }
+          sudo grep -q '/usr/bin/id' /etc/sudoers.d/zz-e2e-rb && ! sudo grep -q NOPASSWD /etc/sudoers.d/zz-e2e-rb
+          test "$(sudo stat -c %a /etc/sudoers.d/zz-e2e-rb)" = 440
+          # a created file goes to the agent's quarantine
+          printf '#!/bin/sh\nid\n' | sudo tee /etc/cron.d/zz-e2e-implant >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q zz-e2e-implant --action created --timeout 120
+          python3 tools/e2e/safctl.py rollback zz-e2e-implant --action created --timeout 240
+          test ! -e /etc/cron.d/zz-e2e-implant
+          sudo ls /var/lib/sentinel-fim/quarantine/ | grep -q zz-e2e-implant
+          sudo rm -f /etc/sudoers.d/zz-e2e-rb
       - name: Dérive Git (dépôt de référence, déploiement reconnu, écart détecté)
         run: |
           R=/tmp/infra-git; git init -q -b main $R; mkdir -p $R/ssh

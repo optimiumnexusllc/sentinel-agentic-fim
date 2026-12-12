@@ -84,7 +84,20 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 	var cmds []AgentCommand
 	for _, c := range h.AgentCommands {
 		if c.Status == "pending" {
-			cmds = append(cmds, AgentCommand{ID: c.ID, Kind: c.Kind, Args: c.Args, Issued: c.Issued, Expires: c.Expires, By: c.By})
+			args := c.Args
+			if sealed := c.Args["content_sealed"]; sealed != "" {
+				// rollback content: kept sealed on the server, clear only inside the signed policy
+				args = map[string]string{}
+				for k, v := range c.Args {
+					if k != "content_sealed" {
+						args[k] = v
+					}
+				}
+				if b, err := a.unsealBytes(sealed); err == nil {
+					args["content"] = base64.StdEncoding.EncodeToString(b)
+				}
+			}
+			cmds = append(cmds, AgentCommand{ID: c.ID, Kind: c.Kind, Args: args, Issued: c.Issued, Expires: c.Expires, By: c.By})
 		}
 	}
 	ver := int64(1)
@@ -161,6 +174,7 @@ func (a *App) onAgentAck(h *Host, row map[string]any) {
 		c := &h.AgentCommands[i]
 		if c.ID == id {
 			c.Status, c.Detail, c.DoneAt = nz(str(row["status"]), "done"), str(row["detail"]), time.Now().Unix()
+			delete(c.Args, "content_sealed") // a rollback's content is not kept once applied
 		}
 	}
 	// keep the 40 most recent commands

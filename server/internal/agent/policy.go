@@ -60,7 +60,7 @@ type Policy struct {
 // Command is a remote action, signed with the policy.
 type Command struct {
 	ID      string            `json:"id"`
-	Kind    string            `json:"kind"` // scan | diagnostics | assess | upgrade | restart | restore_audit | unprotect
+	Kind    string            `json:"kind"` // scan | diagnostics | assess | upgrade | restart | restore_audit | unprotect | rollback
 	Args    map[string]string `json:"args,omitempty"`
 	Issued  int64             `json:"issued"`
 	Expires int64             `json:"expires"`
@@ -222,6 +222,9 @@ func (a *Agent) runCommand(ctx context.Context, c Command) {
 			writeFileAtomic(filepath.Join(a.cfg.DataDir, "unprotected"), []byte(a.unprotectToken(a.Policy().Version)), 0o600)
 		}
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "protection contre l'arrêt levée"))
+	case "rollback":
+		detail, err := a.rollback(c)
+		a.ackCommand(ctx, c, statusOf(err), errText(err, detail)) // the write itself is reported by the watcher
 	case "restart":
 		a.ackCommand(ctx, c, "done", "redémarrage")
 		a.state.Save()

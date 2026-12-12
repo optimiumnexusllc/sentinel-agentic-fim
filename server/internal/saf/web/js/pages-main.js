@@ -408,8 +408,24 @@
         <dt>Autorisation</dt><dd>${e.authorized ? `Couvert par <b>${esc(e.change_ref)}</b>` : "Aucun changement approuvé"}</dd>
         <dt>Hors heures</dt><dd>${e.off_hours ? "Oui" : "Non"}</dd>
         ${e.alert_id ? `<dt>Alerte</dt><dd><a href="#/alertes/${esc(e.alert_id)}">Ouvrir l'alerte</a></dd>` : ""}
-      </dl>${SAF.advancedPanel(e)}${SAF.identityPanel(e)}`);
+      </dl><div id="rb"></div>${SAF.advancedPanel(e)}${SAF.identityPanel(e)}`);
     $$(".drawer a[href^='#/']").forEach((a) => a.addEventListener("click", () => SAF.closeOverlay()));
     $(".drawer [data-ver]")?.addEventListener("click", (ev) => { ev.preventDefault(); SAF.showVersion(ev.currentTarget.dataset.ver); });
+    // rollback: previous content written back, or created file quarantined
+    const rbBox = $(".drawer #rb");
+    const CS = { pending: ["investigating", "en attente de l'agent"], done: ["resolved", "exécutée"], error: ["new", "refusée par l'agent"], expired: ["false_positive", "expirée"] };
+    const rbLoad = async () => {
+      if (!rbBox || !e.id) return;
+      let p;
+      try { p = await SAF.get(`/api/events/${encodeURIComponent(e.id)}/rollback`); } catch (err) { return; }
+      const hist = (p.commands || []).map((c) => `<div class="row" style="gap:8px;margin-top:6px"><span class="st ${CS[c.status]?.[0] || "acknowledged"}">${CS[c.status]?.[1] || esc(c.status)}</span><span class="muted">${esc(c.by)} · ${SAF.fmtDate(new Date(c.issued * 1000).toISOString())}</span>${c.detail ? `<span class="muted">— ${esc(c.detail)}</span>` : ""}</div>`).join("");
+      rbBox.innerHTML = `<div class="panel mt"><div class="hd"><h3>Retour arrière</h3></div><div class="bd">${p.possible ? `<div class="row"><span>${esc(p.summary)}</span>${SAF.can("admin") ? `<button class="btn sm pri" id="rbgo" style="margin-left:auto">${icon.play} Restaurer</button>` : ""}</div>` : `<div class="hint">${esc(p.reason || "")}</div>`}${hist}</div></div>`;
+      $("#rbgo", rbBox)?.addEventListener("click", async () => {
+        if (!(await SAF.confirm("Retour arrière", p.summary + ". L'ordre est signé et transmis à l'agent ; il n'écrase jamais un changement plus récent.", "Restaurer"))) return;
+        try { const r = await SAF.post(`/api/events/${encodeURIComponent(e.id)}/rollback`); SAF.toast(r && r.approval_required ? "Soumis à approbation" : "Retour arrière demandé", r && r.approval_required ? "Un second administrateur doit l'approuver." : "L'agent l'applique à sa prochaine synchronisation (≤ 60 s).", "ok"); } catch (err) { SAF.err(err); }
+        rbLoad();
+      });
+    };
+    rbLoad();
   };
 })();

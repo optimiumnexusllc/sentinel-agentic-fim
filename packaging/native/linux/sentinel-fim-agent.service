@@ -19,10 +19,11 @@ CPUQuota=25%
 MemoryMax=512M
 # Least privilege: read every file, observe writers; lock (immutable
 # attribute) and restore protected files; suspend a ransomware process;
-# run a database client as its local account (peer authentication).
+# run a database client as its local account (peer authentication); roll a
+# change back with the file's owner (CAP_CHOWN).
 # No filesystem namespacing (ProtectSystem/ProtectHome) on purpose: the
 # agent must see the host's real mounts to monitor and attribute changes.
-CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_LINUX_IMMUTABLE CAP_KILL CAP_SETUID CAP_SETGID
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_LINUX_IMMUTABLE CAP_KILL CAP_SETUID CAP_SETGID
 NoNewPrivileges=yes
 ProtectKernelModules=yes
 ProtectClock=yes

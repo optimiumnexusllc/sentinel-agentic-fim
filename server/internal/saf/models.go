@@ -406,7 +406,8 @@ type FileVersion struct {
 	Redacted   int       `json:"redacted"` // number of masked secret values
 	Added      int       `json:"added"`
 	Removed    int       `json:"removed"`
-	Findings   []string  `json:"findings,omitempty"` // suspicious content spotted by the agent
+	Findings   []string  `json:"findings,omitempty"`   // suspicious content spotted by the agent
+	Restorable bool      `json:"restorable,omitempty"` // an exact copy is kept (sealed) for rollback
 }
 
 // HashEntry is a file reputation (known-good or known-bad fingerprint).
@@ -542,6 +543,7 @@ type Settings struct {
 	ProvenancePaths     string                 `json:"provenance_paths,omitempty"`      // globs where binaries need a known provenance
 	TSAURL              string                 `json:"tsa_url,omitempty"`               // RFC 3161 time-stamping authority for the seals
 	TSACAPEM            string                 `json:"tsa_ca_pem,omitempty"`            // its root (PEM): tokens are then "trusted"
+	NoRollbackCopy      bool                   `json:"no_rollback_copy,omitempty"`      // do not keep the exact (sealed) copy of captured versions
 	ContentLanguage     string                 `json:"content_language,omitempty"`      // fr | en: texts written by the on-premise AI
 	LLMProvider         string                 `json:"llm_provider"`                    // openai (Ollama, vLLM, llama.cpp, LocalAI…) | azure
 	LLMCA               string                 `json:"llm_ca,omitempty"`                // PEM of the internal CA of the inference server
