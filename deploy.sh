@@ -148,7 +148,10 @@ fetch_release() {
   tag=$(printf '%s' "$js" | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
   VERSION=${tag#v}
   name="sentinel-agentic-fim-server-$VERSION-linux-$ARCH.tar.gz"
-  asset_url() { printf '%s' "$js" | tr ',' '\n' | grep -A30 "\"name\": *\"$1\"" | grep -o '"url": *"https://api.github.com/repos/[^"]*/releases/assets/[0-9]*"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/'; }
+  # API URL of an asset: in each asset object, "url" comes before "name"
+  asset_url() { printf '%s' "$js" | sed 's/[{},]/\n/g' | awk -v n="\"$1\"" '
+      /"url": *"https:\/\/api\.github\.com\/repos\/[^"]*\/releases\/assets\/[0-9]+"/ { u = $0; sub(/.*"url": *"/, "", u); sub(/".*/, "", u) }
+      /"name":/ && index($0, n) > 0 && u != "" { print u; exit }'; }
   url=$(asset_url "$name"); sums=$(asset_url SHA256SUMS)
   [ -n "$url" ] || die "paquet $name absent de la publication $tag"
   curl -fSL --retry 3 "${AUTH_HDR[@]}" -H "Accept: application/octet-stream" -o "$WORK/$name" "$url"
@@ -173,7 +176,8 @@ need_go() { # Go of go.mod, installed apart (never replaces the system's Go)
   done
   dl="go$want.linux-$ARCH.tar.gz"
   js=$(curl -fsSL --max-time 30 "https://go.dev/dl/?mode=json&include=all") || die "go.dev injoignable : installez Go $want ou utilisez --bundle"
-  sum=$(printf '%s' "$js" | tr '{' '\n' | grep "\"filename\": *\"$dl\"" | grep -o '"sha256": *"[0-9a-f]*"' | sed 's/.*"\([0-9a-f]*\)"/\1/' | head -1)
+  # go.dev JSON, one key per line or compact: the sha256 that follows the file's name
+  sum=$(printf '%s' "$js" | sed 's/[{},]/\n/g' | awk -v f="\"$dl\"" '/"filename"/ { hit = index($0, f) > 0 } hit && /"sha256"/ { gsub(/.*"sha256": *"|".*/, ""); print; exit }')
   [ -n "$sum" ] || die "Go $want introuvable sur go.dev"
   url="https://go.dev/dl/$dl"
   curl -fsSL --retry 3 -o "$WORK/$dl" "$url"
