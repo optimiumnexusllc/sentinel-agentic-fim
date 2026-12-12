@@ -115,3 +115,6 @@ clé	key
 mot de passe	password
 Échec	Failure
 suspendue	suspended
+Partages réseau (NAS, SMB, NFS) : analyse toutes les (minutes)	Network shares (NAS, SMB, NFS): scan every (minutes)
+constaté par l'analyse du partage réseau (NAS)	found by the network share scan (NAS)
+Partage réseau (NAS)	Network share (NAS)

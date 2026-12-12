@@ -131,6 +131,7 @@ type Agent struct {
 	reads      *readGuard           // read-access monitoring
 	readsAt    time.Time
 	readsVer   int64
+	shareAt    time.Time // last scan of the roots on network shares
 	dbErrAt    map[string]time.Time
 	patterns   *PatternSet
 	logs       []string
@@ -705,12 +706,33 @@ func (a *Agent) statFile(p string) (FileState, bool) {
 // Scan walks every monitored path, records the integrity state and, unless
 // learning, reports the differences found (offline or missed changes).
 func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
+	return a.scanRoots(ctx, learning, source, nil)
+}
+
+// scanRoots scans the given roots (all monitored roots when nil); only the
+// disappearances below these roots are reported.
+func (a *Agent) scanRoots(ctx context.Context, learning bool, source string, only []string) int {
 	ps := a.Patterns()
 	seen := map[string]bool{}
 	n := 0
 	limit := int64(a.cfg.ScanMBps) << 20
 	t0, bytesRead := time.Now(), int64(0)
-	for _, root := range ps.Roots() {
+	roots := ps.Roots()
+	if only != nil {
+		roots = only
+	}
+	inScope := func(p string) bool {
+		if only == nil {
+			return true
+		}
+		for _, r := range only {
+			if p == r || strings.HasPrefix(p, strings.TrimSuffix(r, string(os.PathSeparator))+string(os.PathSeparator)) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, root := range roots {
 		walkMonitored(root, ps, func(p string, fi os.FileInfo) {
 			if ctx.Err() != nil {
 				return
@@ -757,7 +779,7 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 	}
 	if ctx.Err() == nil {
 		for _, p := range a.state.Paths() {
-			if seen[p] {
+			if seen[p] || !inScope(p) {
 				continue
 			}
 			if _, ok := ps.Category(p); !ok {
@@ -781,6 +803,9 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 		}
 	}
 	a.state.Save()
+	if only != nil {
+		return n
+	}
 	a.Stats.Lock()
 	a.Stats.Scans++
 	a.Stats.LastScan = time.Now()
@@ -1081,6 +1106,17 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			a.locks.check()
 			go a.maybeAssess(ctx, false)
+			if every := time.Duration(clampI(nzI(a.Policy().ShareScanMinutes, 15), 1, 1440)) * time.Minute; time.Since(a.shareAt) >= every {
+				a.shareAt = time.Now()
+				if roots := networkRoots(a.Patterns().Roots()); len(roots) > 0 && shareRunning.CompareAndSwap(false, true) {
+					go func() {
+						defer shareRunning.Store(false)
+						if n := a.scanRoots(ctx, false, "share", roots); n > 0 {
+							a.Flush(ctx)
+						}
+					}()
+				}
+			}
 			if pv := a.Policy().Version; pv != a.readsVer || time.Since(a.readsAt) > 10*time.Minute {
 				a.readsVer, a.readsAt = pv, time.Now()
 				go a.applyReadWatch()

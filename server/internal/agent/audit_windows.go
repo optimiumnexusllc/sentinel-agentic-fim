@@ -281,8 +281,8 @@ func (w *winAuditor) applyRoots(roots []string) {
 		w.a.metaBusy.Add(-1)
 	}()
 	for _, r := range roots {
-		if fi, err := os.Stat(r); err != nil || !fi.IsDir() {
-			continue
+		if fi, err := os.Stat(r); err != nil || !fi.IsDir() || onNetworkFS(r) {
+			continue // a network share is audited on its own server, not here
 		}
 		cur, err := getSACL(r)
 		if err != nil {

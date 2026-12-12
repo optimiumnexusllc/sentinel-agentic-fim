@@ -45,6 +45,25 @@ jobs:
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
             sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
             python3 tools/e2e/safctl.py agent-status; exit 1; }
+      - name: Partage réseau (NAS SMB monté en CIFS)
+        if: matrix.os != 'ubuntu-24.04-arm'
+        run: |
+          sudo apt-get install -y -q samba cifs-utils >/dev/null
+          sudo mkdir -p /srv/nas /mnt/nas && echo "plafond=1000" | sudo tee /srv/nas/limites.conf >/dev/null
+          sudo useradd -M nasuser && (echo 'Nas-Pw-2026!x'; echo 'Nas-Pw-2026!x') | sudo smbpasswd -s -a nasuser >/dev/null && sudo chown -R nasuser /srv/nas
+          printf '[nas]\n   path = /srv/nas\n   read only = no\n   valid users = nasuser\n' | sudo tee -a /etc/samba/smb.conf >/dev/null
+          sudo systemctl restart smbd
+          sudo mount -t cifs //127.0.0.1/nas /mnt/nas -o username=nasuser,password='Nas-Pw-2026!x',vers=3.0
+          grep cifs /proc/self/mountinfo
+          echo '{"paths": [{"path": "/mnt/nas/%%", "category": "Partage réseau (NAS)", "criticality": 4}]}' > /tmp/nas.json
+          python3 tools/e2e/safctl.py profile-merge prf_linux_core /tmp/nas.json
+          echo '{"share_scan_minutes": 1}' > /tmp/share.json
+          python3 tools/e2e/safctl.py policy-merge /tmp/share.json
+          sleep 90   # scope and policy applied, share learned
+          # another client of the NAS changes the file (directly on the server side)
+          echo "plafond=999999" | sudo tee /srv/nas/limites.conf >/dev/null
+          python3 tools/e2e/safctl.py wait-event --q /mnt/nas/limites.conf --source agent:share --action modified --timeout 240 || {
+            sudo tail -30 /var/log/sentinel-fim/agent.log; exit 1; }
       - name: Surveillance des lectures (fichier sensible lu par un programme)
         run: |
           echo "4111111111111111;12/29" | sudo tee /root/cartes-export.csv >/dev/null
@@ -164,6 +183,20 @@ jobs:
           if ($stopped) { throw "Protection contre l'arrêt inopérante : un administrateur local a arrêté le service" }
           python tools\e2e\safctl.py agent-command unprotect
           if ($LASTEXITCODE) { throw 'Levée de protection non exécutée' }
+      - name: Partage réseau (SMB, chemin UNC)
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force C:\FimShare | Out-Null
+          Set-Content C:\FimShare\limites.conf "plafond=1000"
+          New-SmbShare -Name fimshare -Path C:\FimShare -FullAccess Everyone | Out-Null
+          Set-Content $env:TEMP\nas.json '{"paths": [{"path": "\\\\localhost\\fimshare\\%%", "category": "Partage réseau (NAS)", "criticality": 4}]}'
+          python tools\e2e\safctl.py profile-merge prf_windows_core $env:TEMP\nas.json
+          Set-Content $env:TEMP\share.json '{"share_scan_minutes": 1}'
+          python tools\e2e\safctl.py policy-merge $env:TEMP\share.json
+          Start-Sleep 90
+          Set-Content C:\FimShare\limites.conf "plafond=999999"
+          python tools\e2e\safctl.py wait-event --q 'fimshare\limites.conf' --action modified --timeout 240
+          if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Modification du partage non détectée' }
       - name: Surveillance des lectures (fichier sensible lu par un programme)
         shell: powershell
         run: |

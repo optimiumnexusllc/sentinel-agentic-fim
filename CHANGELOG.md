@@ -5,6 +5,10 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Partages réseau (NAS)** : chemins sur un montage SMB/NFS (Linux) ou UNC (Windows).
+  - Analyse dédiée et fréquente des racines réseau, réglable dans la politique d'agent.
+  - Notification SMB en temps réel sous Windows.
+  - Voir [docs/AGENTS.md](docs/AGENTS.md#partages-réseau-nas).
 - **Intégrité des équipements réseau, sans agent** : Cisco IOS, NX-OS, Arista EOS, Junos, FortiOS et équipements génériques.
   - Configuration lue par SSH, lignes volatiles retirées, différence de configuration.
   - Clé d'hôte épinglée ; interception possible signalée en alerte critique.

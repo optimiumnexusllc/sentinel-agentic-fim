@@ -80,6 +80,24 @@ Chaque événement porte aussi le bloc `identity` : compte (local, domaine Activ
 
 Droits complets, attributs, liens, dates, entropie, origine des fichiers (paquet dpkg/rpm, Authenticode), détection des rançongiciels avec réponse automatique, fichiers leurres, verrouillage et restauration, inventaire des répertoires sensibles : [INTEGRITE-AVANCEE.md](INTEGRITE-AVANCEE.md).
 
+## Partages réseau (NAS)
+
+Un NAS (NetApp, Isilon, Synology, Windows Server de fichiers) ne reçoit pas d'agent : ses partages sont surveillés depuis un serveur qui les monte. Il suffit d'ajouter le chemin du partage à un profil, par exemple `/mnt/nas/finance/%%` ou `\\nas01\finance\%%`.
+
+**Linux** : un montage SMB ou NFS ne signale pas les modifications faites par les autres clients.
+- Les racines situées sur un système de fichiers réseau (`cifs`, `smb3`, `nfs`, `nfs4`, `sshfs`, `glusterfs`, `ceph`…) ont leur propre analyse, plus fréquente : 15 min par défaut, de 1 à 1440 dans la politique d'agent, champ « Partages réseau ».
+- Les modifications sont signalées avec la source « partage réseau ».
+
+**Windows** :
+- les chemins UNC et les lecteurs réseau sont surveillés en temps réel (notification de modification SMB), plus l'analyse périodique ;
+- l'audit d'accès n'est pas posé sur le partage : il relève du serveur de fichiers.
+
+**Attribution.** L'auteur d'une modification faite par un autre client ne peut pas être identifié depuis le client qui monte le partage. Sur un serveur de fichiers Windows, installer l'agent sur le serveur lui-même donne l'attribution complète.
+
+Recette : `e2e-native` vérifie :
+- Linux : un partage Samba monté en CIFS, modifié côté serveur ;
+- Windows : un partage SMB lu par son chemin UNC.
+
 ## Gestion centrale
 
 **Console → Paramètres → Agents** : une politique par groupe (et une par défaut) — période de l'analyse de rattrapage, débit et taille de hachage, regroupement des rafales, fréquence de télémétrie, attribution Windows, protection contre l'arrêt, exclusions supplémentaires, **suspension planifiée** (maintenance, 72 h au plus). La politique est **signée Ed25519** par le serveur ; l'agent la vérifie avec la clé épinglée à l'enrôlement et rejette toute politique non signée (alerte d'altération). Toute réduction de la surveillance (protection levée, audit désactivé, suspension, exclusions ajoutées, analyse espacée) passe par le **principe des quatre yeux** dès que deux administrateurs existent.

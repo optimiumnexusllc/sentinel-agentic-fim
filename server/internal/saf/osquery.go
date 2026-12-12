@@ -414,6 +414,8 @@ func normNative(c map[string]any) *Event {
 		src = "agent:ntfs+audit"
 	case s == "start":
 		src, raw = "agent:scan", "constaté au démarrage de l'agent (modification faite pendant son arrêt)"
+	case s == "share":
+		src, raw = "agent:share", "constaté par l'analyse du partage réseau (NAS)"
 	case s == "scan":
 		src, raw = "agent:scan", "constaté par l'analyse périodique d'intégrité"
 	case s == "agent:protection":

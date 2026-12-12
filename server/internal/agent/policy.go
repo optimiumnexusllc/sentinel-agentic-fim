@@ -44,16 +44,17 @@ type Policy struct {
 	StatusSeconds int       `json:"status_seconds"`    // telemetry period
 	Commands      []Command `json:"commands"`
 	// advanced integrity and protection
-	Locks          []string    `json:"locks"`                // files made unmodifiable (globs)
-	AutoRestore    bool        `json:"auto_restore"`         // restore a protected file changed anyway
-	RansomResponse string      `json:"ransomware_response"`  // alert | suspend | kill
-	DecoyDirs      []string    `json:"decoy_dirs"`           // directories receiving a decoy file
-	VerifyOrigin   *bool       `json:"verify_origin"`        // package (Linux) / Authenticode (Windows) verification
-	Servers        []string    `json:"servers,omitempty"`    // all servers, high availability (host:port)
-	Assessment     *Assessment `json:"assessment,omitempty"` // configuration benchmark (CIS-style)
-	Databases      []DBTarget  `json:"databases,omitempty"`  // database catalogs to monitor
-	ReadWatch      []string    `json:"read_watch,omitempty"` // sensitive files whose reads are reported (globs)
-	ReadAllow      []string    `json:"read_allow,omitempty"` // legitimate readers (program globs)
+	Locks            []string    `json:"locks"`                        // files made unmodifiable (globs)
+	AutoRestore      bool        `json:"auto_restore"`                 // restore a protected file changed anyway
+	RansomResponse   string      `json:"ransomware_response"`          // alert | suspend | kill
+	DecoyDirs        []string    `json:"decoy_dirs"`                   // directories receiving a decoy file
+	VerifyOrigin     *bool       `json:"verify_origin"`                // package (Linux) / Authenticode (Windows) verification
+	Servers          []string    `json:"servers,omitempty"`            // all servers, high availability (host:port)
+	Assessment       *Assessment `json:"assessment,omitempty"`         // configuration benchmark (CIS-style)
+	Databases        []DBTarget  `json:"databases,omitempty"`          // database catalogs to monitor
+	ReadWatch        []string    `json:"read_watch,omitempty"`         // sensitive files whose reads are reported (globs)
+	ReadAllow        []string    `json:"read_allow,omitempty"`         // legitimate readers (program globs)
+	ShareScanMinutes int         `json:"share_scan_minutes,omitempty"` // scan period of roots on network shares (no change notification)
 }
 
 // Command is a remote action, signed with the policy.

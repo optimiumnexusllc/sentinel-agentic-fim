@@ -33,16 +33,17 @@ type AgentPolicy struct {
 	ExtraExcludes []string `json:"extra_excludes"`
 	StatusSeconds int      `json:"status_seconds"`
 	// advanced integrity and protection
-	Locks          []string   `json:"locks"`                // files made unmodifiable (globs)
-	AutoRestore    bool       `json:"auto_restore"`         // restore a protected file changed anyway
-	RansomResponse string     `json:"ransomware_response"`  // alert | suspend | kill
-	DecoyDirs      []string   `json:"decoy_dirs"`           // directories receiving a decoy file
-	NoOrigin       bool       `json:"no_origin_check"`      // disable package / Authenticode verification
-	NoAssessment   bool       `json:"no_assessment"`        // disable the configuration assessment (CIS)
-	AssessHours    int        `json:"assess_hours"`         // assessment period (default 12 h)
-	Databases      []DBTarget `json:"databases,omitempty"`  // database catalogs read by the agent
-	ReadWatch      []string   `json:"read_watch,omitempty"` // sensitive files whose reads are reported
-	ReadAllow      []string   `json:"read_allow,omitempty"` // legitimate readers (program globs)
+	Locks          []string   `json:"locks"`                        // files made unmodifiable (globs)
+	AutoRestore    bool       `json:"auto_restore"`                 // restore a protected file changed anyway
+	RansomResponse string     `json:"ransomware_response"`          // alert | suspend | kill
+	DecoyDirs      []string   `json:"decoy_dirs"`                   // directories receiving a decoy file
+	NoOrigin       bool       `json:"no_origin_check"`              // disable package / Authenticode verification
+	NoAssessment   bool       `json:"no_assessment"`                // disable the configuration assessment (CIS)
+	AssessHours    int        `json:"assess_hours"`                 // assessment period (default 12 h)
+	Databases      []DBTarget `json:"databases,omitempty"`          // database catalogs read by the agent
+	ReadWatch      []string   `json:"read_watch,omitempty"`         // sensitive files whose reads are reported
+	ReadAllow      []string   `json:"read_allow,omitempty"`         // legitimate readers (program globs)
+	ShareScanMin   int        `json:"share_scan_minutes,omitempty"` // scan period of monitored paths on network shares
 	UpdatedAt      time.Time  `json:"updated_at"`
 	UpdatedBy      string     `json:"updated_by"`
 }
@@ -97,6 +98,9 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 		"verify_origin": !p.NoOrigin, "servers": a.agentServers()}
 	if len(p.Databases) > 0 {
 		doc["databases"] = p.Databases
+	}
+	if p.ShareScanMin > 0 {
+		doc["share_scan_minutes"] = p.ShareScanMin
 	}
 	if len(p.ReadWatch) > 0 {
 		doc["read_watch"], doc["read_allow"] = p.ReadWatch, p.ReadAllow
@@ -277,6 +281,9 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 	p.ExtraExcludes = ex
 	p.Locks, p.DecoyDirs = cleanList(p.Locks, 200), cleanList(p.DecoyDirs, 50)
 	p.ReadWatch, p.ReadAllow = cleanList(p.ReadWatch, 500), cleanList(p.ReadAllow, 200)
+	if p.ShareScanMin != 0 {
+		p.ShareScanMin = clamp(p.ShareScanMin, 1, 1440)
+	}
 	switch p.RansomResponse {
 	case "alert", "suspend", "kill":
 	default:
