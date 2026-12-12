@@ -156,13 +156,31 @@
 
   /* ================= DEPLOYMENT ================= */
   SAF.pages.deploiement = async function (c) {
-    const d = await SAF.get("/api/deploy");
+    const [d, hosts] = await Promise.all([SAF.get("/api/deploy"), SAF.get("/api/hosts").catch(() => [])]);
+    const g0 = (d.groups[0] || {}).group || "production";
+    const joined = [...hosts].sort((a, b) => String(b.enrolled_at || "").localeCompare(String(a.enrolled_at || ""))).slice(0, 12);
+    const online = hosts.filter((h) => h.online).length;
     const copy = (txt) => `<div class="copy">${esc(txt)}<button class="icon-btn" data-copy title="Copier">${icon.copy}</button></div>`;
     c.innerHTML = `<div class="page"><div class="grid g-dash"><div>
       ${d.groups.map((g) => `<div class="panel mb"><div class="hd"><h3>Groupe « ${esc(g.group)} »</h3><div class="sp"><span class="muted">${esc(g.name)}</span></div></div><div class="bd">
         <div class="row mb">${SAF.plat("linux")} <span class="hint">RHEL, Rocky, Alma, Debian, Ubuntu, SUSE — agent d'inventaire + capteur eBPF optionnel</span></div>${copy(g.linux)}
         <div class="row mb mt">${SAF.plat("windows")} <span class="hint">Windows Server 2016+ / Windows 10+ — PowerShell administrateur</span></div>${copy(g.windows)}</div></div>`).join("")}
+      <div class="panel mb"><div class="hd"><h3>Déploiement en masse et jointure automatique</h3></div><div class="bd">
+        <p class="hint" style="margin-top:0">L'agent du serveur lui-même est installé et joint d'office par l'installeur tout-en-un. Pour les autres machines, chaque méthode installe l'agent, le joint au groupe choisi et l'active au démarrage ; la jointure est vérifiée (agent en ligne dans la console).</p>
+        <b class="dim" style="font-size:12px">${SAF.plat("linux")} Linux, par SSH, depuis le serveur (root ou sudo sans mot de passe sur les cibles)</b>
+        ${copy(`sudo sentinel-fim-server-setup deploy --group ${g0} admin@srv-app-01 admin@srv-app-02`)}
+        ${copy(`sudo sentinel-fim-server-setup deploy --group ${g0} --parallel 10 --ssh-key /root/.ssh/deploy_ed25519 --hosts serveurs.txt`)}
+        <b class="dim" style="font-size:12px;display:block;margin-top:10px">${SAF.plat("windows")} Windows, par PowerShell Remoting (WinRM), depuis un poste d'administration</b>
+        <p class="hint" style="margin:4px 0">Enregistrez le bloc PowerShell du groupe dans <span class="mono">join-${esc(g0)}.ps1</span>, puis :</p>
+        ${copy(`.\\Deploy-SentinelAgents.ps1 -ComputerListFile .\\serveurs.txt -JoinCommandFile .\\join-${g0}.ps1`)}
+        <a class="btn sm mt" href="/download/Deploy-SentinelAgents.ps1">${icon.download} Deploy-SentinelAgents.ps1</a>
+        <p class="hint mt" style="margin-bottom:0">Aussi : MSI pour GPO, Intune et SCCM (<span class="mono">/download/</span>), paquets deb/rpm pour les dépôts internes, rôle Ansible — voir la documentation « Agents ».</p>
+      </div></div>
       </div><div>
+      <div class="panel mb"><div class="hd"><h3>Jointures</h3><div class="sp"><span class="muted">${online} / ${hosts.length} en ligne</span></div></div><div class="bd" style="padding-top:4px">
+        ${joined.length ? `<table class="tbl" style="font-size:12.5px"><thead><tr><th>Hôte</th><th>Groupe</th><th>Agent</th><th>Joint</th></tr></thead><tbody>${joined.map((h) => `<tr><td><span class="sev ${h.online ? "low" : "critical"}" title="${h.online ? "en ligne" : "hors ligne"}">●</span> <a href="#/parc/${encodeURIComponent(h.id)}">${esc(h.hostname)}</a></td><td>${esc(h.group || "")}</td><td>${SAF.plat(h.platform)} <span class="mono dim">${esc(h.agent_version || "")}</span></td><td class="dim">${SAF.ago(h.enrolled_at)}</td></tr>`).join("")}</tbody></table>` : `<p class="hint">Aucun agent joint pour l'instant.</p>`}
+        <p class="hint" style="margin-bottom:0">Démarrage automatique : l'agent est un service systemd activé (Linux) ou un service Windows automatique avec redémarrage sur échec ; il reprend seul après chaque redémarrage de la machine.</p>
+      </div></div>
       <div class="panel"><div class="hd"><h3>Ancrage de confiance</h3></div><div class="bd"><p class="hint" style="margin-top:0">Les scripts vérifient l'empreinte de l'autorité TLS avant tout échange : aucun secret ne transite vers un serveur usurpé.</p><dl class="kv"><dt>Serveur</dt><dd class="mono">${esc(d.server)}</dd><dt>CA (SHA-256)</dt><dd class="mono" style="font-size:11px;word-break:break-all">${esc(d.ca_sha256)}</dd></dl><a class="btn mt" href="/api/v1/agent/ca.pem">${icon.download} Certificat de l'autorité</a></div></div>
       <div class="panel mt"><div class="hd"><h3>Intégration ITSM</h3></div><div class="bd">
         <p class="hint" style="margin-top:0">Les demandes de changement approuvées autorisent automatiquement les modifications correspondantes. En-tête : <span class="mono">X-SAF-Token</span>.</p>

@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# SENTINEL-AGENTIC-FIM — message d'accueil de l'appliance (connexion SSH ou console).
+#   sentinel-fim-welcome            affiche l'accueil
+#   sentinel-fim-welcome --refresh  (root, minuterie) met à jour l'état partagé
+# L'état du serveur (agents, alertes) est lu par root via l'API locale et
+# déposé dans /run/sentinel-fim/summary.env, lisible par tous : un compte non
+# privilégié voit l'accueil complet sans accès au jeton local.
+# © Optimium Nexus LLC.
+set -u
+RUN=/run/sentinel-fim
+SUMMARY=$RUN/summary.env
+CONF=/etc/sentinel-fim-server/branding.conf
+SRV_ENV=/etc/sentinel-fim-server/server.env
+
+if [ "${1:-}" = --refresh ]; then
+  [ "$(id -u)" -eq 0 ] || exit 1
+  install -d -m 0755 "$RUN"
+  data=/var/lib/sentinel-fim-server port=8443 host=localhost
+  if [ -r "$SRV_ENV" ]; then
+    data=$(sed -n 's/^SAF_DATA="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$SRV_ENV"); data=${data:-/var/lib/sentinel-fim-server}
+    l=$(sed -n 's/^SAF_LISTEN="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$SRV_ENV"); port=${l##*:}; port=${port:-8443}
+    host=$(sed -n 's/^SAF_PUBLIC_HOST="\{0,1\}\([^",]*\).*/\1/p' "$SRV_ENV"); host=${host:-localhost}
+  fi
+  tmp=$(mktemp "$RUN/.summary.XXXXXX")
+  {
+    if tok=$(cat "$data/local-api.token" 2>/dev/null) &&
+       curl -fsS --max-time 8 --cacert "$data/tls/ca.pem" --resolve "$host:$port:127.0.0.1" \
+         -H "X-SAF-Local-Token: $tok" "https://$host:$port/api/local/summary?format=env" 2>/dev/null; then
+      echo "SAF_HEALTH=ok"
+    else
+      echo "SAF_HEALTH=down"
+    fi
+    last=$(find /var/backups/sentinel-fim-server -maxdepth 1 -name 'sentinel-fim-*.tar.gz*' ! -name '*.sha256' -printf '%T@\n' 2>/dev/null | sort -rn | head -1)
+    echo "SAF_LAST_BACKUP=${last%.*}"
+    echo "SAF_UPDATED=$(date +%s)"
+  } >"$tmp"
+  chmod 0644 "$tmp" && mv "$tmp" "$SUMMARY"
+  exit 0
+fi
+
+# ------------------------------------------------------------------ rendering
+# shellcheck disable=SC1090
+[ -r "$CONF" ] && . "$CONF"
+# shellcheck disable=SC1090
+[ -r "$SUMMARY" ] && . "$SUMMARY"
+ENV_LABEL=${ENV_LABEL:-}
+if [ -t 1 ] && [ "${NO_COLOR:-}" = "" ]; then
+  r=$'\e[0m' b=$'\e[1m' d=$'\e[2m' c1=$'\e[38;5;51m' c2=$'\e[38;5;45m' c3=$'\e[38;5;39m' c4=$'\e[38;5;63m' c5=$'\e[38;5;99m' c6=$'\e[38;5;135m'
+  g=$'\e[38;5;42m' y=$'\e[38;5;214m' red=$'\e[38;5;203m' w=$'\e[38;5;255m' m=$'\e[38;5;245m'
+else r='' b='' d='' c1='' c2='' c3='' c4='' c5='' c6='' g='' y='' red='' w='' m=''; fi
+
+if [ "${TERM:-}" = linux ]; then BUL='*'; else BUL='●'; fi   # 256-glyph font on the text console
+dot() { case "$1" in ok) printf '%s%s%s' "$g" "$BUL" "$r" ;; warn) printf '%s%s%s' "$y" "$BUL" "$r" ;; *) printf '%s%s%s' "$red" "$BUL" "$r" ;; esac; }
+ago() {
+  local s=$(( $(date +%s) - ${1:-0} ))
+  if [ "${1:-0}" -le 0 ]; then echo "jamais"; elif [ $s -lt 3600 ]; then echo "il y a $((s / 60)) min"
+  elif [ $s -lt 172800 ]; then echo "il y a $((s / 3600)) h"; else echo "il y a $((s / 86400)) j"; fi
+}
+
+. /etc/os-release 2>/dev/null || PRETTY_NAME=Linux
+host=$(hostname)
+ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+up=$(uptime -p 2>/dev/null | sed 's/^up //;s/days\{0,1\}/j/;s/hours\{0,1\}/h/;s/minutes\{0,1\}/min/;s/weeks\{0,1\}/sem/')
+load=$(cut -d' ' -f1-3 /proc/loadavg)
+mem=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t)printf "%d %%", (t-a)*100/t}' /proc/meminfo)
+disk=$(df -P /var/lib 2>/dev/null | awk 'NR==2{print $5}')
+ver=${SAF_VERSION:-$(cat /opt/sentinel-fim-server/current/VERSION 2>/dev/null)}
+
+if [ "${SAF_HEALTH:-}" = ok ]; then srv="$(dot ok) actif et sain"; else srv="$(dot ko) ${red}ne répond pas${r}"; fi
+if systemctl is-active -q sentinel-fim-agent 2>/dev/null; then agent="$(dot ok) joint, actif"
+elif [ -e /etc/sentinel-fim/agent.json ]; then agent="$(dot ko) arrêté"; else agent="$(dot warn) non installé"; fi
+agents="${SAF_AGENTS_ONLINE:-?} / ${SAF_AGENTS_TOTAL:-?} en ligne"
+if [ "${SAF_AGENTS_TOTAL:-0}" -gt 0 ] && [ "${SAF_AGENTS_ONLINE:-0}" -lt "${SAF_AGENTS_TOTAL:-0}" ]; then agents="$(dot warn) $agents"; else agents="$(dot ok) $agents"; fi
+alerts="${SAF_ALERTS_OPEN:-?} ouverte(s)"
+if [ "${SAF_ALERTS_CRITICAL:-0}" -gt 0 ]; then alerts="$(dot ko) $alerts dont ${b}${SAF_ALERTS_CRITICAL} critique(s)${r}"
+elif [ "${SAF_ALERTS_OPEN:-0}" -gt 0 ]; then alerts="$(dot warn) $alerts"; else alerts="$(dot ok) $alerts"; fi
+label=""
+if [ -n "$ENV_LABEL" ]; then
+  if [ -z "$r" ]; then label="  [$ENV_LABEL]"
+  else
+    case "$(echo "$ENV_LABEL" | tr '[:lower:]' '[:upper:]')" in
+      PROD*) bg=$'\e[48;5;124m' ;;
+      RECETTE*|PREPROD*|UAT*|STAGING*) bg=$'\e[48;5;130m' ;;
+      *) bg=$'\e[48;5;24m' ;;
+    esac
+    label="  ${b}${bg}${w} $ENV_LABEL ${r}"
+  fi
+fi
+
+printf '\n'
+printf '   %s   ▄▄████▄▄   %s  %s%sS E N T I N E L%s   %sAGENTIC · FIM%s  %s%s%s%s\n' "$c1" "$r" "$b" "$w" "$r" "$c2" "$r" "$m" "${ver:+v$ver}" "$r" "$label"
+printf '   %s ██▀▀    ▀▀██ %s  %sAppliance de surveillance d'"'"'intégrité des fichiers%s\n' "$c2" "$r" "$m" "$r"
+printf '   %s ██  ▄██▄  ██ %s\n' "$c3" "$r"
+printf '   %s ██  ▀██▀  ██ %s  %sHôte%s        %s%s%s  %s%s%s\n' "$c4" "$r" "$m" "$r" "$b" "$host" "$r" "$d" "$ip" "$r"
+printf '   %s  ▀██▄  ▄██▀  %s  %sSystème%s     %s · noyau %s · en marche depuis %s\n' "$c5" "$r" "$m" "$r" "${PRETTY_NAME:-Linux}" "$(uname -r | cut -d- -f1)" "${up:-?}"
+printf '   %s     ▀██▀     %s  %sRessources%s  charge %s · mémoire %s · données %s\n' "$c6" "$r" "$m" "$r" "$load" "${mem:-?}" "${disk:-?}"
+printf '\n'
+printf '   %sServeur%s      %s   %sConsole%s  %s\n' "$m" "$r" "$srv" "$m" "$r" "${SAF_CONSOLE:-https://$host:8443}"
+printf '   %sAgents%s       %s   %sAgent local%s  %s\n' "$m" "$r" "$agents" "$m" "$r" "$agent"
+printf '   %sAlertes%s      %s\n' "$m" "$r" "$alerts"
+printf '   %sSauvegarde%s   %s\n' "$m" "$r" "$(ago "${SAF_LAST_BACKUP:-0}")"
+printf '\n   %ssfim status · sfim agents · sfim deploy HÔTE · sfim backup · sfim-logs%s\n' "$d" "$r"
+printf '   %sAccès réservé aux personnes autorisées ; toute action est journalisée.%s\n\n' "$d" "$r"

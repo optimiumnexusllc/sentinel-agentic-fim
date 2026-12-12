@@ -1,7 +1,7 @@
 # SENTINEL-AGENTIC-FIM — rôle Ansible du serveur tout-en-un.
 # Paquet construit par « make bundle » (ou téléchargé depuis la publication GitHub).
 sentinel_fim_bundle: "{{ playbook_dir }}/../../dist/sentinel-agentic-fim-server-{{ sentinel_fim_version }}-linux-{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}.tar.gz"
-sentinel_fim_version: "1.6.0"
+sentinel_fim_version: "1.7.0"
 sentinel_fim_public_host: "{{ ansible_facts['fqdn'] }},{{ ansible_facts['default_ipv4']['address'] | default('') }}"
 sentinel_fim_port: 8443
 sentinel_fim_data_dir: /var/lib/sentinel-fim-server

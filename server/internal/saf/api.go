@@ -156,6 +156,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/secrets", a.auth(D, a.apiSecretCreate))
 	mux.HandleFunc("DELETE /api/secrets/{id}", a.auth(D, a.apiSecretRevoke))
 	mux.HandleFunc("GET /api/deploy", a.auth(A, a.apiDeploy))
+	mux.HandleFunc("GET /api/local/join", a.local(a.apiLocalJoin))
+	mux.HandleFunc("GET /api/local/agents", a.local(a.apiLocalAgents))
+	mux.HandleFunc("GET /api/local/summary", a.local(a.apiLocalSummary))
 	mux.HandleFunc("GET /api/groups", a.auth(R, a.apiGroups))
 	mux.HandleFunc("GET /api/approvals", a.auth(R, a.apiApprovals))
 	mux.HandleFunc("GET /api/hashes", a.auth(R, a.apiHashes))
@@ -2037,11 +2040,8 @@ func (a *App) apiDeploy(w http.ResponseWriter, r *http.Request) {
 		if s.Revoked {
 			continue
 		}
-		groups = append(groups, map[string]string{
-			"group": s.Group, "name": s.Name,
-			"linux":   fmt.Sprintf("curl -fsSk --pinnedpubkey '%s' %s/install/linux.sh | sudo SAF_SECRET='%s' SAF_CA_SHA256='%s' bash", a.leafPin(), base, s.Secret, a.caFP),
-			"windows": fmt.Sprintf("$env:SAF_SECRET='%s'; $env:SAF_CA_SHA256='%s'; %s; iex ([SafBoot]::Get('%s/install/windows.ps1'))", s.Secret, a.caFP, winBootstrap(a.caFP), base),
-		})
+		c := a.joinCommands(s)
+		groups = append(groups, map[string]string{"group": s.Group, "name": s.Name, "linux": c["linux"], "windows": c["windows"]})
 	}
 	a.Store.mu.RUnlock()
 	sort.Slice(groups, func(i, j int) bool { return groups[i]["group"] < groups[j]["group"] })

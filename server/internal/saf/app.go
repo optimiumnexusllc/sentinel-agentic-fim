@@ -65,9 +65,10 @@ func (a *App) distPath(name string) (string, bool) {
 }
 
 type App struct {
-	Cfg   Config
-	Store *Store
-	Brand Brand
+	localToken string // local administration API (see localapi.go)
+	Cfg        Config
+	Store      *Store
+	Brand      Brand
 
 	signKey ed25519.PrivateKey
 	signFP  string
@@ -118,6 +119,9 @@ func New(cfg Config) (*App, error) {
 		return nil, err
 	}
 	a.bootstrap()
+	if err := a.initLocalAPI(); err != nil {
+		return nil, err
+	}
 	a.loc = a.location()
 	for _, al := range st.Alerts {
 		if al.Seq > a.alertSeq {

@@ -1,0 +1,64 @@
+# SENTINEL-AGENTIC-FIM — thème du menu de démarrage GRUB.
+# Installé par « sentinel-fim-server-setup branding apply » ; retiré par « … revert ».
+# Positions en pourcentage de l'écran : le fond contient le panneau du menu.
+
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#05080f"
+terminal-font: "DejaVu Sans Regular 14"
+message-font: "DejaVu Sans Regular 14"
+message-color: "#c8d3ea"
+message-bg-color: "#05080f"
+
++ boot_menu {
+  left = 48%
+  top = 33%
+  width = 42%
+  height = 31%
+  item_font = "DejaVu Sans Regular 18"
+  item_color = "#c8d3ea"
+  selected_item_font = "DejaVu Sans Bold 18"
+  selected_item_color = "#22d3ee"
+  item_height = 38
+  item_padding = 14
+  item_spacing = 6
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  scrollbar = false
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 48%
+  top = 65%
+  width = 42%
+  height = 4
+  show_text = false
+  fg_color = "#22d3ee"
+  bg_color = "#1c2840"
+  border_color = "#1c2840"
+}
+
++ label {
+  id = "__timeout__"
+  left = 48%
+  top = 66.5%
+  width = 42%
+  height = 22
+  align = "left"
+  color = "#7f8fb0"
+  font = "DejaVu Sans Regular 14"
+  text = "Démarrage automatique dans %d s"
+}
+
++ label {
+  left = 48%
+  top = 69%
+  width = 42%
+  height = 22
+  align = "left"
+  color = "#56627d"
+  font = "DejaVu Sans Regular 14"
+  text = "↑ ↓ choisir   ·   Entrée démarrer   ·   e modifier   ·   c console"
+}

@@ -1,0 +1,415 @@
+#!/usr/bin/env bash
+# SENTINEL-AGENTIC-FIM — habillage du système de l'appliance.
+#   sentinel-fim-branding apply [--full|--minimal] [--env-label TEXTE] [--grub-timeout N]
+#                               [--shell-timeout S] [--shell-audit]
+#   sentinel-fim-branding status
+#   sentinel-fim-branding revert
+#
+#   full     menu de démarrage GRUB (thème, nom), écran de démarrage et d'arrêt
+#            Plymouth (aussi pour la phrase de passe des disques chiffrés),
+#            + tout ce que fait « minimal »
+#   minimal  bannière avant connexion (console et SSH), message d'accueil
+#            dynamique, invite du shell, nom d'hôte « pretty », /etc/sentinel-release
+#
+# Tout est réversible : chaque fichier modifié est sauvegardé et noté dans
+# /var/lib/sentinel-fim-branding/manifest ; « revert » remet le système en l'état.
+# /etc/os-release n'est jamais modifié : les gestionnaires de paquets, les
+# scanners de vulnérabilités et les contrôles CIS doivent voir le vrai système.
+# © Optimium Nexus LLC.
+set -Euo pipefail
+umask 022
+
+PRODUCT="SENTINEL-AGENTIC-FIM"
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+SHARE=${SAF_BRANDING_SHARE:-$(cd "$(dirname "$SELF")/../share/branding" 2>/dev/null && pwd || echo /opt/sentinel-fim-server/current/share/branding)}
+STATE=/var/lib/sentinel-fim-branding
+BK=$STATE/backup
+MAN=$STATE/manifest
+CONF=/etc/sentinel-fim-server/branding.conf
+VER=$(cat "$SHARE/../../VERSION" 2>/dev/null || cat /opt/sentinel-fim-server/current/VERSION 2>/dev/null || echo "")
+
+if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B='' G='' Y='' R='' N=''; fi
+ok()   { printf '    %s✓%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '    %s!%s %s\n' "$Y" "$N" "$*" >&2; }
+die()  { printf '%sERREUR%s %s\n' "$R$B" "$N" "$*" >&2; exit 1; }
+has()  { command -v "$1" >/dev/null 2>&1; }
+
+ACTION=status MODE=full ENV_LABEL="" GRUB_TMO="" SHELL_TMOUT="" SHELL_AUDIT=0
+# a new apply (upgrade) keeps the choices of the previous one unless overridden
+if [ -r "$CONF" ]; then
+  ENV_LABEL=$(sed -n 's/^ENV_LABEL="\(.*\)"$/\1/p' "$CONF"); SHELL_TMOUT=$(sed -n 's/^SHELL_TMOUT="\(.*\)"$/\1/p' "$CONF")
+  SHELL_AUDIT=$(sed -n 's/^SHELL_AUDIT="\(.*\)"$/\1/p' "$CONF"); SHELL_AUDIT=${SHELL_AUDIT:-0}
+  GRUB_TMO=$(sed -n 's/^GRUB_TMO="\(.*\)"$/\1/p' "$CONF")
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    apply|status|revert|refresh) ACTION=$1 ;;
+    --full) MODE=full ;;
+    --minimal) MODE=minimal ;;
+    --env-label) ENV_LABEL=$2; shift ;;
+    --grub-timeout) GRUB_TMO=$2; shift ;;
+    --shell-timeout) SHELL_TMOUT=$2; shift ;;
+    --shell-audit) SHELL_AUDIT=1 ;;
+    -h|--help) sed -n '2,20p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "argument inconnu : $1" ;;
+  esac
+  shift
+done
+
+# ------------------------------------------------------------------ manifest
+# lines: file|PATH|existed(0/1)   mode|PATH|OCTAL   meta|KEY|VALUE
+seen() { [ -f "$MAN" ] && grep -qxF "$1" <(cut -d'|' -f1,2 "$MAN"); }
+save_file() {
+  local f=$1
+  seen "file|$f" && return 0
+  install -d -m 0700 "$BK$(dirname "$f")"
+  if [ -e "$f" ] || [ -L "$f" ]; then cp -a "$f" "$BK$f"; echo "file|$f|1" >>"$MAN"; else echo "file|$f|0" >>"$MAN"; fi
+}
+save_mode() { seen "mode|$1" || echo "mode|$1|$(stat -c %a "$1")" >>"$MAN"; }
+save_meta() { seen "meta|$1" || echo "meta|$1|$2" >>"$MAN"; }
+meta() { [ -f "$MAN" ] && grep "^meta|$1|" "$MAN" | head -1 | cut -d'|' -f3-; }
+put() { # put SOURCE DEST [MODE]
+  save_file "$2"; install -D -m "${3:-0644}" "$1" "$2"
+}
+write() { # write DEST MODE <<content
+  local tmp; tmp=$(mktemp); cat >"$tmp"; put "$tmp" "$1" "${2:-0644}"; rm -f "$tmp"
+}
+
+os_name() { (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-Linux}") || echo Linux; }
+os_short() { (. /etc/os-release 2>/dev/null && echo "${NAME:-Linux} ${VERSION_ID:-}") | sed 's/ GNU\/Linux//;s/ Linux$//;s/ *$//'; }
+
+# ------------------------------------------------------------------ components
+apply_release() {
+  write /etc/sentinel-release <<EOF
+$PRODUCT Appliance${VER:+ $VER}
+Base : $(os_name)
+Éditeur : Optimium Nexus LLC
+EOF
+  ok "/etc/sentinel-release"
+}
+
+apply_conf() {
+  install -d -m 0755 "$(dirname "$CONF")"
+  write "$CONF" 0644 <<EOF
+# $PRODUCT — habillage du système (sentinel-fim-server-setup branding)
+ENV_LABEL="$ENV_LABEL"
+SHELL_TMOUT="$SHELL_TMOUT"
+SHELL_AUDIT="$SHELL_AUDIT"
+GRUB_TMO="$GRUB_TMO"
+EOF
+}
+
+apply_issue() {
+  local host url
+  host=$(sed -n 's/^SAF_PUBLIC_HOST="\{0,1\}\([^",]*\).*/\1/p' /etc/sentinel-fim-server/server.env 2>/dev/null)
+  url="https://${host:-$(hostname)}:$(sed -n 's/^SAF_LISTEN="\{0,1\}[^:]*:\([0-9]*\).*/\1/p' /etc/sentinel-fim-server/server.env 2>/dev/null || echo 8443)"
+  # console (agetty escapes: \n host, \l tty, \4 IPv4, \d date, \t time)
+  write /etc/issue <<EOF
+
+\e[38;5;51m   ▄▄████▄▄   \e[0m  \e[1;97mS E N T I N E L\e[0m   \e[38;5;45mAGENTIC · FIM\e[0m
+\e[38;5;45m ██▀▀    ▀▀██ \e[0m  \e[38;5;245mAppliance de surveillance d'intégrité des fichiers${VER:+ · v$VER}\e[0m
+\e[38;5;39m ██  ▄██▄  ██ \e[0m
+\e[38;5;63m ██  ▀██▀  ██ \e[0m  \e[38;5;245mHôte\e[0m     \n  ·  \4
+\e[38;5;99m  ▀██▄  ▄██▀  \e[0m  \e[38;5;245mConsole\e[0m  $url
+\e[38;5;135m     ▀██▀     \e[0m  \e[38;5;245mBase\e[0m     $(os_short)  ·  \l  ·  \d \t
+
+ \e[1;38;5;214mACCÈS RÉSERVÉ\e[0m — système d'information soumis au secret bancaire. Toute connexion
+ et toute action sont journalisées et surveillées. L'accès non autorisé est passible de
+ poursuites (art. 323-1 et suivants du Code pénal).
+
+EOF
+  # SSH, before authentication (plain text)
+  write /etc/issue.net <<EOF
+******************************************************************************
+  SENTINEL-AGENTIC-FIM — Appliance de surveillance d'intégrité des fichiers
+  ACCÈS RÉSERVÉ aux personnes autorisées. Système d'information soumis au
+  secret bancaire : toute connexion et toute action sont journalisées et
+  surveillées. L'accès non autorisé est passible de poursuites
+  (art. 323-1 et suivants du Code pénal).
+******************************************************************************
+EOF
+  ok "bannière avant connexion (console : /etc/issue, SSH : /etc/issue.net)"
+  apply_ssh_banner
+}
+
+sshd_bin() { for b in /usr/sbin/sshd /usr/bin/sshd; do [ -x "$b" ] && { echo "$b"; return; }; done; return 1; }
+
+apply_ssh_banner() {
+  local sshd; sshd=$(sshd_bin) || { ok "serveur SSH absent : bannière SSH sans objet"; return 0; }
+  local f
+  if [ -d /etc/ssh/sshd_config.d ] && grep -qiE '^\s*Include\s+/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config; then
+    f=/etc/ssh/sshd_config.d/05-sentinel-fim-banner.conf
+    write "$f" 0644 <<'EOF'
+# SENTINEL-AGENTIC-FIM — bannière légale avant authentification
+Banner /etc/issue.net
+EOF
+  else
+    save_file /etc/ssh/sshd_config
+    grep -q '# >>> SENTINEL-FIM' /etc/ssh/sshd_config || printf '\n# >>> SENTINEL-FIM\nBanner /etc/issue.net\n# <<< SENTINEL-FIM\n' >>/etc/ssh/sshd_config
+  fi
+  if "$sshd" -t 2>/dev/null; then
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+    ok "bannière SSH active (Banner /etc/issue.net)"
+  else
+    warn "configuration SSH refusée par « sshd -t » : bannière SSH non appliquée"
+    [ -n "${f:-}" ] && restore_one "$f"
+  fi
+}
+
+apply_motd() {
+  install -m 0755 "$SHARE/sentinel-fim-welcome" /usr/local/sbin/sentinel-fim-welcome
+  ln -sfn /usr/local/sbin/sentinel-fim-welcome /usr/local/bin/sentinel-fim-welcome
+  save_meta welcome installed
+  if [ -d /etc/update-motd.d ]; then
+    # Debian / Ubuntu: dynamic MOTD through pam_motd (SSH and console)
+    write /etc/update-motd.d/00-sentinel-fim 0755 <<'EOF'
+#!/bin/sh
+# SENTINEL-AGENTIC-FIM — accueil de l'appliance
+exec /usr/local/sbin/sentinel-fim-welcome
+EOF
+    local s
+    for s in /etc/update-motd.d/*; do
+      case "$(basename "$s")" in
+        00-sentinel-fim|90-updates-available|91-release-upgrade|92-unattended-upgrades|95-hwe-eol|97-overlayroot|98-fsck-at-reboot|98-reboot-required) ;;
+        *) if [ -x "$s" ]; then save_mode "$s"; chmod -x "$s"; fi ;;  # promotional / redundant parts
+      esac
+    done
+    [ -f /etc/default/motd-news ] && { save_file /etc/default/motd-news; sed -i 's/^ENABLED=.*/ENABLED=0/' /etc/default/motd-news; }
+  fi
+  # other distributions: shown by the shell profile at login
+  write /etc/profile.d/zy-sentinel-fim-welcome.sh <<'EOF'
+# SENTINEL-AGENTIC-FIM — accueil à la connexion (si le système n'a pas de MOTD dynamique)
+if [ ! -d /etc/update-motd.d ] && [ -n "${PS1:-}" ] && shopt -q login_shell 2>/dev/null && [ -x /usr/local/sbin/sentinel-fim-welcome ]; then
+  /usr/local/sbin/sentinel-fim-welcome
+fi
+EOF
+  save_file /etc/motd
+  : >/etc/motd
+  # shared state refreshed every minute by root (agents, alerts, health)
+  write /etc/systemd/system/sentinel-fim-welcome.service <<'EOF'
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — état partagé du message d'accueil
+After=sentinel-fim-server.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sentinel-fim-welcome --refresh
+EOF
+  write /etc/systemd/system/sentinel-fim-welcome.timer <<'EOF'
+[Unit]
+Description=SENTINEL-AGENTIC-FIM — actualisation du message d'accueil
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target
+EOF
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable -q --now sentinel-fim-welcome.timer
+    /usr/local/sbin/sentinel-fim-welcome --refresh || true
+  fi
+  ok "message d'accueil dynamique (état du serveur, agents, alertes, sauvegarde)"
+}
+
+apply_shell() {
+  put "$SHARE/shell.sh" /etc/profile.d/zz-sentinel-fim.sh 0644
+  local rc
+  for rc in /etc/bash.bashrc /etc/bashrc; do
+    [ -f "$rc" ] || continue
+    if ! grep -q 'SENTINEL-FIM' "$rc"; then
+      save_file "$rc"
+      printf '\n# >>> SENTINEL-FIM\n[ -r /etc/profile.d/zz-sentinel-fim.sh ] && . /etc/profile.d/zz-sentinel-fim.sh\n# <<< SENTINEL-FIM\n' >>"$rc"
+    fi
+  done
+  ok "invite du shell${ENV_LABEL:+ (environnement $ENV_LABEL)}, historique horodaté, raccourcis sfim$( [ "$SHELL_AUDIT" = 1 ] && echo ", journal des commandes")$( [ -n "$SHELL_TMOUT" ] && echo ", déconnexion après $SHELL_TMOUT s d'inactivité")"
+}
+
+apply_hostname() {
+  has hostnamectl || return 0
+  local old; old=$(hostnamectl --pretty 2>/dev/null || true)
+  save_meta pretty "${old:-<vide>}"
+  hostnamectl set-hostname --pretty "$PRODUCT · $(hostname -s)" 2>/dev/null && ok "nom d'hôte « pretty » : $PRODUCT · $(hostname -s)"
+}
+
+# ------------------------------------------------------------------ boot: GRUB
+grub_dir() { for d in /boot/grub /boot/grub2; do [ -d "$d" ] && { echo "$d"; return; }; done; return 1; }
+grub_cfg() {
+  # the full configuration (not an EFI stub that only chains to it)
+  local c
+  for c in /boot/grub/grub.cfg /boot/grub2/grub.cfg /boot/efi/EFI/*/grub.cfg; do
+    [ -f "$c" ] && ! grep -q '^configfile' "$c" && { echo "$c"; return; }
+  done
+  return 1
+}
+grub_mkconfig() { has grub-mkconfig && echo grub-mkconfig || { has grub2-mkconfig && echo grub2-mkconfig; } || return 1; }
+grub_check() { has grub-script-check && echo grub-script-check || { has grub2-script-check && echo grub2-script-check; } || echo true; }
+
+regen_grub() {
+  local mk cfg tmp
+  mk=$(grub_mkconfig) || return 1
+  cfg=$(grub_cfg) || return 1
+  tmp=$(mktemp)
+  if ! "$mk" -o "$tmp" >/dev/null 2>&1 || ! "$(grub_check)" "$tmp"; then rm -f "$tmp"; return 1; fi
+  save_file "$cfg"
+  cat "$tmp" >"$cfg"; rm -f "$tmp"
+}
+
+apply_grub() {
+  local gd; gd=$(grub_dir) && grub_mkconfig >/dev/null && grub_cfg >/dev/null || { warn "GRUB absent (autre chargeur de démarrage) : menu non habillé"; return 0; }
+  local th=$gd/themes/sentinel
+  save_meta grub_theme "$th"
+  install -d -m 0755 "$th"
+  install -m 0644 "$SHARE"/grub/* "$th/"
+  local tmo=""
+  [ -n "$GRUB_TMO" ] && tmo="GRUB_TIMEOUT_STYLE=menu
+GRUB_TIMEOUT=$GRUB_TMO"
+  local body
+  body=$(cat <<EOF
+# SENTINEL-AGENTIC-FIM — thème du menu de démarrage (sentinel-fim-server-setup branding)
+GRUB_DISTRIBUTOR="$PRODUCT ($(os_short))"
+GRUB_THEME="$th/theme.txt"
+GRUB_GFXMODE="1920x1080,1280x1024,1024x768,auto"
+GRUB_GFXPAYLOAD_LINUX=keep
+# the graphical menu needs gfxterm; a serial console is kept when there is one
+case " \${GRUB_TERMINAL:-} \${GRUB_TERMINAL_OUTPUT:-} " in
+  *serial*) GRUB_TERMINAL_OUTPUT="gfxterm serial"; GRUB_TERMINAL_INPUT="console serial" ;;
+  *) GRUB_TERMINAL_OUTPUT="gfxterm" ;;
+esac
+GRUB_TERMINAL=""
+case " \${GRUB_CMDLINE_LINUX_DEFAULT:-} " in *" splash "*) ;; *) GRUB_CMDLINE_LINUX_DEFAULT="\${GRUB_CMDLINE_LINUX_DEFAULT:+\$GRUB_CMDLINE_LINUX_DEFAULT }splash" ;; esac
+$tmo
+EOF
+)
+  if [ -d /etc/default/grub.d ]; then
+    printf '%s\n' "$body" | write /etc/default/grub.d/99-sentinel-fim.cfg 0644
+  else
+    save_file /etc/default/grub
+    sed -i '/# >>> SENTINEL-FIM/,/# <<< SENTINEL-FIM/d' /etc/default/grub
+    printf '\n# >>> SENTINEL-FIM\n%s\n# <<< SENTINEL-FIM\n' "$body" >>/etc/default/grub
+  fi
+  # RHEL family (BLS entries): kernel arguments live in the entries
+  if has grubby && grep -q '^GRUB_ENABLE_BLSCFG=true' /etc/default/grub 2>/dev/null; then
+    if ! grubby --info=DEFAULT 2>/dev/null | grep -q '^args=.*\brhgb\b'; then grubby --update-kernel=ALL --args=rhgb && save_meta grubby_rhgb 1; fi
+  fi
+  if regen_grub; then
+    ok "menu de démarrage GRUB : thème, nom « $PRODUCT »$( [ -n "$GRUB_TMO" ] && echo ", menu affiché $GRUB_TMO s")"
+  else
+    warn "génération de grub.cfg refusée par la vérification : configuration GRUB inchangée"
+    restore_one /etc/default/grub.d/99-sentinel-fim.cfg 2>/dev/null; restore_one /etc/default/grub 2>/dev/null
+  fi
+}
+
+# ------------------------------------------------------------------ boot: Plymouth
+apply_plymouth() {
+  if ! has plymouth-set-default-theme && ! has plymouthd; then
+    local pk=""
+    if has apt-get; then
+      for _try in 1 2; do
+        if DEBIAN_FRONTEND=noninteractive timeout 300 apt-get -y -qq install plymouth plymouth-label >/dev/null 2>&1; then pk=1; break; fi
+        timeout 300 apt-get -qq update >/dev/null 2>&1 || break   # empty package lists (fresh cloud image)
+      done
+    elif has dnf; then timeout 300 dnf -y -q install plymouth plymouth-plugin-script plymouth-scripts >/dev/null 2>&1 && pk=1
+    elif has zypper; then timeout 300 zypper -n -q install plymouth plymouth-scripts >/dev/null 2>&1 && pk=1; fi
+    [ -n "$pk" ] || { warn "Plymouth absent et non installable (dépôt inaccessible) : écran de démarrage non habillé"; return 0; }
+    save_meta plymouth_installed 1
+  fi
+  has dnf && { rpm -q plymouth-plugin-script >/dev/null 2>&1 || timeout 300 dnf -y -q install plymouth-plugin-script >/dev/null 2>&1 || true; }
+  has apt-get && { dpkg -s plymouth-label >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive timeout 300 apt-get -y -qq install plymouth-label >/dev/null 2>&1 || true; }
+  local td=/usr/share/plymouth/themes/sentinel old
+  install -d -m 0755 "$td"
+  install -m 0644 "$SHARE"/plymouth/* "$td/"
+  save_meta plymouth_theme_dir "$td"
+  old=$(plymouth-set-default-theme 2>/dev/null || true)
+  [ "$old" = sentinel ] || save_meta plymouth_previous "${old:-}"
+  if [ -e /usr/share/plymouth/themes/default.plymouth ] && has update-alternatives; then
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$td/sentinel.plymouth" 300 >/dev/null 2>&1
+    update-alternatives --set default.plymouth "$td/sentinel.plymouth" >/dev/null 2>&1
+  fi
+  if has plymouth-set-default-theme; then plymouth-set-default-theme sentinel >/dev/null 2>&1 || true
+  else install -d /etc/plymouth; save_file /etc/plymouth/plymouthd.conf; printf '[Daemon]\nTheme=sentinel\n' >/etc/plymouth/plymouthd.conf; fi
+  if rebuild_initramfs; then ok "écran de démarrage et d'arrêt Plymouth (thème sentinel, phrase de passe des disques chiffrés incluse)"
+  else warn "reconstruction de l'initramfs impossible : l'écran de démarrage sera pris en compte au prochain noyau"; fi
+}
+
+rebuild_initramfs() {
+  if has update-initramfs; then update-initramfs -u >/dev/null 2>&1
+  elif has dracut; then dracut -f >/dev/null 2>&1
+  else return 1; fi
+}
+
+# ------------------------------------------------------------------ revert
+restore_one() {
+  local f=$1 line
+  line=$(grep "^file|$f|" "$MAN" 2>/dev/null | head -1) || return 0
+  [ -n "$line" ] || return 0
+  if [ "${line##*|}" = 1 ]; then cp -a "$BK$f" "$f"; else rm -f "$f"; fi
+  grep -v "^file|$f|" "$MAN" >"$MAN.tmp" || true; mv "$MAN.tmp" "$MAN"
+}
+
+do_revert() {
+  [ -f "$MAN" ] || { ok "aucun habillage à retirer"; return 0; }
+  printf '%s==>%s Retrait de l'"'"'habillage %s\n' "$B" "$N" "$PRODUCT"
+  local grub_touched=0 ply=0 line kind path val
+  grep -q '^file|/etc/default/grub' "$MAN" && grub_touched=1
+  [ -n "$(meta plymouth_theme_dir)" ] && ply=1
+  if [ -d /run/systemd/system ]; then systemctl disable -q --now sentinel-fim-welcome.timer 2>/dev/null || true; fi
+  while IFS='|' read -r kind path val; do
+    case "$kind" in
+      file) if [ "$val" = 1 ]; then cp -a "$BK$path" "$path"; else rm -f "$path"; fi ;;
+      mode) chmod "$val" "$path" 2>/dev/null || true ;;
+    esac
+  done <"$MAN"
+  [ -d /run/systemd/system ] && systemctl daemon-reload
+  rm -f /usr/local/sbin/sentinel-fim-welcome /usr/local/bin/sentinel-fim-welcome
+  rm -rf /run/sentinel-fim
+  local old; old=$(meta pretty)
+  if has hostnamectl && [ -n "$old" ]; then [ "$old" = "<vide>" ] && old=""; hostnamectl set-hostname --pretty "$old" 2>/dev/null || true; fi
+  if [ -n "$(meta grubby_rhgb)" ] && has grubby; then grubby --update-kernel=ALL --remove-args=rhgb || true; fi
+  if [ $ply = 1 ]; then
+    local prev; prev=$(meta plymouth_previous)
+    if has update-alternatives; then update-alternatives --remove default.plymouth "$(meta plymouth_theme_dir)/sentinel.plymouth" >/dev/null 2>&1 || true; fi
+    if [ -n "$prev" ] && has plymouth-set-default-theme; then plymouth-set-default-theme "$prev" >/dev/null 2>&1 || true; fi
+    rm -rf "$(meta plymouth_theme_dir)"
+    rebuild_initramfs || warn "initramfs non reconstruit"
+    ok "écran de démarrage d'origine"
+  fi
+  local th; th=$(meta grub_theme)
+  if [ $grub_touched = 1 ] || [ -n "$th" ]; then
+    [ -n "$th" ] && rm -rf "$th"
+    local mk cfg; if mk=$(grub_mkconfig) && cfg=$(grub_cfg); then "$mk" -o "$cfg" >/dev/null 2>&1 && ok "menu GRUB d'origine"; fi
+  fi
+  if sshd=$(sshd_bin) && "$sshd" -t 2>/dev/null; then systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true; fi
+  rm -rf "$STATE"
+  ok "système remis dans son état d'origine (bannières, accueil, shell, nom d'hôte, démarrage)"
+}
+
+# ------------------------------------------------------------------ status
+do_status() {
+  printf '%s%s — habillage du système%s\n' "$B" "$PRODUCT" "$N"
+  st() { if eval "$2"; then printf '  %s✓%s %s\n' "$G" "$N" "$1"; else printf '  %s·%s %s\n' "$Y" "$N" "$1"; fi; }
+  st "fiche /etc/sentinel-release" "[ -f /etc/sentinel-release ]"
+  st "bannière console (/etc/issue)" "grep -q 'AGENTIC · FIM' /etc/issue 2>/dev/null"
+  st "bannière SSH avant authentification" "s=\$(sshd_bin) && \$s -T 2>/dev/null | grep -qi '^banner /etc/issue.net'"
+  st "message d'accueil dynamique" "[ -x /usr/local/sbin/sentinel-fim-welcome ]"
+  st "état partagé actualisé (minuterie)" "systemctl is-active -q sentinel-fim-welcome.timer 2>/dev/null"
+  st "invite du shell" "[ -f /etc/profile.d/zz-sentinel-fim.sh ]"
+  st "menu GRUB (thème)" "c=\$(grub_cfg) && grep -q 'themes/sentinel/theme.txt' \"\$c\""
+  st "écran de démarrage Plymouth" "[ \"\$(plymouth-set-default-theme 2>/dev/null)\" = sentinel ] || readlink -f /usr/share/plymouth/themes/default.plymouth 2>/dev/null | grep -q sentinel"
+  st "initramfs avec le thème" "{ has lsinitramfs && lsinitramfs /boot/initrd.img-\$(uname -r) 2>/dev/null | grep -q themes/sentinel; } || { has lsinitrd && lsinitrd 2>/dev/null | grep -q themes/sentinel; }"
+  [ -f "$MAN" ] && printf '  sauvegardes : %s (%s entrée(s), « revert » pour tout retirer)\n' "$BK" "$(wc -l <"$MAN")"
+}
+
+case "$ACTION" in
+  apply)
+    [ "$(id -u)" -eq 0 ] || die "à exécuter en root"
+    [ -d "$SHARE" ] || die "ressources introuvables ($SHARE)"
+    install -d -m 0700 "$STATE" "$BK"; touch "$MAN"; chmod 0600 "$MAN"
+    apply_conf; apply_release; apply_issue; apply_motd; apply_shell; apply_hostname
+    if [ "$MODE" = full ]; then apply_grub; apply_plymouth; fi
+    ok "habillage appliqué ; « sentinel-fim-server-setup branding revert » remet le système d'origine"
+    ;;
+  revert) [ "$(id -u)" -eq 0 ] || die "à exécuter en root"; do_revert ;;
+  refresh) exec /usr/local/sbin/sentinel-fim-welcome --refresh ;;
+  status) do_status ;;
+esac

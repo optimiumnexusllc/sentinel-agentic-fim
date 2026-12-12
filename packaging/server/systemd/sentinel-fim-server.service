@@ -5,6 +5,10 @@ Description=SENTINEL-AGENTIC-FIM — serveur de surveillance d'intégrité des f
 Documentation=file:///opt/sentinel-fim-server/current/share/doc/DEPLOIEMENT.md
 After=network-online.target time-sync.target
 Wants=network-online.target
+# activé au démarrage (WantedBy ci-dessous) ; relancé après toute panne,
+# sans abandon : 20 tentatives au plus par 10 minutes avant une pause
+StartLimitIntervalSec=600
+StartLimitBurst=20
 
 [Service]
 Type=simple
@@ -12,7 +16,7 @@ User=sentinel-fim
 Group=sentinel-fim
 EnvironmentFile=/etc/sentinel-fim-server/server.env
 ExecStart=/opt/sentinel-fim-server/current/bin/sentinel-fim-server
-Restart=on-failure
+Restart=always
 RestartSec=5
 TimeoutStopSec=30
 LimitNOFILE=65536

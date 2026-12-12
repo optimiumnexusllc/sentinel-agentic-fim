@@ -15,6 +15,15 @@
 #   sentinel-fim-server-setup check        pré-contrôles seulement, aucune modification
 #   sentinel-fim-server-setup uninstall [--purge]
 #
+# Agents :
+#   sentinel-fim-server-setup agent-join [--group G]   joint l'agent de cette machine (fait à l'installation)
+#   sentinel-fim-server-setup agents                   agents joints, en ligne ou non
+#   sentinel-fim-server-setup join-command [--group G] [--os linux|windows]
+#   sentinel-fim-server-setup deploy [--group G] [--parallel N] [--ssh-key F] CIBLE… | --hosts FICHIER
+#                                    installe et joint l'agent sur des machines Linux par SSH
+# Habillage du système (GRUB, écran de démarrage, bannières, accueil, shell) :
+#   sentinel-fim-server-setup branding apply [--full|--minimal] | status | revert
+#
 # Idempotent : relancer l'installation ne change que ce qui diffère. Hors ligne :
 # aucun accès Internet n'est nécessaire.
 set -Eeuo pipefail
@@ -54,6 +63,15 @@ START=1
 YES=${SAF_YES:-0}
 PURGE=0
 RESTORE_FILE=""
+LOCAL_AGENT=${SAF_LOCAL_AGENT:-$(curb LOCAL_AGENT)}; LOCAL_AGENT=${LOCAL_AGENT:-1}
+AGENT_GROUP=${SAF_AGENT_GROUP:-}
+JOIN_OS=linux
+PARALLEL=${SAF_DEPLOY_PARALLEL:-5}
+SSH_KEY=${SAF_SSH_KEY:-}
+HOSTS_FILE=""
+TARGETS=()
+BRANDING=${SAF_BRANDING:-$(curb BRANDING)}; BRANDING=${BRANDING:-full}
+BRANDING_ARGS=()
 
 usage() {
   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -72,12 +90,33 @@ Options d'installation (ou variables SAF_*) :
   --open-firewall        ouvre le port dans firewalld ou ufw
   --with-browser         installe Chromium (client synthétique des pages de paiement)
   --no-start             installe sans démarrer        -y, --yes   sans question
+  --agent-group G        groupe de l'agent de cette machine (défaut : le premier groupe)
+  --no-local-agent       ne pas installer ni joindre l'agent sur cette machine
+  --branding full|minimal|none   habillage du système (défaut full : GRUB, écran de
+                         démarrage, bannières, accueil, shell ; minimal : sans le démarrage)
+  --env-label TEXTE      étiquette d'environnement de l'invite (ex. PRODUCTION, RECETTE)
+  --grub-timeout N       affiche le menu GRUB N secondes (défaut : réglage existant)
+
+Déploiement des agents (deploy) :
+  --group G   --parallel N (5)   --ssh-key FICHIER   --hosts FICHIER (une cible par ligne)
+  Cible : [utilisateur@]hôte[:port] ; l'utilisateur doit être root ou avoir sudo sans mot de passe.
 EOF
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|upgrade|status|backup|restore|rollback|check|uninstall) CMD=$1 ;;
+    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
+    apply|revert|refresh) if [ "$CMD" = branding ]; then BRANDING_ARGS=("$1" "${BRANDING_ARGS[@]}"); else TARGETS+=("$1"); fi ;;
+    --full|--minimal) BRANDING_ARGS+=("$1") ;;
+    --env-label|--grub-timeout|--shell-timeout) BRANDING_ARGS+=("$1" "$2"); shift ;;
+    --agent-group|--group) AGENT_GROUP=$2; shift ;;
+    --no-local-agent) LOCAL_AGENT=0 ;;
+    --branding) BRANDING=$2; shift ;;
+    --no-branding) BRANDING=none ;;
+    --os) JOIN_OS=$2; shift ;;
+    --parallel) PARALLEL=$2; shift ;;
+    --ssh-key) SSH_KEY=$2; shift ;;
+    --hosts) HOSTS_FILE=$2; shift ;;
     --public-host) PUBLIC_HOST=$2; shift ;;
     --port) PORT=$2; LISTEN=""; shift ;;
     --listen) LISTEN=$2; shift ;;
@@ -95,7 +134,9 @@ while [ $# -gt 0 ]; do
     --purge) PURGE=1 ;;
     -y|--yes) YES=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1; else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
+    *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1
+       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ]; then TARGETS+=("$1")
+       else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
   esac
   shift
 done
@@ -255,6 +296,8 @@ EOF
 BACKUP_DIR="$BACKUP_DIR"
 BACKUP_KEEP="$BACKUP_KEEP"
 BACKUP_GPG="$BACKUP_GPG"
+LOCAL_AGENT="$LOCAL_AGENT"
+BRANDING="$BRANDING"
 EOF
   chmod 0600 "$ETC/setup.conf"
 }
@@ -296,6 +339,7 @@ install_units() {
   systemctl enable -q "$SVC" sentinel-fim-backup.timer
   [ "$START" = 1 ] && systemctl start sentinel-fim-backup.timer
   ok "unités installées ($( [ $changed = 1 ] && echo mises à jour || echo inchangées)), sauvegarde quotidienne programmée"
+  ok "démarrage automatique : $(systemctl is-enabled "$SVC" 2>/dev/null) (le service redémarre à chaque reboot et après une panne)"
 }
 
 open_firewall() {
@@ -358,7 +402,124 @@ do_install() {
     warn "systemd absent : démarrage non géré par l'installeur"; return 0
   fi
   ok "service actif et sain"
+  [ "$LOCAL_AGENT" = 1 ] && { local_agent_join || warn "agent local non joint : « sentinel-fim-server-setup agent-join » pour réessayer"; }
+  if [ "$BRANDING" != none ]; then
+    step "Habillage du système ($BRANDING)"
+    "$PREFIX/current/sbin/sentinel-fim-branding" apply "--$BRANDING" "${BRANDING_ARGS[@]}" || warn "habillage incomplet : « sentinel-fim-server-setup branding status »"
+  fi
   summary
+}
+
+# ----------------------------------------------------------------- agents
+local_api() {
+  # API locale du serveur : boucle locale + jeton lisible par root seulement
+  local tok
+  tok=$(cat "$DATA/local-api.token" 2>/dev/null) || die "jeton local introuvable ($DATA/local-api.token) : le serveur est-il démarré ?"
+  local name=${SAF_PUBLIC_HOST%%,*}; name=${name:-localhost}
+  # certificate verified against the server's authority, connection forced to the loopback
+  curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
+    -H "X-SAF-Local-Token: $tok" "https://$name:$PORT/api/local/$1" 2>/dev/null \
+  || curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" -H "X-SAF-Local-Token: $tok" "https://127.0.0.1:$PORT/api/local/$1"
+}
+
+join_cmd() {
+  # commande de jointure sans « sudo » : elle est exécutée en root (local ou cible)
+  local q="os=${1:-linux}"
+  [ -n "$AGENT_GROUP" ] && q="$q&group=$AGENT_GROUP"
+  local_api "join?$q&for=${2:-}" | sed 's/| sudo /| /'
+}
+
+agent_online() {
+  # $1 = nom d'hôte (court ou complet) : vrai quand l'agent est joint et en ligne
+  local short=${1%%.*}
+  local_api "agents?format=text" | awk -F'\t' -v h="$1" -v s="$short" 'BEGIN{IGNORECASE=1} ($1==h || $1==s) && $5=="true" {f=1} END{exit !f}'
+}
+
+local_agent_join() {
+  step "Agent de cette machine"
+  local me; me=$(hostname)
+  if [ -s /etc/sentinel-fim/agent.json ] && systemctl is-active -q sentinel-fim-agent 2>/dev/null; then
+    agent_online "$me" && { ok "déjà joint et en ligne"; return 0; }
+  fi
+  local cmd; cmd=$(join_cmd linux "$me") || return 1
+  bash -c "$cmd" >>"$LOG" 2>&1 || { warn "installation de l'agent en échec (voir $LOG)"; return 1; }
+  for _ in $(seq 60); do agent_online "$me" && break; sleep 3; done
+  agent_online "$me" || { warn "agent installé mais pas encore en ligne"; return 1; }
+  ok "agent installé, joint$( [ -n "$AGENT_GROUP" ] && echo " au groupe $AGENT_GROUP") et en ligne ; démarrage automatique : $(systemctl is-enabled sentinel-fim-agent 2>/dev/null)"
+}
+
+do_agents() {
+  need_root; load_env
+  local rows; rows=$(local_api "agents?format=text") || die "serveur injoignable"
+  [ -n "$rows" ] || { ok "aucun agent joint"; return 0; }
+  printf '%s%-32s %-12s %-9s %-9s %-11s %s%s\n' "$B" "HÔTE" "GROUPE" "SYSTÈME" "AGENT" "ÉTAT" "VU LE" "$N"
+  printf '%s\n' "$rows" | while IFS=$'\t' read -r h g p v on seen; do
+    if [ "$on" = true ]; then st="${G}en ligne${N} "; else st="${R}hors ligne${N}"; fi
+    printf '%-32s %-12s %-9s %-9s %b %s\n' "$h" "$g" "$p" "$v" "$st" "$seen"
+  done
+}
+
+do_join_command() {
+  need_root; load_env
+  case "$JOIN_OS" in linux|windows) ;; *) die "--os linux|windows" ;; esac
+  local c; c=$(local_api "join?os=$JOIN_OS${AGENT_GROUP:+&group=$AGENT_GROUP}&for=join-command") || die "groupe inconnu ou serveur injoignable"
+  printf '%s\n' "$c"
+}
+
+do_deploy() {
+  need_root; load_env
+  local t
+  if [ -n "$HOSTS_FILE" ]; then
+    while read -r t; do t=${t%%#*}; t=$(echo "$t" | xargs); [ -n "$t" ] && TARGETS+=("$t"); done <"$HOSTS_FILE"
+  fi
+  [ ${#TARGETS[@]} -gt 0 ] || die "aucune cible : deploy [utilisateur@]hôte… ou --hosts FICHIER"
+  local cmd logd=/var/log/sentinel-fim-server-deploy
+  cmd=$(join_cmd linux "deploy") || die "commande de jointure indisponible (groupe « $AGENT_GROUP » ?)"
+  install -d -m 0700 "$logd"
+  step "Déploiement de l'agent sur ${#TARGETS[@]} machine(s) (groupe ${AGENT_GROUP:-par défaut}, $PARALLEL en parallèle)"
+  local sshopt=(-o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=15)
+  [ -n "$SSH_KEY" ] && sshopt+=(-i "$SSH_KEY")
+  deploy_one() {
+    local target=$1 host=$1 port="" log
+    log="$logd/$(echo "$target" | tr -c 'A-Za-z0-9._@-' '_').log"
+    case "$host" in *:*) port=${host##*:}; host=${host%:*} ;; esac
+    local extra=(); [ -n "$port" ] && extra=(-p "$port")
+    # le script passe par l'entrée standard : rien de sensible sur la ligne de commande distante
+    # shellcheck disable=SC2016  # $(hostname) and $(id -u) are evaluated on the target
+    if printf '%s\necho "SAF-HOST=$(hostname)"\n' "$cmd" | ssh "${sshopt[@]}" "${extra[@]}" "$host" \
+         'if [ "$(id -u)" -eq 0 ]; then bash -s; else sudo -n bash -s; fi' >"$log" 2>&1; then
+      echo "ok $target $(sed -n 's/^SAF-HOST=//p' "$log" | tail -1)"
+    else
+      echo "échec $target $(grep -v '^\s*$' "$log" | tail -1 | cut -c1-120)"
+    fi
+  }
+  local results; results=$(mktemp)
+  local running=0
+  for t in "${TARGETS[@]}"; do
+    deploy_one "$t" >>"$results" &
+    running=$((running + 1))
+    if [ "$running" -ge "$PARALLEL" ]; then wait -n || true; running=$((running - 1)); fi
+  done
+  wait || true
+  step "Jointure (attente des agents, 3 min au plus)"
+  local okc=0 ko=0 st target h rest
+  while read -r st target h rest; do
+    if [ "$st" = ok ]; then
+      for _ in $(seq 60); do agent_online "$h" && break; sleep 3; done
+      if agent_online "$h"; then ok "$target → $h : installé, joint et en ligne"; okc=$((okc + 1))
+      else warn "$target → $h : installé mais pas en ligne (réseau vers ${SAF_PUBLIC_HOST%%,*}:$PORT ?)"; ko=$((ko + 1)); fi
+    else
+      warn "$target : échec — $h $rest (journal : $logd)"; ko=$((ko + 1))
+    fi
+  done <"$results"
+  rm -f "$results"
+  printf '\n%s%d machine(s) jointe(s), %d en échec%s\n' "$B" "$okc" "$ko" "$N"
+  [ "$ko" -eq 0 ]
+}
+
+do_branding() {
+  need_root
+  "$PREFIX/current/sbin/sentinel-fim-branding" "${BRANDING_ARGS[@]:-status}" "${TARGETS[@]}"
 }
 
 summary() {
@@ -374,7 +535,10 @@ summary() {
     printf '  Compte initial   admin / %s%s%s   (à changer à la 1re connexion, puis MFA)\n' "$B" "$(cat "$ETC/admin-initial-password" 2>/dev/null)" "$N"
     printf '                   conservé dans %s : supprimez-le après la première connexion.\n' "$ETC/admin-initial-password"
   fi
-  printf '  Agents           Console → Déploiement : une commande Linux ou PowerShell par groupe\n'
+  if [ -s /etc/sentinel-fim/agent.json ]; then printf '  Agent local      joint (cette machine est surveillée)\n'; fi
+  printf '  Autres agents    sentinel-fim-server-setup deploy admin@srv1 admin@srv2 …   (Linux, par SSH)\n'
+  printf '                   Console → Déploiement : commande Linux / PowerShell, MSI, script de déploiement Windows\n'
+  printf '  Démarrage auto.  serveur %s, agent %s : actifs à chaque reboot\n' "$(systemctl is-enabled "$SVC" 2>/dev/null)" "$(systemctl is-enabled sentinel-fim-agent 2>/dev/null || echo absent)"
   printf '  Sauvegardes      %s (quotidienne, %s conservées)\n' "$BACKUP_DIR" "$BACKUP_KEEP"
   printf '  Exploitation     sentinel-fim-server-setup status | backup | restore | rollback\n\n'
 }
@@ -499,4 +663,9 @@ case "$CMD" in
   rollback) do_rollback ;;
   check) need_root; preflight && ok "prêt pour l'installation" ;;
   uninstall) do_uninstall ;;
+  agent-join) need_root; load_env; local_agent_join ;;
+  agents) do_agents ;;
+  join-command) do_join_command ;;
+  deploy) do_deploy ;;
+  branding) do_branding ;;
 esac

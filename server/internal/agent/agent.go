@@ -42,7 +42,7 @@ import (
 	"time"
 )
 
-var Version = "1.6.0"
+var Version = "1.7.0"
 
 // Config is the local agent configuration (agent.json).
 type Config struct {

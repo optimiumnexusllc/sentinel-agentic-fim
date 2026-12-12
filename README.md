@@ -75,6 +75,12 @@ Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit
 <p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte : tâche cron créée par bash puis supprimée par rm, auteur identifié, lignes ajoutées analysées, hypothèses et actions recommandées" width="100%"></p>
 <p align="center"><sub>Alerte réelle de l'agent natif Linux : création d'une tâche cron qui télécharge et exécute une charge distante. L'auteur (<code>bash</code>, compte root) est identifié, la suppression par <code>rm</code> aussi. Les lignes ajoutées sont analysées. Analyse produite ici par le système expert embarqué (sans LLM).</sub></p>
 
+### Une appliance clé en main : agents joints d'office, démarrage automatique, système habillé
+- `sudo ./install.sh` installe le serveur, la console et la sauvegarde, puis **installe et joint l'agent du serveur lui-même**.
+- Tout est en service systemd **activé au démarrage et relancé après une panne** (prouvé par un vrai redémarrage en recette).
+- **Déploiement en masse** avec vérification de la jointure : `sentinel-fim-server-setup deploy admin@srv1 admin@srv2 …` (Linux, SSH), `Deploy-SentinelAgents.ps1` (Windows, WinRM), MSI pour GPO, Intune et SCCM.
+- **Habillage complet et réversible du système** : menu GRUB, écran de démarrage et d'arrêt Plymouth (phrase de passe LUKS comprise), bannière légale avant connexion (console et SSH), accueil dynamique (serveur, agents, alertes, sauvegarde), invite du shell avec l'environnement (PRODUCTION / RECETTE) et journal des commandes en option. Détail : [docs/APPLIANCE.md](docs/APPLIANCE.md).
+
 ### 2. Une IA qui enquête, pas un chatbot, et qui reste chez vous
 L'agent d'analyse **mène l'enquête avec des outils en lecture seule** : détails de l'alerte, profil de l'hôte, référence signée, historique du fichier, réputation, changements approuvés, alertes similaires, et vérifications exécutées en direct sur l'hôte. Il rend ensuite un verdict sourcé et des actions recommandées.
 - **Modèles ouverts sur le matériel de la banque** : Ollama, vLLM, llama.cpp ou Azure OpenAI privé. **Validé avec un vrai modèle** (Qwen 2.5 3B) : 7 outils appelés, verdict « malveillant » à 96 %, sur un simple processeur.
@@ -190,6 +196,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 36 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
 | `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
+| `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ⏳ |
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
 | `e2e-linux-ebpf` | Ubuntu 22.04, 24.04 | Édition osquery + Tetragon : capteur eBPF réel, pré-contrôle du noyau, détection attribuée | ✅ |
 | `e2e-llm` | Ubuntu | Enquête complète menée par un **vrai modèle ouvert** (Qwen 2.5 3B, Ollama) | ✅ |
@@ -215,6 +222,7 @@ Documentation :
 - [Agents : attribution, gestion centrale, sécurité](docs/AGENTS.md)
 - [Annuaires (AD, LDAP, LDAPS) et identification des utilisateurs](docs/ANNUAIRE-IDENTITES.md)
 - [Contrôles d'intégrité avancés et protection active](docs/INTEGRITE-AVANCEE.md)
+- [Appliance tout-en-un : jointure des agents, démarrage automatique, habillage du système](docs/APPLIANCE.md)
 - [IA on-premise](docs/IA.md)
 - [Déploiement](docs/DEPLOIEMENT.md)
 - [Conformité et comparatif avec les solutions du marché](docs/CONFORMITE.md)
@@ -231,8 +239,8 @@ Un seul paquet contient le serveur, la console et **tous les agents** (Linux deb
 
 ```bash
 make bundle                     # ou le paquet de la publication GitHub
-tar -xzf dist/sentinel-agentic-fim-server-1.6.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.6.0-linux-amd64
+tar -xzf dist/sentinel-agentic-fim-server-1.7.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.7.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 

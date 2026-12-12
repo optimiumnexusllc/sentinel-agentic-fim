@@ -1,0 +1,138 @@
+// SENTINEL-AGENTIC-FIM — écran de démarrage et d'arrêt (Plymouth, module script).
+// Logo, nom, barre de progression, messages du système et saisie de la phrase
+// de passe des disques chiffrés (LUKS).
+
+Window.SetBackgroundTopColor(0.043, 0.071, 0.133);
+Window.SetBackgroundBottomColor(0.020, 0.031, 0.059);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+scale = H / 1080;
+if (scale < 0.55) scale = 0.55;
+if (scale > 1.6) scale = 1.6;
+
+fun scaled(file) {
+  img = Image(file);
+  return img.Scale(img.GetWidth() * scale, img.GetHeight() * scale);
+}
+
+// ------------------------------------------------------------------ logo
+logo.image = scaled("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(W / 2 - logo.image.GetWidth() / 2);
+logo.sprite.SetY(H * 0.40 - logo.image.GetHeight() / 2);
+logo.sprite.SetZ(10);
+
+word.image = scaled("wordmark.png");
+word.sprite = Sprite(word.image);
+word.sprite.SetX(W / 2 - word.image.GetWidth() / 2);
+word.sprite.SetY(logo.sprite.GetY() + logo.image.GetHeight() + 30 * scale);
+word.sprite.SetZ(10);
+
+// ------------------------------------------------------------------ progress
+box.image = scaled("progress_box.png");
+box.sprite = Sprite(box.image);
+box.x = W / 2 - box.image.GetWidth() / 2;
+box.y = word.sprite.GetY() + word.image.GetHeight() + 48 * scale;
+box.sprite.SetPosition(box.x, box.y, 10);
+
+bar.original = scaled("progress_bar.png");
+bar.sprite = Sprite();
+bar.sprite.SetPosition(box.x, box.y, 11);
+
+fun progress_callback(duration, progress) {
+  if (progress < 0.02) progress = 0.02;
+  if (progress > 1) progress = 1;
+  bar.image = bar.original.Scale(bar.original.GetWidth() * progress, bar.original.GetHeight());
+  bar.sprite.SetImage(bar.image);
+}
+Plymouth.SetBootProgressFunction(progress_callback);
+
+// ------------------------------------------------------------------ status line
+mode = Plymouth.GetMode();
+if (mode == "shutdown")       status_text = "Arrêt du système…";
+else if (mode == "reboot")    status_text = "Redémarrage du système…";
+else if (mode == "updates")   status_text = "Installation des mises à jour…";
+else                          status_text = "Démarrage contrôlé · surveillance d'intégrité active";
+
+status.image = Image.Text(status_text, 0.55, 0.62, 0.78, 1, "Sans 13");
+status.sprite = Sprite(status.image);
+status.sprite.SetPosition(W / 2 - status.image.GetWidth() / 2, box.y + 26 * scale, 10);
+
+// a gentle pulse of the logo, so that a long boot never looks frozen
+tick = 0;
+fun refresh_callback() {
+  tick = tick + 1;
+  logo.sprite.SetOpacity(0.86 + 0.14 * Math.Sin(tick / 18));
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+// ------------------------------------------------------------------ messages
+msg.sprite = Sprite();
+fun message_callback(text) {
+  msg.image = Image.Text(text, 0.75, 0.80, 0.90, 1, "Sans 12");
+  msg.sprite.SetImage(msg.image);
+  msg.sprite.SetPosition(W / 2 - msg.image.GetWidth() / 2, H * 0.92, 20);
+}
+Plymouth.SetMessageFunction(message_callback);
+
+// ------------------------------------------------------------------ passphrase (encrypted disks)
+dlg.box_img = scaled("box.png");
+dlg.box = Sprite(dlg.box_img);
+dlg.entry_img = scaled("entry.png");
+dlg.lock_img = scaled("lock.png");
+dlg.bullet_img = scaled("bullet.png");
+dlg.x = W / 2 - dlg.box_img.GetWidth() / 2;
+dlg.y = H * 0.62;
+dlg.box.SetPosition(dlg.x, dlg.y, 100);
+dlg.box.SetOpacity(0);
+dlg.entry = Sprite(dlg.entry_img);
+dlg.entry.SetPosition(W / 2 - dlg.entry_img.GetWidth() / 2, dlg.y + dlg.box_img.GetHeight() - dlg.entry_img.GetHeight() - 22 * scale, 101);
+dlg.entry.SetOpacity(0);
+dlg.lock = Sprite(dlg.lock_img);
+dlg.lock.SetPosition(dlg.x + 22 * scale, dlg.y + 22 * scale, 101);
+dlg.lock.SetOpacity(0);
+dlg.prompt = Sprite();
+
+fun dialog_hide() {
+  dlg.box.SetOpacity(0);
+  dlg.entry.SetOpacity(0);
+  dlg.lock.SetOpacity(0);
+  dlg.prompt.SetOpacity(0);
+  for (i = 0; dlg.bullets[i]; i++) dlg.bullets[i].SetOpacity(0);
+  box.sprite.SetOpacity(1);
+  bar.sprite.SetOpacity(1);
+  status.sprite.SetOpacity(1);
+}
+
+fun dialog_show(prompt, count) {
+  box.sprite.SetOpacity(0);
+  bar.sprite.SetOpacity(0);
+  status.sprite.SetOpacity(0);
+  dlg.box.SetOpacity(1);
+  dlg.entry.SetOpacity(1);
+  dlg.lock.SetOpacity(1);
+  dlg.prompt_img = Image.Text(prompt, 0.85, 0.90, 0.97, 1, "Sans 13");
+  dlg.prompt.SetImage(dlg.prompt_img);
+  dlg.prompt.SetPosition(dlg.x + 70 * scale, dlg.y + 30 * scale, 101);
+  dlg.prompt.SetOpacity(1);
+  for (i = 0; dlg.bullets[i]; i++) dlg.bullets[i].SetOpacity(0);
+  max = Math.Int((dlg.entry_img.GetWidth() - 24 * scale) / (dlg.bullet_img.GetWidth() + 6 * scale));
+  if (count > max) count = max;
+  for (i = 0; i < count; i++) {
+    if (!dlg.bullets[i]) dlg.bullets[i] = Sprite(dlg.bullet_img);
+    dlg.bullets[i].SetPosition(W / 2 - dlg.entry_img.GetWidth() / 2 + 14 * scale + i * (dlg.bullet_img.GetWidth() + 6 * scale),
+                               dlg.entry.GetY() + dlg.entry_img.GetHeight() / 2 - dlg.bullet_img.GetHeight() / 2, 102);
+    dlg.bullets[i].SetOpacity(1);
+  }
+}
+
+fun password_callback(prompt, bullets) { dialog_show(prompt, bullets); }
+fun question_callback(prompt, entry) { dialog_show(prompt, 0); }
+fun normal_callback() { dialog_hide(); }
+Plymouth.SetDisplayPasswordFunction(password_callback);
+Plymouth.SetDisplayQuestionFunction(question_callback);
+Plymouth.SetDisplayNormalFunction(normal_callback);
+
+fun quit_callback() { logo.sprite.SetOpacity(1); }
+Plymouth.SetQuitFunction(quit_callback);

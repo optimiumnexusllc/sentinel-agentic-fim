@@ -18,8 +18,8 @@ Prérequis :
 ### Installation en une commande
 
 ```bash
-tar -xzf sentinel-agentic-fim-server-1.6.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.6.0-linux-amd64
+tar -xzf sentinel-agentic-fim-server-1.7.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.7.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 
@@ -72,8 +72,14 @@ sudo sentinel-fim-server-setup restore FICHIER restauration (empreinte vérifié
 sudo sentinel-fim-server-setup rollback        retour à la version précédente
 sudo sentinel-fim-server-setup check           pré-contrôles seuls, sans modification
 sudo sentinel-fim-server-setup uninstall [--purge]
+sudo sentinel-fim-server-setup agents          agents joints (l'agent du serveur est joint d'office à l'installation)
+sudo sentinel-fim-server-setup deploy admin@srv1 …   installe et joint l'agent sur d'autres machines Linux par SSH
+sudo sentinel-fim-server-setup join-command [--group G] [--os windows]
+sudo sentinel-fim-server-setup branding status | apply | revert   habillage du système (GRUB, démarrage, bannières, shell)
 journalctl -u sentinel-fim-server              journaux du service ; installeur : /var/log/sentinel-fim-server-setup.log
 ```
+
+Le serveur et l'agent sont des services systemd **activés au démarrage** et relancés après une panne : ils reviennent seuls après chaque redémarrage de la machine. Jointure des agents, démarrage automatique et habillage du système : [APPLIANCE.md](APPLIANCE.md).
 
 **Sauvegardes** : elles sont quotidiennes, programmées à 02 h 30 avec un décalage aléatoire.
 - Chaque archive contient les données, les clés et la configuration (y compris le certificat de la banque), en droits 0600, avec un fichier `.sha256` à côté.

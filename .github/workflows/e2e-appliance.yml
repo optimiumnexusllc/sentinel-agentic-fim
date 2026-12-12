@@ -1,0 +1,188 @@
+# SENTINEL-AGENTIC-FIM — recette de l'appliance tout-en-un.
+#   vm-amd64  : machine virtuelle Ubuntu 24.04 réelle (QEMU/KVM, image cloud
+#               officielle) : installation du paquet tout-en-un, agent du serveur
+#               joint d'office, habillage complet du système, puis REDÉMARRAGE :
+#               menu GRUB, écran de démarrage et invite de connexion filmés,
+#               services et agent de retour seuls, connexion console (accueil,
+#               invite du shell), bannière SSH, retrait de l'habillage.
+#               Les captures sont publiées sur la branche « captures ».
+#   arm64     : paquet arm64 sur Ubuntu 24.04 arm64 : déploiement et jointure d'un
+#               agent par SSH (sentinel-fim-server-setup deploy), habillage complet
+#               (GRUB arm64) et retrait.
+#   windows   : déploiement et jointure de l'agent Windows par PowerShell
+#               Remoting (Deploy-SentinelAgents.ps1).
+name: e2e-appliance
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "37 4 * * 1" }]
+  push: { tags: ["v*"], branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_NEW_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  vm-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write   # publication des captures d'écran (branche « captures »)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Paquet tout-en-un amd64
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q rpm wixl msitools qemu-system-x86 qemu-utils cloud-image-utils >/dev/null
+          make bundle ARCH=amd64
+          echo "VER=$(cat build/agents/sentinel-fim-agent-bin.version)" >> "$GITHUB_ENV"
+      - name: Machine virtuelle Ubuntu 24.04 (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p ~/vm && cd ~/vm
+          curl -fsSLo base.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+          qemu-img create -q -f qcow2 -b base.img -F qcow2 disk.qcow2 24G
+          ssh-keygen -q -t ed25519 -N '' -f key
+          cat > user-data <<EOF
+          #cloud-config
+          hostname: sentinel-appliance
+          users:
+            - name: admin
+              sudo: ALL=(ALL) NOPASSWD:ALL
+              shell: /bin/bash
+              lock_passwd: false
+              ssh_authorized_keys: [ "$(cat key.pub)" ]
+          chpasswd: { expire: false, users: [ { name: admin, password: "Recette-2026!", type: text } ] }
+          ssh_pwauth: false
+          EOF
+          cloud-localds seed.img user-data
+          qemu-system-x86_64 -enable-kvm -cpu host -m 4096 -smp 2 \
+            -drive file=disk.qcow2,if=virtio -drive file=seed.img,if=virtio,format=raw \
+            -netdev user,id=n0,hostfwd=tcp::2222-:22,hostfwd=tcp::8443-:8443 -device virtio-net-pci,netdev=n0 \
+            -vga std -display none -monitor unix:$HOME/vm/mon.sock,server,nowait -serial file:$HOME/vm/serial.log -daemonize
+          for i in $(seq 120); do ssh -q -p 2222 -i key -o StrictHostKeyChecking=no -o ConnectTimeout=3 admin@localhost true && break; sleep 3; done
+          ssh -p 2222 -i key -o StrictHostKeyChecking=no admin@localhost 'cloud-init status --wait >/dev/null; uname -a; cat /etc/issue'
+      - name: Installation tout-en-un dans la VM (agent local, habillage complet)
+        run: |
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          scp -P 2222 -i ~/vm/key -o StrictHostKeyChecking=no dist/sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz admin@localhost:
+          $S "sudo cp /etc/issue /root/issue.orig; tar xzf sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz"
+          $S "sudo ./sentinel-agentic-fim-server-$VER-linux-amd64/install.sh --public-host sentinel-appliance,localhost,127.0.0.1 --env-label RECETTE --grub-timeout 8 -y" | tee install.log
+          grep -q "agent installé, joint" install.log
+          grep -q "menu de démarrage GRUB" install.log
+          grep -q "Plymouth" install.log
+          $S "sudo sentinel-fim-server-setup agents" | tee agents.log
+          grep -q "sentinel-appliance.*en ligne" agents.log
+          $S "sudo sentinel-fim-server-setup branding status" | tee branding.log
+          test "$(grep -c '✓' branding.log)" -ge 9
+          $S "systemctl is-enabled sentinel-fim-server sentinel-fim-agent sentinel-fim-backup.timer sentinel-fim-welcome.timer"
+      - name: Redémarrage filmé (GRUB, écran de démarrage, connexion)
+        run: |
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          $S "sudo systemctl reboot" || true
+          python3 tools/e2e/qmon.py ~/vm/mon.sock film ~/shots/boot 100
+          for i in $(seq 60); do $S true 2>/dev/null && break; sleep 3; done
+          $S "uptime; systemctl is-active sentinel-fim-server sentinel-fim-agent sentinel-fim-welcome.timer"
+          for i in $(seq 40); do $S "sudo sentinel-fim-server-setup agents" | grep -q "sentinel-appliance.*en ligne" && break; sleep 3; done
+          $S "sudo sentinel-fim-server-setup agents; sudo sentinel-fim-server-setup status"
+          $S "sudo sentinel-fim-server-setup agents" | grep -q "sentinel-appliance.*en ligne"
+          curl -fsk https://localhost:8443/healthz
+      - name: Connexion console (accueil, invite du shell) et SSH (bannière)
+        run: |
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          M=~/vm/mon.sock
+          python3 tools/e2e/qmon.py $M shot ~/shots/login-prompt.png
+          python3 tools/e2e/qmon.py $M type admin --enter; sleep 2
+          python3 tools/e2e/qmon.py $M type 'Recette-2026!' --enter; sleep 6
+          python3 tools/e2e/qmon.py $M shot ~/shots/console-welcome.png
+          python3 tools/e2e/qmon.py $M type 'sfim agents' --enter; sleep 4
+          python3 tools/e2e/qmon.py $M shot ~/shots/console-agents.png
+          ssh -v -p 2222 -i ~/vm/key -o StrictHostKeyChecking=no admin@localhost true 2>&1 | grep -q "ACCÈS RÉSERVÉ"
+          $S -tt "exit" 2>&1 | tee motd.log || true
+          grep -q "AGENTIC" motd.log
+          $S "grep -c themes/sentinel /boot/grub/grub.cfg; sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -c themes/sentinel"
+      - name: Retrait de l'habillage
+        run: |
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          $S "sudo sentinel-fim-server-setup branding revert"
+          $S "sudo cmp /etc/issue /root/issue.orig && ! grep -q themes/sentinel /boot/grub/grub.cfg && test ! -e /etc/profile.d/zz-sentinel-fim.sh && ! sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel"
+      - name: Publication des captures (branche « captures »)
+        if: always()
+        run: |
+          mkdir -p /tmp/cap && cd /tmp/cap && git init -q && git checkout -q -b captures
+          mkdir -p appliance && cp -r ~/shots/. appliance/ 2>/dev/null || true
+          cp ~/vm/serial.log appliance/serial.log 2>/dev/null || true
+          git add -A && git -c user.name="OPTIMIUM NEXUS LLC" -c user.email="contact@optimiumnexusllc.com" commit -qm "Captures de l'appliance ($GITHUB_SHA)" || exit 0
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" captures
+
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Paquet tout-en-un arm64
+        run: |
+          sudo apt-get install -y -q rpm >/dev/null
+          make bundle ARCH=arm64
+          VER=$(cat build/agents/sentinel-fim-agent-bin.version); echo "VER=$VER" >> "$GITHUB_ENV"
+          mkdir -p /tmp/b && tar -C /tmp/b -xzf dist/sentinel-agentic-fim-server-$VER-linux-arm64.tar.gz
+      - name: Installation sans agent local
+        run: sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-arm64/install.sh --public-host localhost,127.0.0.1 --no-local-agent --branding none -y
+      - name: Déploiement et jointure d'un agent par SSH
+        run: |
+          sudo apt-get install -y -q openssh-server >/dev/null && sudo systemctl start ssh
+          sudo ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/deploy
+          mkdir -p ~/.ssh && sudo cat /root/.ssh/deploy.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          sudo sentinel-fim-server-setup deploy --ssh-key /root/.ssh/deploy "$(whoami)@localhost" | tee deploy.log
+          grep -q "1 machine(s) jointe(s), 0 en échec" deploy.log
+          sudo sentinel-fim-server-setup agents
+          systemctl is-enabled sentinel-fim-agent
+          sudo sentinel-fim-server-setup agent-join | tee join.log && grep -q "déjà joint" join.log
+          sudo sentinel-fim-server-setup join-command --os windows | grep -q "install/windows.ps1"
+          if sudo sentinel-fim-server-setup deploy --ssh-key /root/.ssh/deploy nobody@127.0.0.1; then echo "::error::cible refusée non signalée"; exit 1; fi
+      - name: Habillage complet arm64 (GRUB, Plymouth) puis retrait
+        run: |
+          sudo sentinel-fim-server-setup branding apply --full --env-label PRODUCTION | tee b.log
+          sudo sentinel-fim-server-setup branding status
+          sudo sentinel-fim-server-setup branding revert
+          sudo sentinel-fim-server-setup branding status | tee s.log
+          test "$(grep -c '✓' s.log)" -eq 0
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      SAF_PASSWORD: "E2e-Password-2026!"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Serveur et agent
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\saf\dist, w | Out-Null
+          Push-Location server
+          go build -trimpath -o ..\w\sentinel-fim-agent.exe .\cmd\sentinel-fim-agent
+          go build -trimpath -o ..\w\sentinel-fim-server.exe .\cmd\sentinel-fim-server
+          Pop-Location
+          Copy-Item LICENSE w\LICENSE.txt
+          Compress-Archive -Path w\sentinel-fim-agent.exe, w\LICENSE.txt -DestinationPath C:\saf\dist\sentinel-fim-agent-windows-amd64.zip
+          ./tools/e2e/start-server.ps1 -Exe w\sentinel-fim-server.exe
+      - name: Déploiement par PowerShell Remoting
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Null
+          $cmd = python tools\e2e\safctl.py deploy windows
+          if ($LASTEXITCODE) { throw 'console inaccessible' }
+          Set-Content -Encoding UTF8 $env:TEMP\join.ps1 $cmd
+          & .\packaging\server\deploy\Deploy-SentinelAgents.ps1 -ComputerName localhost -JoinCommandFile $env:TEMP\join.ps1
+          if ($LASTEXITCODE) { throw 'déploiement en échec' }
+          (Get-CimInstance Win32_Service -Filter "Name='SentinelFimAgent'").StartMode
+          for ($i = 0; $i -lt 30; $i++) { $h = python tools\e2e\safctl.py hosts | Out-String; if ($h -match $env:COMPUTERNAME) { break }; Start-Sleep 5 }
+          if ($h -notmatch $env:COMPUTERNAME) { throw 'agent non joint' }
+          Write-Host $h

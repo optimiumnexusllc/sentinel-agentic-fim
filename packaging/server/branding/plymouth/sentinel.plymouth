@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=SENTINEL-AGENTIC-FIM
+Description=Écran de démarrage de l'appliance SENTINEL-AGENTIC-FIM (Optimium Nexus)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/sentinel
+ScriptFile=/usr/share/plymouth/themes/sentinel/sentinel.script

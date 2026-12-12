@@ -38,7 +38,9 @@ jobs:
       - name: Installation (install.sh, une commande)
         run: |
           mkdir -p /tmp/b && tar -C /tmp/b -xzf dist/sentinel-agentic-fim-server-$VER-linux-$ARCH.tar.gz
-          sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-$ARCH/install.sh --public-host localhost,127.0.0.1 -y | tee /tmp/install.log
+          sudo /tmp/b/sentinel-agentic-fim-server-$VER-linux-$ARCH/install.sh --public-host localhost,127.0.0.1 --no-local-agent --branding none -y | tee /tmp/install.log
+          # (agent deployed below with the console's command; local join and branding: e2e-appliance)
+          grep -q 'BRANDING="none"' <(sudo cat /etc/sentinel-fim-server/setup.conf)
           systemctl is-active sentinel-fim-server
           systemctl is-enabled sentinel-fim-backup.timer
           systemd-analyze security sentinel-fim-server --no-pager | tail -1
