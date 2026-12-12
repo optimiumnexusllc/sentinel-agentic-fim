@@ -211,7 +211,7 @@ Les pages de paiement sont surveillées sous trois angles :
 
 ## Validé en conditions réelles
 
-Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **12/12/2026, version 1.7.0** (toutes les recettes réussies).
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **12/12/2026, version 1.8.0** (toutes les recettes réussies).
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
