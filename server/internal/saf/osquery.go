@@ -343,6 +343,8 @@ func (a *App) osqLog(w http.ResponseWriter, r *http.Request) {
 				a.Store.Put("hosts", h.ID, h)
 				a.Store.mu.Unlock()
 				a.Audit("agent", h.IP, "agent.command.result", h.Hostname, str(rw.cols["kind"])+" : "+str(rw.cols["status"])+" — "+str(rw.cols["detail"]))
+			case strings.HasSuffix(res.Name, "saf_scm"):
+				a.onAssessment(h, rw.cols)
 			case strings.HasSuffix(res.Name, "saf_native"):
 				if e := normNative(rw.cols); e != nil {
 					evs = append(evs, e)

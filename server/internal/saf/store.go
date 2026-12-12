@@ -43,6 +43,7 @@ type Store struct {
 	Hashes     map[string]*HashEntry
 	Approvals  map[string]*Approval
 	Pages      map[string]*PaymentPage
+	Assess     map[string]*HostAssessment // configuration assessment, per host
 
 	nodeKeys map[string]string // sha256(node_key) -> host id
 
@@ -79,6 +80,7 @@ func OpenStore(dir string, maxEvents int) (*Store, error) {
 		Baselines: map[string]*Baseline{}, Queries: map[string]*DistQuery{}, Secrets: map[string]*EnrollSecret{},
 		Carves: map[string]*Carve{}, SettingsKV: map[string]*Settings{}, nodeKeys: map[string]string{},
 		Versions: map[string]*FileVersion{}, Hashes: map[string]*HashEntry{}, Approvals: map[string]*Approval{}, Pages: map[string]*PaymentPage{},
+		Assess: map[string]*HostAssessment{},
 	}
 	for _, f := range []string{"snapshot.jsonl", "journal.jsonl"} {
 		if err := s.replay(filepath.Join(dir, f)); err != nil {
@@ -171,6 +173,8 @@ func (s *Store) apply(r journalRec) {
 		applyTo(s.Approvals, r)
 	case "pages":
 		applyTo(s.Pages, r)
+	case "assessments":
+		applyTo(s.Assess, r)
 	}
 }
 
@@ -206,7 +210,7 @@ func (s *Store) compact() error {
 		writeTable(w, "baselines", s.Baselines), writeTable(w, "queries", s.Queries), writeTable(w, "secrets", s.Secrets),
 		writeTable(w, "carves", s.Carves), writeTable(w, "settings", s.SettingsKV),
 		writeTable(w, "versions", s.Versions), writeTable(w, "hashes", s.Hashes), writeTable(w, "approvals", s.Approvals),
-		writeTable(w, "pages", s.Pages),
+		writeTable(w, "pages", s.Pages), writeTable(w, "assessments", s.Assess),
 	} {
 		if e != nil {
 			f.Close()

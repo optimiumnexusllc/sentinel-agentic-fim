@@ -223,6 +223,7 @@ Les pages de paiement sont surveillées sous trois angles :
   - Service systemd durci et sauvegardes quotidiennes, chiffrables par GPG.
   - Mise à jour avec sauvegarde préalable et retour arrière automatique.
   - Rôle Ansible idempotent, image Docker tout-en-un.
+- **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Haute disponibilité actif / passif** : un secours répliqué en continu (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.
 - **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
@@ -257,7 +258,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
 | `ci` | Ubuntu, Windows | 64 tests Go avec le détecteur de concurrence (dont un vrai navigateur Chromium), syntaxe PowerShell 5.1/7, PSScriptAnalyzer, disposition des paquets, options osquery, schéma Tetragon | ✅ |
-| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, désinstallation propre | ✅ |
+| `e2e-native` | Ubuntu 22.04, 24.04, 24.04 arm64 · **Windows Server 2022, 2025** | Installation par la commande de la console, détection temps réel, **attribution du programme auteur et identité du compte (SID, session)**, registre, changement fait agent arrêté, commandes signées, **protection contre l'arrêt**, **évaluation CIS complète et dérive détectée**, désinstallation propre | ✅ |
 | `e2e-appliance` | VM Ubuntu 24.04 (KVM), Ubuntu 24.04 arm64, Windows Server 2022 | **Vraie VM qui redémarre** : installation tout-en-un, agent du serveur joint d'office, habillage complet (GRUB, Plymouth, bannières, accueil, shell) filmé au démarrage, services et agent de retour seuls après le reboot, menu GRUB et écran Plymouth **vérifiés sur les images**, **marque blanche** importée en pack et appliquée au système (fond GRUB et logo de démarrage vérifiés sur les images d'un second redémarrage), retrait de l'habillage à l'identique ; déploiement et jointure par SSH (arm64) et par PowerShell Remoting (Windows) | ✅ |
 | `e2e-ha` | Ubuntu 24.04 + VM Ubuntu 24.04 (KVM) | **Haute disponibilité sur deux serveurs réels** : réplication continue, agent configuré avec les deux serveurs, panne du principal, promotion du secours, bascule automatique de l'agent, refus de l'ancien principal de redémarrer en principal, retour comme secours | ⏳ |
 | `e2e-server` | Ubuntu 22.04, 24.04, 24.04 arm64 | **Déploiement en une seule commande** (`deploy.sh` : git clone, Go installé et vérifié, construction, installation, marque, agents par SSH ; mise à jour par `curl \| sudo bash` ; mode hors ligne). Serveur tout-en-un : installation en une commande, service durci, compte initial à usage unique, agent déployé par la console, sauvegarde, mise à jour, retour arrière, restauration, désinstallation ; durcissement systemd évalué « 3.8 OK » | ✅ |
@@ -290,6 +291,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | [Agents](docs/AGENTS.md) | exploitation, SOC | paquets, installation, attribution, gestion centrale, sécurité |
 | [Annuaires et identités](docs/ANNUAIRE-IDENTITES.md) | IAM, SOC | AD, LDAP, LDAPS, identification des auteurs |
 | [Contrôles avancés et protection](docs/INTEGRITE-AVANCEE.md) | SOC, RSSI | droits, attributs, origine, rançongiciel, leurres, verrous |
+| [Durcissement (CIS)](docs/DURCISSEMENT.md) | RSSI, auditeurs | 133 contrôles Linux et Windows, score, dérive, exceptions, rapport |
 | [IA on-premise](docs/IA.md) | RSSI, SOC | modèles, garde-fous, pseudonymisation, dimensionnement |
 | [Conformité](docs/CONFORMITE.md) | conformité, audit | PCI DSS, DORA, ISO 27001, SWIFT ; comparatif du marché |
 | [Marque blanche](docs/MARQUE-BLANCHE.md) | revendeur, banque | profils, packs signés, système, obligations de licence |

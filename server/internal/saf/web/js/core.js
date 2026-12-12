@@ -271,6 +271,7 @@ SAF.nav = [
   { id: "references", label: "Références signées", icon: "baseline" },
   { id: "empreintes", label: "Réputation des empreintes", icon: "fingerprint" },
   { id: "conformite", label: "Conformité", icon: "report" },
+  { id: "durcissement", label: "Durcissement (CIS)", icon: "shield" },
   { id: "audit", label: "Journal d'audit", icon: "audit" },
   { sect: "Configuration" },
   { id: "profils", label: "Profils FIM", icon: "profile" },
@@ -293,7 +294,7 @@ SAF.route = function () {
   SAF.setTitle(item.label || "");
   $("#pcrumb").textContent = SAF.state.brand?.short || "";
   SAF.listeners.clear();
-  ["_al", "_rt", "_ad", "_bl"].forEach((k) => clearTimeout(SAF[k]));
+  ["_al", "_rt", "_ad", "_bl", "_scm"].forEach((k) => clearTimeout(SAF[k]));
   const c = $("#content");
   c.innerHTML = `<div class="loading"><span class="spin"></span>Chargement…</div>`;
   c.scrollTop = 0;

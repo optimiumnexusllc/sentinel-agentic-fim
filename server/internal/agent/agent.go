@@ -120,12 +120,14 @@ type Agent struct {
 	hostID  string
 	nodeKey string
 
-	mu        sync.Mutex
-	patterns  *PatternSet
-	logs      []string
-	registry  []string
-	etag      string
-	scanEvery time.Duration
+	mu         sync.Mutex
+	scmLast    time.Time // last configuration assessment
+	scmVersion string
+	patterns   *PatternSet
+	logs       []string
+	registry   []string
+	etag       string
+	scanEvery  time.Duration
 
 	policy   Policy
 	tampered bool
@@ -1068,6 +1070,7 @@ func (a *Agent) Run(ctx context.Context) error {
 				a.applyProtections(false) // start or end of a maintenance window
 			}
 			a.locks.check()
+			go a.maybeAssess(ctx, false)
 		case <-tLogs.C:
 			a.sendLogSnapshot(ctx)
 		case <-tInv.C:

@@ -87,11 +87,14 @@ jobs:
           $S "sudo sentinel-fim-server-setup ha promote" | tee /tmp/promote.log
           grep -q "ce serveur est principal (époque 1)" /tmp/promote.log
           curl -fsk https://127.0.0.1:8444/healthz | grep -q '"role":"primary"'
-          # the agent reaches the promoted server by itself
-          for i in $(seq 60); do $S "sudo sentinel-fim-server-setup agents" | grep -q "en ligne" && break; sleep 5; done
+          # the agent reaches the promoted server by itself (logged), and reports to it
+          agentlog() { { sudo cat /var/log/sentinel-fim/*.log 2>/dev/null || true; sudo journalctl -u sentinel-fim-agent --no-pager 2>/dev/null || true; } | grep "bascule depuis" || true; }
+          for i in $(seq 60); do [ -n "$(agentlog)" ] && break; sleep 5; done
+          agentlog | tail -2; [ -n "$(agentlog)" ]
+          t0=$(date -u +%s); sleep 70   # one telemetry period on the promoted server
           $S "sudo sentinel-fim-server-setup agents" | tee /tmp/agents2.log
-          grep -q "en ligne" /tmp/agents2.log
-          { sudo cat /var/log/sentinel-fim/*.log 2>/dev/null; sudo journalctl -u sentinel-fim-agent --no-pager; } | grep "bascule depuis"
+          seen=$(awk 'NR>1 && /en ligne/ {print $(NF-1)" "$NF}' /tmp/agents2.log | head -1)
+          [ -n "$seen" ] && [ "$(TZ=$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC) date -d "$seen" +%s)" -ge "$t0" ]
       - name: L'ancien principal refuse de redémarrer en principal, puis devient le secours
         run: |
           sudo systemctl start sentinel-fim-server || true

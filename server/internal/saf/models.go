@@ -550,6 +550,7 @@ type Settings struct {
 	KeepSuppressed      bool                   `json:"keep_suppressed"`
 	SSO                 SSOSettings            `json:"sso"`
 	AgentPolicies       map[string]AgentPolicy `json:"agent_policies,omitempty"` // native agents, per group ("*" = default)
+	SCMExceptions       []SCMException         `json:"scm_exceptions,omitempty"` // accepted deviations from the configuration benchmark
 	Directory           DirectorySettings      `json:"directory"`                // Active Directory / LDAP / LDAPS
 	AutoBaseline        bool                   `json:"auto_baseline"`            // signed baseline at first enrolment
 	BrowserPath         string                 `json:"browser_path"`             // Chromium for runtime page analysis

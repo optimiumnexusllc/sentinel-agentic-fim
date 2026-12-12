@@ -77,6 +77,12 @@ func (a *App) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/events", a.auth(R, a.apiEvents))
 	mux.HandleFunc("GET /api/events/{id}", a.auth(R, a.apiEvent))
+	mux.HandleFunc("GET /api/scm", a.auth(R, a.apiSCM))
+	mux.HandleFunc("GET /api/scm/hosts/{id}", a.auth(R, a.apiSCMHost))
+	mux.HandleFunc("GET /api/scm/checks/{id}", a.auth(R, a.apiSCMCheck))
+	mux.HandleFunc("GET /api/scm/report", a.auth(R, a.apiSCMReport))
+	mux.HandleFunc("POST /api/scm/exceptions", a.auth(D, a.apiSCMException))
+	mux.HandleFunc("DELETE /api/scm/exceptions/{id}", a.auth(D, a.apiSCMExceptionDelete))
 	mux.HandleFunc("GET /api/storage", a.auth(R, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, a.Store.Stats()) }))
 
 	mux.HandleFunc("GET /api/alerts", a.auth(R, a.apiAlerts))

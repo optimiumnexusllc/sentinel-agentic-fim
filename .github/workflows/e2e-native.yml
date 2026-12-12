@@ -45,6 +45,13 @@ jobs:
           python3 tools/e2e/safctl.py wait-event --q zz-e2e-native --need-process --timeout 120 || {
             sudo tail -40 /var/log/sentinel-fim/agent.log; sudo journalctl -u sentinel-fim-agent --no-pager | tail -20
             python3 tools/e2e/safctl.py agent-status; exit 1; }
+      - name: Évaluation de la configuration (CIS) et dérive
+        run: |
+          python3 tools/e2e/safctl.py scm --timeout 300
+          # regression: a second account with UID 0 (hidden super-user)
+          sudo useradd -o -u 0 -g 0 -M -N -s /usr/sbin/nologin e2euid0
+          python3 tools/e2e/safctl.py scm --drift L-A-UID0 --timeout 240 || { sudo tail -30 /var/log/sentinel-fim/agent.log; exit 1; }
+          sudo userdel -f e2euid0 || sudo sed -i '/^e2euid0:/d' /etc/passwd /etc/shadow
       - name: Changement fait pendant l'arrêt de l'agent
         run: |
           sudo systemctl stop sentinel-fim-agent
@@ -146,6 +153,18 @@ jobs:
           if ($stopped) { throw "Protection contre l'arrêt inopérante : un administrateur local a arrêté le service" }
           python tools\e2e\safctl.py agent-command unprotect
           if ($LASTEXITCODE) { throw 'Levée de protection non exécutée' }
+      - name: Évaluation de la configuration (CIS) et dérive
+        shell: powershell
+        run: |
+          python tools\e2e\safctl.py scm --timeout 300
+          if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Évaluation de configuration non reçue' }
+          # regression: WDigest keeps clear-text passwords in LSASS again
+          $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest'
+          New-Item -Path $k -Force | Out-Null
+          New-ItemProperty -Path $k -Name UseLogonCredential -PropertyType DWord -Value 1 -Force | Out-Null
+          python tools\e2e\safctl.py scm --drift W-O-WDIGEST --timeout 240
+          if ($LASTEXITCODE) { Get-Content C:\ProgramData\SENTINEL-FIM\log\agent.log -Tail 40; throw 'Dérive de configuration non détectée' }
+          Remove-ItemProperty -Path $k -Name UseLogonCredential
       - name: Changement fait pendant l'arrêt de l'agent
         shell: powershell
         run: |

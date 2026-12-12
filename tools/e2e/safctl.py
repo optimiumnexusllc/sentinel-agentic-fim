@@ -8,6 +8,7 @@ déploiement de la console, attente d'événements.
   safctl.py host-preflight
   safctl.py agent-command scan|diagnostics|restart|unprotect|restore_audit|upgrade
   safctl.py agent-status
+  safctl.py scm [--drift CONTROLE] [--timeout 300]   (évaluation de configuration ; --drift : régression attendue)
   safctl.py directory-setup FICHIER.json        (annuaire AD/LDAP : réglages fusionnés puis test)
   safctl.py directory-test [--login U --password P]
   safctl.py directory-login U P [--role analyst | --refused]
@@ -95,6 +96,11 @@ def login():
 
 
 def main():
+    for f in (sys.stdout, sys.stderr):  # Windows consoles (cp1252): never fail on « ≥ » or « … »
+        try:
+            f.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("deploy"); d.add_argument("platform", choices=["linux", "windows"])
@@ -104,6 +110,7 @@ def main():
     sub.add_parser("host-preflight")
     c = sub.add_parser("agent-command"); c.add_argument("kind"); c.add_argument("--timeout", type=int, default=180)
     sub.add_parser("agent-status")
+    sc = sub.add_parser("scm"); sc.add_argument("--drift", default=""); sc.add_argument("--timeout", type=int, default=300)
     sub.add_parser("hosts")
     w.add_argument("--need-identity", action="store_true")
     w.add_argument("--action", default=""); w.add_argument("--finding", default="")
@@ -201,6 +208,54 @@ def main():
             print(json.dumps({"host": hid, **(c or {"status": "sans réponse"})}, ensure_ascii=False))
         if any(c is None or c["status"] != "done" for c in ids.values()):
             sys.exit(1)
+    elif a.cmd == "scm":
+        # configuration assessment of every native agent, then (optionally) a
+        # regression detected as drift after an "assess" command
+        _, fleet = call("GET", "/api/agents")
+        if not fleet:
+            sys.exit("aucun agent natif")
+        if a.drift:
+            before = {x["id"] for x in call("GET", "/api/alerts?q=scm:")[1] or []}
+            for h in fleet:
+                st, r = call("POST", f"/api/hosts/{h['id']}/agent-command", {"kind": "assess"})
+                if st != 200:
+                    sys.exit(f"commande assess refusée ({st}) : {r}")
+        end = time.time() + a.timeout
+        view = {}
+        while time.time() < end:
+            _, view = call("GET", "/api/scm")
+            hosts = {h["host_id"]: h for h in view.get("hosts") or []}
+            if all(h["id"] in hosts for h in fleet):
+                if not a.drift:
+                    break
+                found = None
+                for al in call("GET", "/api/alerts?q=scm:")[1] or []:
+                    if al.get("kind") == "config" and al["id"] not in before and a.drift in json.dumps(al, ensure_ascii=False):
+                        found = al
+                if found:
+                    print(json.dumps({"alerte": found["title"], "sévérité": found["severity"], "chemin": found.get("path")}, ensure_ascii=False))
+                    _, d = call("GET", f"/api/scm/checks/{a.drift}")
+                    for r in d.get("hosts", []):
+                        print(f"  {r['hostname']} : {r['status']} — {r['evidence']}")
+                    if not any(r["status"] == "fail" for r in d.get("hosts", [])):
+                        sys.exit(f"{a.drift} non signalé non conforme")
+                    break
+            time.sleep(5)
+        else:
+            print(json.dumps(view, ensure_ascii=False)[:3000])
+            sys.exit("évaluation ou dérive non reçue dans le délai")
+        for h in view["hosts"]:
+            print(f"{h['hostname']} ({h['benchmark']}) : score {h['score']} %, {h['pass']} conformes, {h['fail']} non conformes ({h['fail_high']} haute), {h['na']} N/A, {h['errors']} erreur(s)")
+            _, d = call("GET", f"/api/scm/hosts/{h['host_id']}")
+            bench = next(b for b in view["benchmarks"] if b["id"] == h["benchmark"])
+            items = d.get("items") or []
+            for it in items:
+                if it["effective"] in ("fail", "error"):
+                    print(f"   {it['effective']:5} {it['id']:16} {it['evidence'][:140]}")
+            if len(items) != bench["checks"]:
+                sys.exit(f"{len(items)} résultats pour {bench['checks']} contrôles")
+            if h["errors"]:
+                sys.exit("contrôles en erreur sur un hôte réel")
     elif a.cmd in ("directory-setup", "directory-test"):
         _, st = call("GET", "/api/settings")
         st = st["settings"]

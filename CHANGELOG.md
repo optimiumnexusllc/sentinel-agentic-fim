@@ -5,6 +5,12 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Évaluation de la configuration (durcissement CIS)** : 78 contrôles Linux et 55 contrôles Windows, évalués en lecture seule par l'agent à partir de tests déclaratifs signés.
+  - Score par hôte, tendance, constats et remédiations.
+  - Alerte de dérive quand un contrôle conforme ne l'est plus.
+  - Exceptions justifiées et datées, soumises aux quatre yeux.
+  - Rapport HTML pour l'auditeur et export CSV.
+  - Voir [docs/DURCISSEMENT.md](docs/DURCISSEMENT.md).
 - **Haute disponibilité actif / passif** (`sentinel-fim-server-setup ha …`).
   - Le secours copie en continu tout le répertoire de données du principal : envoi des seuls ajouts, suppressions propagées.
   - Jeton de réplication et autorité épinglée.

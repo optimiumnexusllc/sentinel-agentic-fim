@@ -44,18 +44,19 @@ type Policy struct {
 	StatusSeconds int       `json:"status_seconds"`    // telemetry period
 	Commands      []Command `json:"commands"`
 	// advanced integrity and protection
-	Locks          []string `json:"locks"`               // files made unmodifiable (globs)
-	AutoRestore    bool     `json:"auto_restore"`        // restore a protected file changed anyway
-	RansomResponse string   `json:"ransomware_response"` // alert | suspend | kill
-	DecoyDirs      []string `json:"decoy_dirs"`          // directories receiving a decoy file
-	VerifyOrigin   *bool    `json:"verify_origin"`       // package (Linux) / Authenticode (Windows) verification
-	Servers        []string `json:"servers,omitempty"`   // all servers, high availability (host:port)
+	Locks          []string    `json:"locks"`                // files made unmodifiable (globs)
+	AutoRestore    bool        `json:"auto_restore"`         // restore a protected file changed anyway
+	RansomResponse string      `json:"ransomware_response"`  // alert | suspend | kill
+	DecoyDirs      []string    `json:"decoy_dirs"`           // directories receiving a decoy file
+	VerifyOrigin   *bool       `json:"verify_origin"`        // package (Linux) / Authenticode (Windows) verification
+	Servers        []string    `json:"servers,omitempty"`    // all servers, high availability (host:port)
+	Assessment     *Assessment `json:"assessment,omitempty"` // configuration benchmark (CIS-style)
 }
 
 // Command is a remote action, signed with the policy.
 type Command struct {
 	ID      string            `json:"id"`
-	Kind    string            `json:"kind"` // scan | diagnostics | upgrade | restart | restore_audit | unprotect
+	Kind    string            `json:"kind"` // scan | diagnostics | assess | upgrade | restart | restore_audit | unprotect
 	Args    map[string]string `json:"args,omitempty"`
 	Issued  int64             `json:"issued"`
 	Expires int64             `json:"expires"`
@@ -197,6 +198,8 @@ func (a *Agent) runCommand(ctx context.Context, c Command) {
 		a.ackCommand(ctx, c, "done", fmt.Sprintf("analyse complète : %d fichier(s) suivis, %d changement(s) détecté(s)", a.state.Len(), n))
 	case "diagnostics":
 		a.ackCommand(ctx, c, "done", a.diagnostics())
+	case "assess":
+		a.ackCommand(ctx, c, "done", a.maybeAssess(ctx, true))
 	case "restore_audit":
 		err := RestoreAudit(a.cfg.DataDir)
 		a.ackCommand(ctx, c, statusOf(err), errText(err, "audit et SACL d'origine restaurés"))
