@@ -322,18 +322,22 @@ apply_plymouth() {
   save_meta plymouth_theme_dir "$td"
   old=$(plymouth-set-default-theme 2>/dev/null || true)
   [ "$old" = sentinel ] || save_meta plymouth_previous "${old:-}"
-  if [ -e /usr/share/plymouth/themes/default.plymouth ] && has update-alternatives; then
-    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$td/sentinel.plymouth" 300 >/dev/null 2>&1
-    update-alternatives --set default.plymouth "$td/sentinel.plymouth" >/dev/null 2>&1
+  # Debian/Ubuntu select the theme through the default.plymouth alternative
+  # (read by the initramfs hook), others through plymouthd.conf: both are set
+  if has update-alternatives; then
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$td/sentinel.plymouth" 300 >/dev/null 2>&1 || true
+    update-alternatives --set default.plymouth "$td/sentinel.plymouth" >/dev/null 2>&1 || true
   fi
-  if has plymouth-set-default-theme; then plymouth-set-default-theme sentinel >/dev/null 2>&1 || true
-  else install -d /etc/plymouth; save_file /etc/plymouth/plymouthd.conf; printf '[Daemon]\nTheme=sentinel\n' >/etc/plymouth/plymouthd.conf; fi
+  install -d /etc/plymouth
+  save_file /etc/plymouth/plymouthd.conf
+  printf '[Daemon]\nTheme=sentinel\nShowDelay=0\n' >/etc/plymouth/plymouthd.conf
+  if has plymouth-set-default-theme; then plymouth-set-default-theme sentinel >/dev/null 2>&1 || true; fi
   if rebuild_initramfs; then ok "écran de démarrage et d'arrêt Plymouth (thème sentinel, phrase de passe des disques chiffrés incluse)"
   else warn "reconstruction de l'initramfs impossible : l'écran de démarrage sera pris en compte au prochain noyau"; fi
 }
 
 rebuild_initramfs() {
-  if has update-initramfs; then update-initramfs -u >/dev/null 2>&1
+  if has update-initramfs; then update-initramfs -u -k all >/dev/null 2>&1
   elif has dracut; then dracut -f >/dev/null 2>&1
   else return 1; fi
 }
@@ -395,8 +399,8 @@ do_status() {
   st "état partagé actualisé (minuterie)" "systemctl is-active -q sentinel-fim-welcome.timer 2>/dev/null"
   st "invite du shell" "[ -f /etc/profile.d/zz-sentinel-fim.sh ]"
   st "menu GRUB (thème)" "c=\$(grub_cfg) && grep -q 'themes/sentinel/theme.txt' \"\$c\""
-  st "écran de démarrage Plymouth" "[ \"\$(plymouth-set-default-theme 2>/dev/null)\" = sentinel ] || readlink -f /usr/share/plymouth/themes/default.plymouth 2>/dev/null | grep -q sentinel"
-  st "initramfs avec le thème" "{ has lsinitramfs && lsinitramfs /boot/initrd.img-\$(uname -r) 2>/dev/null | grep -q themes/sentinel; } || { has lsinitrd && lsinitrd 2>/dev/null | grep -q themes/sentinel; }"
+  st "écran de démarrage Plymouth" "grep -qs '^Theme=sentinel' /etc/plymouth/plymouthd.conf || readlink -f /usr/share/plymouth/themes/default.plymouth 2>/dev/null | grep -q sentinel"
+  st "initramfs avec le thème" "{ has lsinitramfs && lsinitramfs \$(ls -1t /boot/initrd.img-* 2>/dev/null | head -1) 2>/dev/null | grep -q themes/sentinel; } || { has lsinitrd && lsinitrd 2>/dev/null | grep -q themes/sentinel; }"
   [ -f "$MAN" ] && printf '  sauvegardes : %s (%s entrée(s), « revert » pour tout retirer)\n' "$BK" "$(wc -l <"$MAN")"
 }
 
