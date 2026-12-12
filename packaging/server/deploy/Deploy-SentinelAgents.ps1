@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   SENTINEL-AGENTIC-FIM — déploie et joint l'agent sur des machines Windows (PowerShell Remoting / WinRM).
 

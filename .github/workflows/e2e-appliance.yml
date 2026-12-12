@@ -49,12 +49,12 @@ jobs:
           #cloud-config
           hostname: sentinel-appliance
           users:
-            - name: admin
+            - name: operateur
               sudo: ALL=(ALL) NOPASSWD:ALL
               shell: /bin/bash
               lock_passwd: false
               ssh_authorized_keys: [ "$(cat key.pub)" ]
-          chpasswd: { expire: false, users: [ { name: admin, password: "Recette-2026!", type: text } ] }
+          chpasswd: { expire: false, users: [ { name: operateur, password: "Recette-2026!", type: text } ] }
           ssh_pwauth: false
           EOF
           cloud-localds seed.img user-data
@@ -62,12 +62,12 @@ jobs:
             -drive file=disk.qcow2,if=virtio -drive file=seed.img,if=virtio,format=raw \
             -netdev user,id=n0,hostfwd=tcp::2222-:22,hostfwd=tcp::8443-:8443 -device virtio-net-pci,netdev=n0 \
             -vga std -display none -monitor unix:$HOME/vm/mon.sock,server,nowait -serial file:$HOME/vm/serial.log -daemonize
-          for i in $(seq 120); do ssh -q -p 2222 -i key -o StrictHostKeyChecking=no -o ConnectTimeout=3 admin@localhost true && break; sleep 3; done
-          ssh -p 2222 -i key -o StrictHostKeyChecking=no admin@localhost 'cloud-init status --wait >/dev/null; uname -a; cat /etc/issue'
+          for i in $(seq 120); do ssh -q -p 2222 -i key -o StrictHostKeyChecking=no -o ConnectTimeout=3 operateur@localhost true && break; sleep 3; done
+          ssh -p 2222 -i key -o StrictHostKeyChecking=no operateur@localhost 'cloud-init status --wait >/dev/null; uname -a; cat /etc/issue'
       - name: Installation tout-en-un dans la VM (agent local, habillage complet)
         run: |
-          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
-          scp -P 2222 -i ~/vm/key -o StrictHostKeyChecking=no dist/sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz admin@localhost:
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
+          scp -P 2222 -i ~/vm/key -o StrictHostKeyChecking=no dist/sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz operateur@localhost:
           $S "sudo cp /etc/issue /root/issue.orig; tar xzf sentinel-agentic-fim-server-$VER-linux-amd64.tar.gz"
           $S "sudo ./sentinel-agentic-fim-server-$VER-linux-amd64/install.sh --public-host sentinel-appliance,localhost,127.0.0.1 --env-label RECETTE --grub-timeout 8 -y" | tee install.log
           grep -q "agent installé, joint" install.log
@@ -80,7 +80,7 @@ jobs:
           $S "systemctl is-enabled sentinel-fim-server sentinel-fim-agent sentinel-fim-backup.timer sentinel-fim-welcome.timer"
       - name: Redémarrage filmé (GRUB, écran de démarrage, connexion)
         run: |
-          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
           $S "sudo systemctl reboot" || true
           python3 tools/e2e/qmon.py ~/vm/mon.sock film ~/shots/boot 100
           for i in $(seq 60); do $S true 2>/dev/null && break; sleep 3; done
@@ -91,21 +91,21 @@ jobs:
           curl -fsk https://localhost:8443/healthz
       - name: Connexion console (accueil, invite du shell) et SSH (bannière)
         run: |
-          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
           M=~/vm/mon.sock
           python3 tools/e2e/qmon.py $M shot ~/shots/login-prompt.png
-          python3 tools/e2e/qmon.py $M type admin --enter; sleep 2
+          python3 tools/e2e/qmon.py $M type operateur --enter; sleep 2
           python3 tools/e2e/qmon.py $M type 'Recette-2026!' --enter; sleep 6
           python3 tools/e2e/qmon.py $M shot ~/shots/console-welcome.png
           python3 tools/e2e/qmon.py $M type 'sfim agents' --enter; sleep 4
           python3 tools/e2e/qmon.py $M shot ~/shots/console-agents.png
-          ssh -v -p 2222 -i ~/vm/key -o StrictHostKeyChecking=no admin@localhost true 2>&1 | grep -q "ACCÈS RÉSERVÉ"
+          ssh -v -p 2222 -i ~/vm/key -o StrictHostKeyChecking=no operateur@localhost true 2>&1 | grep -q "ACCÈS RÉSERVÉ"
           $S -tt "exit" 2>&1 | tee motd.log || true
           grep -q "AGENTIC" motd.log
           $S "grep -c themes/sentinel /boot/grub/grub.cfg; sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -c themes/sentinel"
       - name: Retrait de l'habillage
         run: |
-          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no admin@localhost"
+          S="ssh -p 2222 -i $HOME/vm/key -o StrictHostKeyChecking=no operateur@localhost"
           $S "sudo sentinel-fim-server-setup branding revert"
           $S "sudo cmp /etc/issue /root/issue.orig && ! grep -q themes/sentinel /boot/grub/grub.cfg && test ! -e /etc/profile.d/zz-sentinel-fim.sh && ! sudo lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q themes/sentinel"
       - name: Publication des captures (branche « captures »)
