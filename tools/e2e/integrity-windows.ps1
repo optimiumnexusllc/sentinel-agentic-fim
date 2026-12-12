@@ -92,7 +92,7 @@ if ($LASTEXITCODE) {
   Write-Host '--- diagnostic : événements du fichier leurre, attributs, journal'
   python tools\e2e\safctl.py wait-event --timeout 5 --q $decoy.Name
   Get-Item -Force -LiteralPath $decoy.FullName | Format-List FullName, Attributes, Length, LastWriteTime
-  Get-Content C:\ProgramData\SENTINEL-FIM\decoys.json
+  Get-Content C:\ProgramData\SENTINEL-FIM\state\decoys.json -ErrorAction Continue
   Get-Content $log -Tail 20
   throw 'fichier leurre modifié non signalé'
 }

@@ -104,6 +104,13 @@ sudo sentinel-fim-server-setup branding revert
 | **Shell** | Invite SENTINEL avec l'étiquette d'environnement, root en rouge, code de retour en cas d'erreur, titre de fenêtre. Historique horodaté et partagé (10 000 lignes). Raccourcis `sfim`, `sfim-logs`, `sfim-agent-logs`, complétion. En option : **journal de toutes les commandes** dans syslog/authpriv (`--shell-audit`, PCI DSS 10.2) et **déconnexion après inactivité** (`--shell-timeout`). Pour garder son invite : `export SENTINEL_PROMPT=0` dans `~/.bashrc`. |
 | **Identité** | `/etc/sentinel-release` (appliance, version, base) et nom d'hôte « pretty ». |
 
+**Rendu réel**, capturé dans la VM de recette pendant le redémarrage :
+
+<p align="center"><img src="images/appliance-grub.png" width="49%" alt="Menu GRUB SENTINEL"> <img src="images/appliance-plymouth.png" width="49%" alt="Écran de démarrage Plymouth SENTINEL"></p>
+<p align="center"><img src="images/appliance-console.png" width="70%" alt="Bannière avant connexion, accueil et invite du shell sur la console"></p>
+
+**Paramètres du noyau ajoutés** (mode `--full`) : `splash quiet`, `plymouth.use-simpledrm` (l'écran s'affiche aussi sur le framebuffer du micrologiciel : contrôleur BMC/iDRAC/iLO, VGA de base, machines virtuelles). Si une console série est déclarée (images cloud, consoles BMC série), elle est conservée, la console écran passe en dernier et `plymouth.ignore-serial-consoles` évite que Plymouth bascule tout en mode texte. Les messages du noyau restent sur la console série. Touche `Échap` pendant le démarrage : détail des messages.
+
 **Volontairement non modifiés.**
 - **`/etc/os-release` et `/etc/lsb-release`** : les gestionnaires de paquets, les scanners de vulnérabilités, les contrôles CIS et l'inventaire de la banque doivent continuer à voir le système réel (Ubuntu 24.04, RHEL 9…).
 - **Le nom d'hôte réel** : les certificats et les agents en dépendent.
@@ -121,6 +128,7 @@ sudo sentinel-fim-server-setup branding revert
   - agent du serveur joint d'office et en ligne ;
   - habillage complet, les 9 éléments vérifiés ;
   - **redémarrage filmé**, avec vérification que tout revient seul ;
+  - **recette visuelle** (`tools/e2e/check-boot.py`) : le menu GRUB habillé puis l'écran Plymouth doivent apparaître dans les images filmées, sinon la recette échoue. Un thème GRUB invalide ou un Plymouth retombé en mode texte ne passent pas inaperçus ;
   - connexion sur la console (captures de l'accueil et de l'invite) ;
   - bannière SSH avant authentification ;
   - initramfs contenant le thème ;

@@ -239,6 +239,19 @@ func TestDecoys(t *testing.T) {
 	if !ransom {
 		t.Fatal("un leurre modifié doit déclencher l'alerte rançongiciel")
 	}
+	// change missed in real time (agent stopped, notification lost): the scan reports it
+	a.queue = nil
+	os.WriteFile(files[0], []byte("chiffré, encore"), 0o644)
+	a.Scan(context.Background(), false, "scan")
+	found = false
+	for _, e := range a.queue {
+		if e.Path == files[0] && strings.Contains(codes(e.Findings), "decoy_touched/critical") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("leurre modifié non signalé par le scan : %+v", a.queue)
+	}
 	a.ensureDecoys(nil)
 	if files, _ := filepath.Glob(root + "/conf/*Comptes-Clients-*"); len(files) != 0 {
 		t.Fatal("leurre non retiré")

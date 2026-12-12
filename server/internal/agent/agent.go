@@ -693,8 +693,14 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 				return
 			}
 			cat, _ := ps.Category(p)
+			// a decoy changed while no real-time notification arrived (agent
+			// stopped, notification lost) is still reported as a decoy
+			decoy := a.decoys.has(p)
+			if decoy {
+				cat = "Fichier leurre"
+			}
 			ev := Event{Path: p, Source: source, Category: cat}
-			if a.analyze(&ev, p, prev, known, cur, true, false) {
+			if a.analyze(&ev, p, prev, known, cur, true, decoy) {
 				a.emit(ev)
 			}
 		})
@@ -715,7 +721,12 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 			a.state.Delete(p)
 			if !learning {
 				cat, _ := ps.Category(p)
-				a.emit(Event{Path: p, Action: "deleted", Source: source, Category: cat, PrevSHA: prev.SHA256, Size: prev.Size})
+				ev := Event{Path: p, Action: "deleted", Source: source, Category: cat, PrevSHA: prev.SHA256, Size: prev.Size}
+				if a.decoys.has(p) {
+					ev.Category = "Fichier leurre"
+					ev.Findings = append(ev.Findings, Finding{Code: "decoy_touched", Severity: "critical", Detail: "fichier leurre supprimé : aucun usage légitime, signe de rançongiciel ou d'intrusion"})
+				}
+				a.emit(ev)
 			}
 		}
 	}
