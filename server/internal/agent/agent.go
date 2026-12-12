@@ -1018,6 +1018,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			} else {
 				a.applyProtections(false) // start or end of a maintenance window
 			}
+			a.locks.check()
 		case <-tLogs.C:
 			a.sendLogSnapshot(ctx)
 		case <-tInv.C:

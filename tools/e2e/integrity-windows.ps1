@@ -34,7 +34,15 @@ Step '1. Verrouillage : écriture refusée par Windows, tentative signalée avec
 $refused = $false
 try { Add-Content $locked 'endpoint=https://evil.example' } catch { $refused = $true; Write-Host "refusé : $($_.Exception.Message)" }
 if (-not $refused) { throw 'écriture acceptée sur un fichier verrouillé' }
-W --q config-paiement.ini --action blocked --need-identity
+python tools\e2e\safctl.py wait-event --timeout 150 --q config-paiement.ini --action blocked --need-identity
+if ($LASTEXITCODE) {
+  Write-Host '--- diagnostic : SACL du fichier, stratégie d''audit, derniers 4656'
+  (Get-Acl -Audit $locked).Sddl
+  auditpol /get /subcategory:'{0CCE921D-69AE-11D9-BED3-505054503030}'
+  Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4656 } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, KeywordsDisplayNames, Message
+  Get-Content $log -Tail 30
+  throw 'tentative bloquée non signalée'
+}
 
 Step '2. Verrou retiré puis fichier modifié : constat, restauration, verrou remis'
 icacls $locked /remove:d '*S-1-1-0' | Out-Null

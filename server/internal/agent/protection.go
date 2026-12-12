@@ -331,3 +331,30 @@ func (m *lockManager) relock() {
 		}
 	}
 }
+
+// check looks at the locks every minute: removing an immutable attribute or
+// a deny entry is not always notified by the kernel, it must not wait for
+// the next integrity scan.
+func (m *lockManager) check() {
+	m.mu.Lock()
+	var gone []string
+	if m.active {
+		for p, e := range m.files {
+			if !e.OS {
+				continue
+			}
+			fi, err := os.Lstat(p)
+			if err != nil {
+				gone = append(gone, p)
+				continue
+			}
+			if !platformLocked(p, fileState(p, fi)) {
+				gone = append(gone, p)
+			}
+		}
+	}
+	m.mu.Unlock()
+	for _, p := range gone {
+		m.a.deb.touch(p, pendingInfo{source: "scan", at: time.Now()})
+	}
+}

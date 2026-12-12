@@ -72,8 +72,12 @@ sudo rm /etc/cron.d/e2e-required
 for _ in $(seq 30); do $S wait-event --timeout 5 --q e2e-required --action deleted 2>/dev/null | grep -q "requis absent" && break; sleep 3; done
 $S wait-event --timeout 10 --q e2e-required --action deleted | grep -q "requis absent" || { echo "::error::fichier requis absent non signalé"; exit 1; }
 
-step "7. Attribut immuable posé puis retiré, attribut étendu"
-sudo chattr +i /etc/hosts && sleep 3 && sudo chattr -i /etc/hosts
+step "7. Attribut immuable posé puis retiré (constaté par l'analyse : le noyau ne le notifie pas), attribut étendu"
+sudo chattr +i /etc/hosts
+$S agent-command scan
+W --q /etc/hosts --finding immutable_added
+sudo chattr -i /etc/hosts
+$S agent-command scan
 W --q /etc/hosts --finding immutable_removed
 sudo python3 -c "import os; os.setxattr('/etc/hosts', 'user.e2e', b'1')"
 W --q /etc/hosts --finding xattr_changed
