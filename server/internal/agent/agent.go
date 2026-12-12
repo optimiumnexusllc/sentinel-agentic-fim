@@ -42,7 +42,7 @@ import (
 	"time"
 )
 
-var Version = "1.5.0"
+var Version = "1.6.0"
 
 // Config is the local agent configuration (agent.json).
 type Config struct {
@@ -100,6 +100,14 @@ type Event struct {
 	Source    string    `json:"source"`              // inotify|fanotify|rdcw|scan|start
 	Category  string    `json:"category,omitempty"`
 	Identity  *Identity `json:"identity,omitempty"` // account and logon session of the author
+	// advanced integrity
+	Changes   []string    `json:"changes,omitempty"`    // content, mode, owner, acl, streams, flags, xattrs, label, caps, link, nlink, type, mtime_back
+	Meta      *Meta       `json:"meta,omitempty"`       // metadata after the change
+	PrevMeta  *Meta       `json:"prev_meta,omitempty"`  // metadata before the change
+	Findings  []Finding   `json:"findings,omitempty"`   // security conclusions
+	Package   *PkgCheck   `json:"package,omitempty"`    // comparison with the installing package (Linux)
+	Signature *SigCheck   `json:"signature,omitempty"`  // Authenticode (Windows executables)
+	Ransom    *RansomInfo `json:"ransomware,omitempty"` // consolidated ransomware evidence
 }
 
 // Agent is the running instance.
@@ -137,6 +145,11 @@ type Agent struct {
 	kick     chan struct{} // configuration changed
 	scopeSig string        // monitored perimeter last applied
 	passive  bool          // selftest / one-shot scan: no remote commands
+
+	locks      *lockManager // active protection of critical files
+	decoys     decoySet     // decoy files (ransomware, intruders)
+	ransom     ransomWatch  // ransomware behaviour per program
+	protPaused atomic.Int32 // 1 while protections are lifted (maintenance)
 
 	Stats struct {
 		sync.Mutex
@@ -204,6 +217,8 @@ func New(cfg *Config) (*Agent, error) {
 	}
 	a.attr = newAttribution()
 	a.deb = newDebouncer(1500*time.Millisecond, a.settle)
+	a.locks = newLockManager(a)
+	a.loadDecoys()
 	return a, nil
 }
 
@@ -421,6 +436,10 @@ func (a *Agent) emit(e Event) {
 // compared with the known integrity state.
 func (a *Agent) settle(p string, hint pendingInfo) {
 	cat, ok := a.Patterns().Category(p)
+	decoy := a.decoys.has(p)
+	if decoy {
+		cat, ok = "Fichier leurre", true
+	}
 	if !ok {
 		return
 	}
@@ -438,38 +457,22 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 	}
 	cur, exists := a.statFile(p)
 	ev := Event{Path: p, Source: hint.source, Category: cat, OldPath: hint.oldPath}
-	switch {
-	case !exists && !known:
+	if !exists && hint.oldPath == "" && !known {
 		return
-	case !exists:
-		ev.Action, ev.PrevSHA, ev.Size = "deleted", prev.SHA256, prev.Size
-		a.state.Delete(p)
-	case !known:
-		ev.Action = "created"
-		if hint.oldPath != "" {
-			ev.Action = "moved"
-			if old, ok := a.state.Get(hint.oldPath); ok {
-				ev.PrevSHA = old.SHA256
-			}
-		}
-	default:
-		switch {
-		case cur.SHA256 != prev.SHA256 && cur.Size < prev.Size && cur.Size == 0:
-			ev.Action = "truncated"
-		case cur.SHA256 != prev.SHA256 || cur.Size != prev.Size:
-			ev.Action = "modified"
-		case cur.Mode != prev.Mode || cur.UID != prev.UID || cur.GID != prev.GID:
-			ev.Action = "attributes"
-		default:
-			return // touched without change
-		}
-		ev.PrevSHA = prev.SHA256
 	}
-	if exists {
-		ev.SHA256, ev.Size, ev.Mode, ev.UID, ev.GID = cur.SHA256, cur.Size, cur.Mode, cur.UID, cur.GID
-		a.state.Put(p, cur)
+	if !known && hint.oldPath != "" {
+		if old, ok := a.state.Get(hint.oldPath); ok {
+			ev.PrevSHA = old.SHA256
+		}
 	}
-	if pi := a.attr.lookup(p, hint.at); pi != nil {
+	if !a.analyze(&ev, p, prev, known, cur, exists, decoy) {
+		return
+	}
+	pi := a.attr.lookup(p, hint.at)
+	if pi == nil && hint.oldPath != "" {
+		pi = a.attr.lookup(hint.oldPath, hint.at) // a rename is attributed under its former name
+	}
+	if pi != nil {
 		ev.Process, ev.PID, ev.PPID, ev.Parent, ev.Cmdline, ev.User, ev.AUID = pi.exe, pi.pid, pi.ppid, pi.parent, pi.cmdline, pi.user, pi.auid
 		ev.Identity = pi.id
 		ev.ProcSHA, ev.Container, ev.Operation = pi.exeSHA, pi.container, pi.op
@@ -481,11 +484,149 @@ func (a *Agent) settle(p string, hint pendingInfo) {
 		}
 	}
 	a.emit(ev)
+	if ev.PID != int64(os.Getpid()) {
+		a.ransomObserve(ev)
+	}
+}
+
+// analyze turns a before/after pair into an event: action, what changed,
+// metadata, findings, origin checks and protection. It updates the integrity
+// state and returns false when there is nothing to report.
+func (a *Agent) analyze(ev *Event, p string, prev FileState, known bool, cur FileState, exists bool, decoy bool) bool {
+	if known && prev.Nlink == 0 && prev.CtimeNs == 0 && prev.Link == "" && exists {
+		// state recorded by an agent before 1.6: advanced metadata unknown,
+		// adopted as the reference without reporting it as a change
+		prev.Owner, prev.ACL, prev.Streams, prev.Flags, prev.Xattrs, prev.Label, prev.Caps = cur.Owner, cur.ACL, cur.Streams, cur.Flags, cur.Xattrs, cur.Label, cur.Caps
+		prev.Nlink, prev.CtimeNs, prev.BtimeNs, prev.Ent, prev.Magic = cur.Nlink, cur.CtimeNs, cur.BtimeNs, cur.Ent, cur.Magic
+	}
+	var changes []string
+	switch {
+	case !exists && !known:
+		return false
+	case !exists:
+		ev.Action, ev.PrevSHA, ev.Size = "deleted", prev.SHA256, prev.Size
+	case !known:
+		if ev.Action == "" {
+			ev.Action = "created"
+		}
+		if ev.OldPath != "" {
+			ev.Action = "moved"
+		}
+	default:
+		changes = diffState(prev, cur)
+		switch {
+		case has(changes, "content") && cur.Size == 0 && prev.Size > 0:
+			ev.Action = "truncated"
+		case has(changes, "content") || has(changes, "type"):
+			ev.Action = "modified"
+		case metaChanged(changes) || has(changes, "mtime_back"):
+			ev.Action = "attributes"
+		default:
+			if cur != prev {
+				a.state.Put(p, cur) // times only: the reference follows
+			}
+			return false
+		}
+		ev.PrevSHA = prev.SHA256
+	}
+	ev.Changes = changes
+	ev.Findings = a.assessChange(p, prev, known, cur, exists, changes, ev.Action)
+	if decoy {
+		ev.Findings = append(ev.Findings, Finding{Code: "decoy_touched", Severity: "critical", Detail: "fichier leurre " + map[string]string{"deleted": "supprimé", "moved": "déplacé"}[ev.Action] + map[bool]string{true: "modifié", false: ""}[ev.Action != "deleted" && ev.Action != "moved"] + " : aucun usage légitime, signe de rançongiciel ou d'intrusion"})
+	}
+	// origin of executables and system files
+	contentEvent := ev.Action == "created" || ev.Action == "modified" || ev.Action == "moved" || ev.Action == "truncated"
+	if exists && contentEvent && cur.Link == "" && !decoy && a.verifyOrigin() {
+		a.checkOrigin(ev, p, cur)
+	}
+	// protection: lock put back, content restored
+	if a.locks.isLocked(p) {
+		fs, st, ok := a.locks.onChange(p, cur, exists)
+		ev.Findings = append(ev.Findings, fs...)
+		cur, exists = st, ok
+		if len(fs) == 0 && ev.Action == "attributes" {
+			a.state.Put(p, cur)
+			return false // the agent's own lock changes
+		}
+	}
+	if known {
+		ev.PrevMeta = metaOf(prev)
+	}
+	if exists {
+		ev.SHA256, ev.Size, ev.Mode, ev.UID, ev.GID = cur.SHA256, cur.Size, cur.Mode, cur.UID, cur.GID
+		ev.Meta = metaOf(cur)
+		a.state.Put(p, cur)
+	} else {
+		a.state.Delete(p)
+	}
+	return true
+}
+
+// checkOrigin compares a changed file with its package (Linux) or checks its
+// Authenticode signature (Windows executables).
+func (a *Agent) checkOrigin(ev *Event, p string, cur FileState) {
+	downgrade := func(why string) {
+		for i, f := range ev.Findings {
+			switch f.Code {
+			case "setuid", "setgid", "exec_dropped", "caps_added":
+				ev.Findings[i].Severity = "low"
+				ev.Findings[i].Detail += " — " + why
+			}
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if cur.Magic != "pe" {
+			return
+		}
+		sig := verifySignatureSHA(p, cur.SHA256)
+		ev.Signature = sig
+		switch sig.Status {
+		case "valid":
+			if strings.Contains(strings.ToLower(sig.Signer), "microsoft") {
+				downgrade("signé par " + sig.Signer)
+			}
+		case "invalid":
+			ev.Findings = append(ev.Findings, Finding{Code: "signature_invalid", Severity: "critical", Detail: sig.Detail})
+		case "untrusted":
+			ev.Findings = append(ev.Findings, Finding{Code: "signature_untrusted", Severity: "high", Detail: sig.Detail + nzSuffix(" — signataire : ", sig.Signer)})
+		default:
+			ev.Findings = append(ev.Findings, Finding{Code: "unsigned_binary", Severity: "high", Detail: "exécutable sans signature Authenticode"})
+		}
+		return
+	}
+	pk := verifyPackage(p)
+	if pk == nil {
+		return
+	}
+	ev.Package = pk
+	switch pk.Status {
+	case "ok":
+		downgrade("conforme au paquet " + pk.Package)
+	case "modified":
+		sev := "high"
+		if cur.Magic != "" {
+			sev = "critical"
+		}
+		ev.Findings = append(ev.Findings, Finding{Code: "package_mismatch", Severity: sev, Detail: "fichier du paquet " + pk.Package + " modifié : " + pk.Detail})
+	case "config-modified":
+		ev.Findings = append(ev.Findings, Finding{Code: "config_modified", Severity: "info", Detail: "configuration du paquet " + pk.Package + " modifiée localement"})
+	case "unowned":
+		if cur.Magic != "" {
+			ev.Findings = append(ev.Findings, Finding{Code: "unowned_binary", Severity: "medium", Detail: "exécutable installé hors de tout paquet"})
+		}
+	}
+}
+
+func nzSuffix(prefix, v string) string {
+	if v == "" {
+		return ""
+	}
+	return prefix + v
 }
 
 // Notify is called by watchers for any change below a monitored root.
 func (a *Agent) Notify(p, source, oldPath string) {
-	if _, ok := a.Patterns().Category(p); !ok {
+	if _, ok := a.Patterns().Category(p); !ok && !a.decoys.has(p) {
 		if oldPath == "" {
 			return
 		}
@@ -499,12 +640,12 @@ func (a *Agent) Notify(p, source, oldPath string) {
 // statFile hashes a file and returns its integrity record.
 func (a *Agent) statFile(p string) (FileState, bool) {
 	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
+	if err != nil || !(fi.Mode().IsRegular() || fi.Mode()&os.ModeSymlink != 0) {
 		return FileState{}, false
 	}
 	fs := fileState(p, fi)
-	if fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
-		fs.SHA256 = hashFile(p, 0)
+	if fi.Mode().IsRegular() && fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
+		fs.SHA256, fs.Ent, fs.Magic = hashContent(p)
 	}
 	return fs, true
 }
@@ -527,36 +668,29 @@ func (a *Agent) Scan(ctx context.Context, learning bool, source string) int {
 			seen[p] = true
 			cur := fileState(p, fi)
 			prev, known := a.state.Get(p)
-			unchanged := known && prev.Size == cur.Size && prev.MtimeNs == cur.MtimeNs && prev.Mode == cur.Mode && prev.UID == cur.UID && prev.Inode == cur.Inode
-			if unchanged && prev.SHA256 != "" {
+			unchanged := known && prev.Size == cur.Size && prev.MtimeNs == cur.MtimeNs && prev.Mode == cur.Mode && prev.UID == cur.UID && prev.Inode == cur.Inode &&
+				prev.CtimeNs == cur.CtimeNs && prev.Link == cur.Link && prev.Streams == cur.Streams && prev.ACL == cur.ACL && prev.Owner == cur.Owner
+			if unchanged && (prev.SHA256 != "" || cur.Link != "") {
 				return
 			}
-			if fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
-				cur.SHA256 = hashFile(p, 0)
+			if fi.Mode().IsRegular() && fi.Size() <= int64(a.cfg.HashMaxMB)<<20 {
+				cur.SHA256, cur.Ent, cur.Magic = hashContent(p)
 				bytesRead += fi.Size()
 				// throughput cap: never saturate the disk of a production server
 				if exp := time.Duration(float64(bytesRead) / float64(limit) * float64(time.Second)); exp > time.Since(t0) {
 					time.Sleep(exp - time.Since(t0))
 				}
 			}
-			a.state.Put(p, cur)
 			n++
 			if learning {
+				a.state.Put(p, cur)
 				return
 			}
 			cat, _ := ps.Category(p)
-			ev := Event{Path: p, Source: source, Category: cat, SHA256: cur.SHA256, Size: cur.Size, Mode: cur.Mode, UID: cur.UID, GID: cur.GID}
-			switch {
-			case !known:
-				ev.Action = "created"
-			case prev.SHA256 != cur.SHA256:
-				ev.Action, ev.PrevSHA = "modified", prev.SHA256
-			case prev.Mode != cur.Mode || prev.UID != cur.UID || prev.GID != cur.GID:
-				ev.Action, ev.PrevSHA = "attributes", prev.SHA256
-			default:
-				return
+			ev := Event{Path: p, Source: source, Category: cat}
+			if a.analyze(&ev, p, prev, known, cur, true, false) {
+				a.emit(ev)
 			}
-			a.emit(ev)
 		})
 	}
 	if ctx.Err() == nil {
@@ -613,7 +747,7 @@ func walkMonitored(root string, ps *PatternSet, fn func(string, os.FileInfo)) {
 			}
 			return nil
 		}
-		if fi.Mode().IsRegular() {
+		if fi.Mode().IsRegular() || fi.Mode()&os.ModeSymlink != 0 {
 			if _, ok := ps.Category(p); ok {
 				fn(p, fi)
 			}
@@ -806,6 +940,7 @@ func (a *Agent) Run(ctx context.Context) error {
 	// catch-up scan: learning on first run, otherwise reports what changed while stopped
 	n := a.Scan(ctx, first, "start")
 	close(a.ready)
+	a.applyProtections(true)
 	log.Printf("état d'intégrité : %d fichier(s) %s", a.state.Len(), map[bool]string{true: "appris", false: fmt.Sprintf("vérifié(s), %d changement(s) pendant l'arrêt", n)}[first])
 	a.sendInventory(ctx)
 	a.sendLogSnapshot(ctx)
@@ -860,14 +995,22 @@ func (a *Agent) Run(ctx context.Context) error {
 				if a.watcher != nil {
 					a.watcher.Update(a.Patterns().Roots())
 				}
-				go a.Scan(ctx, false, "scan")
+				go func() {
+					a.Scan(ctx, false, "scan")
+					a.applyProtections(true) // locks and decoys of newly monitored places
+				}()
 			}
 			a.mu.Lock()
 			every := a.scanEvery
 			a.mu.Unlock()
 			if time.Since(lastScan) > every {
 				lastScan = time.Now()
-				go a.Scan(ctx, false, "scan")
+				go func() {
+					a.Scan(ctx, false, "scan")
+					a.applyProtections(true) // decoys and locks put back if needed
+				}()
+			} else {
+				a.applyProtections(false) // start or end of a maintenance window
 			}
 		case <-tLogs.C:
 			a.sendLogSnapshot(ctx)

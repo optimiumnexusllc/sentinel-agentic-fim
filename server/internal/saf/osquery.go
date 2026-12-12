@@ -412,14 +412,55 @@ func normNative(c map[string]any) *Event {
 		src, raw = "agent:scan", "constaté au démarrage de l'agent (modification faite pendant son arrêt)"
 	case s == "scan":
 		src, raw = "agent:scan", "constaté par l'analyse périodique d'intégrité"
+	case s == "agent:protection":
+		src, raw = "agent:protection", "écriture refusée par la protection du fichier"
 	}
 	if op := str(c["operation"]); op != "" {
 		raw = strings.TrimSpace(raw + " · " + op)
 	}
-	return &Event{Source: src, Path: p, OldPath: str(c["old_path"]), Action: act, RawAction: raw, SHA256: str(c["sha256"]), PrevSHA256: str(c["prev_sha256"]),
+	e := &Event{Source: src, Path: p, OldPath: str(c["old_path"]), Action: act, RawAction: raw, SHA256: str(c["sha256"]), PrevSHA256: str(c["prev_sha256"]),
 		Size: atoi64(c["size"]), Mode: str(c["mode"]), UID: str(c["uid"]), Process: str(c["process"]), PID: atoi64(c["pid"]),
 		ParentProc: str(c["parent"]), Cmdline: str(c["cmdline"]), User: str(c["user"]), TS: unixToTime(c["time"]),
 		Container: str(c["container"]), ProcessSHA: strings.ToLower(str(c["process_sha256"])), Identity: identityFrom(c["identity"])}
+	advancedFrom(e, c)
+	return e
+}
+
+// decodeInto re-decodes an object of a native agent event into a typed value.
+func decodeInto(v any, out any) bool {
+	if v == nil {
+		return false
+	}
+	b, err := json.Marshal(v)
+	return err == nil && string(b) != "null" && json.Unmarshal(b, out) == nil
+}
+
+// advancedFrom decodes the advanced integrity fields of a native agent event.
+func advancedFrom(e *Event, c map[string]any) {
+	decodeInto(c["changes"], &e.Changes)
+	decodeInto(c["findings"], &e.Findings)
+	var m, pm FileMeta
+	if decodeInto(c["meta"], &m) {
+		e.Meta = &m
+	}
+	if decodeInto(c["prev_meta"], &pm) {
+		e.PrevMeta = &pm
+	}
+	var pk PackageCheck
+	if decodeInto(c["package"], &pk) && pk.Status != "" {
+		e.Package = &pk
+	}
+	var sg SignatureCheck
+	if decodeInto(c["signature"], &sg) && sg.Status != "" {
+		e.Signature = &sg
+	}
+	var rw RansomEvidence
+	if decodeInto(c["ransomware"], &rw) && rw.Trigger != "" {
+		e.Ransom = &rw
+	}
+	if e.Action == "blocked" {
+		e.Blocked = true
+	}
 }
 
 // identityFrom decodes the identity object of a native agent event.
@@ -580,6 +621,8 @@ func (a *App) osqDistWrite(w http.ResponseWriter, r *http.Request) {
 			a.onDriftRows(q)
 		case "investigate":
 			a.onInvestigationResult(q)
+		case "inventory":
+			a.onInventoryRows(q)
 		}
 		if q.Purpose == "baseline" || q.Purpose == "drift" {
 			q.Rows = nil // kept in the baseline object itself

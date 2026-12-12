@@ -258,6 +258,15 @@ func (a *App) migrate() {
 			st.LLMKey = a.seal(st.LLMKey)
 		}
 	}
+	if st.SchemaVersion < 5 {
+		// 1.6: directory inventories of the built-in profiles
+		for _, d := range defaultProfiles() {
+			if p := s.Profiles[d.ID]; p != nil && p.Builtin && p.Inventories == nil {
+				p.Inventories = d.Inventories
+				s.Put("profiles", p.ID, p)
+			}
+		}
+	}
 	st.SchemaVersion = schemaVersion
 	s.Put("settings", "global", st)
 	log.Printf("données migrées vers le schéma v%d", schemaVersion)
@@ -592,6 +601,7 @@ func (a *App) Housekeeping(stop <-chan struct{}) {
 			}
 			a.disableInactiveAccounts()
 			go a.dirRevalidate() // directory accounts disabled or removed from groups lose their sessions
+			go a.autoInventory() // expected content of sensitive directories, daily
 		}
 	}
 }

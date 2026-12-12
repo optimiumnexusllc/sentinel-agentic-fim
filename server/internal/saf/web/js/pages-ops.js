@@ -83,7 +83,7 @@
           <dt>Analyses</dt><dd>${st.scans ?? 0}${st.last_scan > 0 ? " · dernière " + SAF.ago(new Date(st.last_scan * 1000).toISOString()) : ""}</dd>
           <dt>Mémoire</dt><dd>${mb(st.mem_bytes)} · en service depuis ${Math.round((st.uptime || 0) / 3600)} h</dd>
           <dt>Protection contre l'arrêt</dt><dd>${h.platform === "windows" ? (st.tamper_protection ? "active : le service ne peut pas être arrêté localement" : "inactive") : "tout arrêt du service est signalé par une alerte"}</dd><dt>Politique</dt><dd>v${st.policy_version || "—"} (groupe ${esc(h.group)})</dd></dl>${st.watch_error ? `<div class="callout bad mt">${esc(st.watch_error)}</div>` : ""}</div></div>
-          <div class="panel"><div class="hd"><h3>Commandes à distance (signées)</h3></div><div class="bd"><div class="row" style="flex-wrap:wrap;gap:8px">${Object.entries(CMD).filter(([k, v]) => SAF.can(v[1]) && (k !== "restore_audit" || h.platform === "windows")).map(([k, v]) => `<button class="btn sm" data-cmd="${k}">${esc(v[0])}</button>`).join("")}</div>
+          <div class="panel"><div class="hd"><h3>Commandes à distance (signées)</h3>${SAF.can("analyst") ? `<button class="btn sm" id="invchk" style="margin-left:auto">Contrôler l'inventaire des répertoires</button>` : ""}</div><div class="bd"><div class="row" style="flex-wrap:wrap;gap:8px">${Object.entries(CMD).filter(([k, v]) => SAF.can(v[1]) && (k !== "restore_audit" || h.platform === "windows")).map(([k, v]) => `<button class="btn sm" data-cmd="${k}">${esc(v[0])}</button>`).join("")}</div>
             <p class="hint">Chaque commande est signée par la plateforme (Ed25519) et vérifiée par l'agent avec la clé épinglée à l'enrôlement ; elle expire après 24 h. Lever une protection est soumis au principe des quatre yeux.</p>
             ${SAF.table([{ h: "Commande", f: (c) => `<b>${esc((CMD[c.kind] || [c.kind])[0])}</b><div class="muted" style="font-size:11.5px">${esc(c.by)} · ${SAF.fmtDate(new Date(c.issued * 1000).toISOString())}</div>` }, { h: "Statut", f: (c) => (c.status === "done" ? `<span class="st resolved">Exécutée</span>` : c.status === "pending" ? `<span class="st acknowledged">En attente</span>` : `<span class="st new">${esc(c.status)}</span>`) }, { h: "Résultat", f: (c) => `<span style="font-size:12px">${esc(c.detail || "")}</span>` }], cmds, { empty: "Aucune commande." })}</div></div></div>`;
       },
@@ -105,6 +105,9 @@
         if (!(await SAF.confirm("Commande à distance", `Envoyer « ${b.textContent} » à l'agent de ${h.hostname} ?`, "Envoyer"))) return;
         try { await SAF.post(`/api/hosts/${encodeURIComponent(id)}/agent-command`, { kind: b.dataset.cmd }); SAF.toast("Commande signée et mise en file", "Exécutée à la prochaine synchronisation de l'agent (≤ 60 s).", "ok"); } catch (e) { SAF.err(e); }
       }));
+      $("#invchk", c)?.addEventListener("click", async () => {
+        try { const r = await SAF.post(`/api/hosts/${encodeURIComponent(id)}/inventory-check`, {}); SAF.toast(`${r.queries} répertoire(s) inventorié(s)`, "Les fichiers inattendus et les fichiers requis absents apparaîtront comme événements.", "ok"); } catch (e) { SAF.err(e); }
+      });
       if (t === "ev") SAF.bindRows($("#tab", c), evs, (e) => SAF.showEvent(e.id, e));
       if (t === "al") SAF.bindRows($("#tab", c), alerts, (a) => SAF.go(`#/alertes/${a.id}`));
       if (t === "pol") $("#pol", c).textContent = await fetch(`/api/hosts/${encodeURIComponent(id)}/policy`).then((r) => r.text());

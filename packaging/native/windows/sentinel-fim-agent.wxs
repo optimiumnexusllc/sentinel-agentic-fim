@@ -27,6 +27,11 @@
         </Directory>
       </Directory>
     </Directory>
+    <!-- uninstallation: locks lifted and decoy files removed before the files go -->
+    <CustomAction Id="ReleaseProtections" FileKey="AgentExeFile" ExeCommand="release" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ReleaseProtections" After="StopServices">REMOVE="ALL"</Custom>
+    </InstallExecuteSequence>
     <Feature Id="Main" Level="1">
       <ComponentRef Id="AgentExe" />
       <ComponentRef Id="Notices" />

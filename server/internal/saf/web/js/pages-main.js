@@ -317,6 +317,33 @@
   const KIND_FR = { local: "Compte local", domain: "Compte de domaine Active Directory", directory: "Compte d'annuaire LDAP (SSSD / winbind / nslcd)", entra: "Compte Microsoft Entra ID", system: "Compte système", service: "Compte de service", unknown: "Compte inconnu" };
   const LOGON_FR = { console: "Console locale", graphical: "Session graphique", ssh: "SSH", rdp: "Bureau à distance (RDP)", network: "Accès réseau (partage SMB, WinRM…)", service: "Service", batch: "Tâche planifiée", cron: "Tâche cron", runas: "Exécuter en tant que (RunAs)", unlock: "Déverrouillage", cached: "Identifiants en cache" };
   // Who made the change: account, logon session, origin and directory facts.
+  const CHG_FR = { content: "contenu", mode: "droits", owner: "propriétaire", acl: "ACL", streams: "flux de données alternatifs", flags: "attributs (immuable, ajout seul)", xattrs: "attributs étendus", label: "étiquette SELinux", caps: "capacités", link: "cible du lien", nlink: "liens physiques", type: "type (fichier ↔ lien)", mtime_back: "date reculée" };
+  const META_ROWS = [["mode", "Droits"], ["uid", "UID"], ["gid", "GID"], ["owner", "Propriétaire"], ["acl", "ACL"], ["streams", "Flux alternatifs"], ["flags", "Attributs"], ["xattrs", "Attributs étendus"], ["label", "Étiquette SELinux"], ["caps", "Capacités"], ["link", "Lien vers"], ["nlink", "Liens physiques"], ["mtime_ns", "Modifié le"], ["ctime_ns", "Métadonnées changées le"], ["btime_ns", "Créé le"], ["entropy", "Entropie (bits/octet)"], ["magic", "Type exécutable"]];
+  const SEV_CLS = { critical: "critical", high: "high", medium: "medium", low: "low", info: "low" };
+  // Advanced integrity: findings, what changed (before → after), origin, ransomware evidence.
+  SAF.advancedPanel = function (e) {
+    const f = e.findings || [], m = e.meta, pm = e.prev_meta;
+    if (!f.length && !m && !e.package && !e.signature && !e.ransomware) return "";
+    const fmt = (k, v) => (v === undefined || v === null || v === "" || v === 0 ? "—" : k.endsWith("_ns") ? new Date(v / 1e6).toLocaleString("fr-FR") : k === "entropy" ? (+v).toFixed(2) : String(v));
+    let h = `<div class="agent mt"><div class="tt">${icon.shield || ""} Contrôles d'intégrité avancés</div>`;
+    if (f.length) h += `<ul style="margin:8px 0 0;padding-left:18px">${f.map((x) => `<li><span class="sev ${SEV_CLS[x.severity] || "low"}">${esc(x.severity)}</span> ${esc(x.detail)}</li>`).join("")}</ul>`;
+    if ((e.changes || []).length) h += `<div class="mt">${e.changes.map((c) => `<span class="chip">${esc(CHG_FR[c] || c)}</span>`).join(" ")}</div>`;
+    if (m || pm) {
+      const rows = META_ROWS.filter(([k]) => (m && m[k]) || (pm && pm[k])).map(([k, l]) => {
+        const a = pm ? fmt(k, pm[k]) : "", b = m ? fmt(k, m[k]) : "—", diff = pm && a !== b;
+        return `<tr${diff ? ' style="background:var(--warn-bg, rgba(255,170,0,.08))"' : ""}><td class="dim">${l}</td>${pm ? `<td class="mono" style="font-size:11px;word-break:break-all">${esc(a)}</td>` : ""}<td class="mono" style="font-size:11px;word-break:break-all">${esc(b)}</td></tr>`;
+      }).join("");
+      if (rows) h += `<table class="tbl mt" style="font-size:12px"><thead><tr><th>Attribut</th>${pm ? "<th>Avant</th>" : ""}<th>${pm ? "Après" : "Valeur"}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    if (e.package) h += `<p class="mt" style="margin-bottom:0"><b>Paquet :</b> ${esc(e.package.package || "aucun")} (${esc(e.package.manager)}) — ${esc({ ok: "identique au fichier livré", modified: "DIFFÈRE du fichier livré", "config-modified": "configuration modifiée localement", unowned: "hors de tout paquet", unverifiable: "non vérifiable" }[e.package.status] || e.package.status)}${e.package.detail ? ` · <span class="dim">${esc(e.package.detail)}</span>` : ""}</p>`;
+    if (e.signature) h += `<p class="mt" style="margin-bottom:0"><b>Signature Authenticode :</b> ${esc({ valid: "valide", unsigned: "absente", invalid: "INVALIDE", untrusted: "non approuvée" }[e.signature.status] || e.signature.status)}${e.signature.signer ? ` — ${esc(e.signature.signer)}` : ""} · <span class="dim">${esc(e.signature.detail || "")}</span></p>`;
+    if (e.ransomware) {
+      const r = e.ransomware;
+      h += `<div class="callout bad mt"><b>Rançongiciel : ${esc(r.trigger)}</b><br>${r.files} fichier(s) en ${r.window_s} s · contenu chiffré ${r.high_entropy} · extensions ${r.extensions} · notes ${r.notes} · renommés ${r.renamed} · supprimés ${r.deleted} · leurres ${r.decoys} · ${r.dirs} répertoire(s)<br>Réponse : <b>${esc({ alert: "alerte", suspend: "suspension du programme", kill: "arrêt du programme" }[r.response] || r.response)}</b>${r.result ? ` — ${esc(r.result)}` : ""}${(r.sample || []).length ? `<div class="mono mt" style="font-size:11px">${r.sample.map(esc).join("<br>")}</div>` : ""}</div>`;
+    }
+    return h + "</div>";
+  };
+
   // One line: who (real user → account), how and from where.
   SAF.whoShort = function (e) {
     const id = e.identity || {};
@@ -378,7 +405,7 @@
         <dt>Autorisation</dt><dd>${e.authorized ? `Couvert par <b>${esc(e.change_ref)}</b>` : "Aucun changement approuvé"}</dd>
         <dt>Hors heures</dt><dd>${e.off_hours ? "Oui" : "Non"}</dd>
         ${e.alert_id ? `<dt>Alerte</dt><dd><a href="#/alertes/${esc(e.alert_id)}">Ouvrir l'alerte</a></dd>` : ""}
-      </dl>${SAF.identityPanel(e)}`);
+      </dl>${SAF.advancedPanel(e)}${SAF.identityPanel(e)}`);
     $$(".drawer a[href^='#/']").forEach((a) => a.addEventListener("click", () => SAF.closeOverlay()));
     $(".drawer [data-ver]")?.addEventListener("click", (ev) => { ev.preventDefault(); SAF.showVersion(ev.currentTarget.dataset.ver); });
   };

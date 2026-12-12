@@ -87,6 +87,9 @@ if ($env:SAF_UNINSTALL) {
   Step 'Désinstallation'
   $native = Join-Path $Root 'sentinel-fim-agent.exe'
   if (Test-Path $native) {
+    # files locked by the agent unlocked, decoy files removed
+    Stop-Service $Service -ErrorAction SilentlyContinue
+    & $native release -config "$Data\agent.json" 2>&1 | Out-Host
     # removes only the audit entries the agent added, restores the audit policy
     & $native audit-restore -config "$Data\agent.json" 2>&1 | Out-Host
   }

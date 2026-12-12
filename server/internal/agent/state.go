@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -23,6 +24,20 @@ type FileState struct {
 	GID     string `json:"g,omitempty"`
 	Inode   uint64 `json:"i,omitempty"`
 	MtimeNs int64  `json:"t"`
+	// advanced integrity metadata
+	Owner   string `json:"o,omitempty"`  // Windows owner SID
+	ACL     string `json:"a,omitempty"`  // Windows DACL (SDDL) or Linux POSIX ACL
+	Streams string `json:"ds,omitempty"` // Windows alternate data streams: name:size[:mz]
+	Flags   string `json:"f,omitempty"`  // Linux inode flags: i immutable, a append-only
+	Xattrs  string `json:"x,omitempty"`  // other extended attributes: name=digest
+	Label   string `json:"l,omitempty"`  // SELinux / SMACK label
+	Caps    string `json:"c,omitempty"`  // Linux file capabilities
+	Link    string `json:"k,omitempty"`  // symbolic link target
+	Nlink   uint32 `json:"n,omitempty"`  // hard links
+	CtimeNs int64  `json:"ct,omitempty"` // inode / NTFS change time
+	BtimeNs int64  `json:"bt,omitempty"` // creation time (Windows)
+	Ent     uint16 `json:"e,omitempty"`  // Shannon entropy ×100 of the first MiB
+	Magic   string `json:"mg,omitempty"` // elf | pe | macho | script
 }
 
 // State is the persisted integrity state of all monitored files.
@@ -128,7 +143,77 @@ func hashFile(p string, _ int64) string {
 func fileState(p string, fi os.FileInfo) FileState {
 	fs := FileState{Size: fi.Size(), MtimeNs: fi.ModTime().UnixNano()}
 	platformFileState(&fs, fi)
+	advancedState(p, &fs, fi)
+	if fs.Link != "" {
+		fs.Size = 0 // a link has no content of its own
+	}
 	return fs
+}
+
+// hashContent returns the SHA-256 of a file with the entropy of its first
+// MiB (ransomware: encrypted data is close to 8 bits per byte) and the kind
+// of executable it is, in one read.
+func hashContent(p string) (string, uint16, string) {
+	f, err := openNoAtime(p)
+	if err != nil {
+		return "", 0, ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	var hist [256]int
+	var head []byte
+	sampled := 0
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			h.Write(buf[:n])
+			if len(head) < 4 {
+				head = append(head, buf[:min(n, 4-len(head))]...)
+			}
+			if sampled < 1<<20 {
+				for _, c := range buf[:min(n, 1<<20-sampled)] {
+					hist[c]++
+				}
+				sampled += min(n, 1<<20-sampled)
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", 0, ""
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), entropy(hist[:], sampled), magicOf(head)
+}
+
+func entropy(hist []int, n int) uint16 {
+	if n < 256 {
+		return 0 // too small to say anything
+	}
+	e := 0.0
+	for _, c := range hist {
+		if c > 0 {
+			q := float64(c) / float64(n)
+			e -= q * math.Log2(q)
+		}
+	}
+	return uint16(e*100 + 0.5)
+}
+
+func magicOf(b []byte) string {
+	switch {
+	case len(b) >= 4 && string(b[:4]) == "\x7fELF":
+		return "elf"
+	case len(b) >= 2 && string(b[:2]) == "MZ":
+		return "pe"
+	case len(b) >= 4 && (string(b[:4]) == "\xfe\xed\xfa\xce" || string(b[:4]) == "\xfe\xed\xfa\xcf" || string(b[:4]) == "\xcf\xfa\xed\xfe" || string(b[:4]) == "\xca\xfe\xba\xbe"):
+		return "macho"
+	case len(b) >= 2 && string(b[:2]) == "#!":
+		return "script"
+	}
+	return ""
 }
 
 // ---------------------------------------------------------------- debouncer

@@ -503,6 +503,8 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 
 	minSev := ""
 	identityRisk(e, &risk, &minSev, &reasons)
+	noWaive := findingsRisk(e, &risk, &minSev, &reasons)
+	inventoryRisk(h, e, profiles, &risk, &minSev, &reasons)
 	for _, r := range a.Store.Rules {
 		if !r.Enabled || !ruleMatches(r, e) {
 			continue
@@ -533,10 +535,16 @@ func (a *App) evaluate(h *Host, e *Event, profiles []*Profile, st *Settings) boo
 	}
 	e.Mitre = uniq(e.Mitre)
 	if e.Blocked {
-		reasons = append(reasons, "Opération bloquée par le capteur noyau")
+		if e.Source == "agent:protection" {
+			reasons = append(reasons, "Écriture refusée par la protection du fichier (verrou de l'agent)")
+		} else {
+			reasons = append(reasons, "Opération bloquée par le capteur noyau")
+		}
 	}
 	e.Risk = clamp(risk, 0, 100)
-	if e.Authorized && e.Reputation != "malicious" {
+	if e.Authorized && noWaive {
+		reasons = append(reasons, "Le changement "+e.ChangeRef+" couvre ce chemin mais ne justifie pas ce constat")
+	} else if e.Authorized && e.Reputation != "malicious" {
 		e.Risk = clamp(e.Risk, 0, 15)
 		reasons = append(reasons, "Couvert par le changement "+e.ChangeRef)
 		minSev = ""

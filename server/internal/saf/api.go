@@ -143,6 +143,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/agents", a.auth(R, a.apiAgentFleet))
 	mux.HandleFunc("POST /api/agents/command", a.auth(A, a.apiAgentCommand))
 	mux.HandleFunc("POST /api/hosts/{id}/agent-command", a.auth(A, a.apiAgentCommand))
+	mux.HandleFunc("POST /api/hosts/{id}/inventory-check", a.auth(A, a.apiInventoryCheck))
 	mux.HandleFunc("POST /api/settings/ai/test", a.auth(D, a.apiAITest))
 	mux.HandleFunc("POST /api/alerts/{id}/ai", a.auth(A, a.apiAlertAI))
 	mux.HandleFunc("POST /api/alerts/{id}/ask", a.auth(A, a.apiAlertAsk))
@@ -987,6 +988,20 @@ func (a *App) apiProfileSave(w http.ResponseWriter, r *http.Request) {
 	if len(p.Groups) == 0 {
 		p.Groups = []string{"*"}
 	}
+	var invs []DirInventory
+	for _, inv := range p.Inventories {
+		inv.Dir = strings.TrimRight(strings.TrimSpace(inv.Dir), `/\`)
+		if inv.Dir == "" {
+			continue
+		}
+		if strings.ContainsAny(inv.Dir, "%*?'") {
+			bad(w, "inventaire : le répertoire doit être un chemin exact ("+inv.Dir+")")
+			return
+		}
+		inv.Allowed, inv.Required = cleanList(inv.Allowed, 500), cleanList(inv.Required, 200)
+		invs = append(invs, inv)
+	}
+	p.Inventories = invs
 	id := r.PathValue("id")
 	a.Store.mu.Lock()
 	if id != "" {
@@ -997,7 +1012,7 @@ func (a *App) apiProfileSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		weaken := (old.Enabled && !p.Enabled) || len(p.Paths) < len(old.Paths) || len(p.Excludes) > len(old.Excludes) ||
-			(old.Realtime && !p.Realtime) || (old.Enforce && !p.Enforce)
+			(old.Realtime && !p.Realtime) || (old.Enforce && !p.Enforce) || inventoriesWeakened(old.Inventories, p.Inventories)
 		if weaken && a.needsFourEyes(r) {
 			a.Store.mu.Unlock()
 			a.fileApproval(w, r, "profile.weaken", "Réduction de la surveillance du profil « "+old.Name+" »", p)

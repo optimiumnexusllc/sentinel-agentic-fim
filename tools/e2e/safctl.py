@@ -106,6 +106,11 @@ def main():
     sub.add_parser("agent-status")
     sub.add_parser("hosts")
     w.add_argument("--need-identity", action="store_true")
+    w.add_argument("--action", default=""); w.add_argument("--finding", default="")
+    w.add_argument("--contains", default="", help="champ=sous-chaîne (ex. cmdline=ransom-sim)")
+    pm = sub.add_parser("policy-merge"); pm.add_argument("file")
+    pf = sub.add_parser("profile-merge"); pf.add_argument("profile"); pf.add_argument("file")
+    sub.add_parser("inventory-check")
     ds = sub.add_parser("directory-setup"); ds.add_argument("file")
     dt = sub.add_parser("directory-test"); dt.add_argument("--login", default=""); dt.add_argument("--password", default="")
     dl = sub.add_parser("directory-login"); dl.add_argument("user"); dl.add_argument("pw")
@@ -134,13 +139,45 @@ def main():
         end = time.time() + a.timeout
         while time.time() < end:
             _, evs = call("GET", "/api/events?limit=100&q=" + urllib.request.quote(a.q))
-            hits = [e for e in evs if a.source in e.get("source", "") and (e.get("process") or not a.need_process) and (e.get("identity") or not a.need_identity)]
+            hits = [e for e in evs if a.source in e.get("source", "") and (e.get("process") or not a.need_process) and (e.get("identity") or not a.need_identity)
+                    and (not a.action or e.get("action") == a.action)
+                    and (not a.finding or any(f.get("code") == a.finding for f in (e.get("findings") or [])))
+                    and (not a.contains or a.contains.split("=", 1)[1].lower() in str(e.get(a.contains.split("=", 1)[0], "")).lower())]
             if hits:
                 for e in hits[:5]:
-                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "identity", "directory", "reasons")}))  # ASCII: safe on any console
+                    print(json.dumps({k: e.get(k) for k in ("source", "path", "action", "process", "user", "severity", "risk", "cmdline", "identity", "directory", "reasons", "changes", "findings", "package", "signature", "ransomware", "meta", "prev_meta")}))  # ASCII: safe on any console
                 return
             time.sleep(4)
         sys.exit(f"aucun événement « {a.q} » (source {a.source or 'toutes'}) en {a.timeout} s")
+    elif a.cmd == "policy-merge":
+        _, d = call("GET", "/api/agent-policies")
+        pol = (d.get("policies") or {}).get("*") or {}
+        pol.update(json.loads(pathlib.Path(a.file).read_text(encoding="utf-8")))
+        code, r = call("PUT", "/api/agent-policies", {"group": "*", "policy": pol})
+        if code != 200 or (isinstance(r, dict) and r.get("approval")):
+            sys.exit(f"politique refusée ({code}) : {r}")
+        print(json.dumps({k: r.get(k) for k in ("locks", "auto_restore", "ransomware_response", "decoy_dirs", "no_origin_check")}))
+    elif a.cmd == "profile-merge":
+        _, d = call("GET", "/api/profiles")
+        lst = d.get("profiles", d) if isinstance(d, dict) else d
+        prof = next((p for p in lst if p.get("id") == a.profile), None)
+        if not prof:
+            sys.exit(f"profil {a.profile} introuvable")
+        patch = json.loads(pathlib.Path(a.file).read_text(encoding="utf-8"))
+        for k in ("paths", "inventories"):  # lists are extended, not replaced
+            if k in patch:
+                prof[k] = (prof.get(k) or []) + patch.pop(k)
+        prof.update(patch)
+        code, r = call("PUT", f"/api/profiles/{a.profile}", prof)
+        if code != 200:
+            sys.exit(f"profil refusé ({code}) : {r}")
+        print(json.dumps({"inventories": r.get("inventories")}))
+    elif a.cmd == "inventory-check":
+        _, hosts = call("GET", "/api/hosts")
+        hosts = hosts.get("hosts", hosts) if isinstance(hosts, dict) else hosts
+        for h in hosts:
+            code, r = call("POST", f"/api/hosts/{h['id']}/inventory-check", {})
+            print(h.get("hostname"), code, r)
     elif a.cmd == "agent-command":
         # signed remote command to every native agent, then wait for the acknowledgement
         _, fleet = call("GET", "/api/agents")

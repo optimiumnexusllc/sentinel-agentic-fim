@@ -43,6 +43,12 @@ type Policy struct {
 	ExtraExcludes []string  `json:"extra_excludes"`    // host- or group-specific exclusions
 	StatusSeconds int       `json:"status_seconds"`    // telemetry period
 	Commands      []Command `json:"commands"`
+	// advanced integrity and protection
+	Locks          []string `json:"locks"`               // files made unmodifiable (globs)
+	AutoRestore    bool     `json:"auto_restore"`        // restore a protected file changed anyway
+	RansomResponse string   `json:"ransomware_response"` // alert | suspend | kill
+	DecoyDirs      []string `json:"decoy_dirs"`          // directories receiving a decoy file
+	VerifyOrigin   *bool    `json:"verify_origin"`       // package (Linux) / Authenticode (Windows) verification
 }
 
 // Command is a remote action, signed with the policy.
@@ -121,6 +127,13 @@ func (a *Agent) applyPolicy(ctx context.Context, p *Policy) {
 		}
 		os.Remove(filepath.Join(a.cfg.DataDir, "unprotected"))
 		old.Version = 0 // new policy: re-apply the protection setting
+	}
+	if !a.passive {
+		select {
+		case <-a.ready:
+			go a.applyProtections(true)
+		default: // applied after the initial scan
+		}
 	}
 	if p.Tamper != old.Tamper || old.Version == 0 {
 		if err := setTamperProtection(p.Tamper); err != nil {
@@ -352,4 +365,26 @@ func (a *Agent) unprotectToken(version int64) string {
 	m := hmac.New(sha256.New, a.stateKey())
 	m.Write([]byte(fmt.Sprintf("sentinel-unprotect-v1|%d", version)))
 	return fmt.Sprintf("%d|%x", version, m.Sum(nil))
+}
+
+// applyProtections installs locks and decoys; force re-applies them even if
+// the maintenance state did not change.
+func (a *Agent) applyProtections(force bool) {
+	p := a.Policy()
+	paused := int32(0)
+	if a.Paused() {
+		paused = 1
+	}
+	if old := a.protPaused.Swap(paused); old == paused && !force {
+		return
+	}
+	a.locks.apply(p.Locks, p.AutoRestore, paused == 1)
+	if paused == 0 {
+		a.ensureDecoys(p.DecoyDirs)
+	}
+}
+
+func (a *Agent) verifyOrigin() bool {
+	p := a.Policy()
+	return p.VerifyOrigin == nil || *p.VerifyOrigin
 }

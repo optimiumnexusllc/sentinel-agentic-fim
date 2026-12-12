@@ -33,6 +33,7 @@ type Host struct {
 	AgentKind          string            `json:"agent_kind,omitempty"`   // native (SENTINEL agent) | osquery
 	AgentStatus        map[string]any    `json:"agent_status,omitempty"` // native agent telemetry
 	AgentStatusAt      time.Time         `json:"agent_status_at,omitempty"`
+	InventoryCheckedAt time.Time         `json:"inventory_checked_at,omitempty"`
 	AgentCommands      []AgentCommand    `json:"agent_commands,omitempty"`
 	AgentTamperAlerted bool              `json:"agent_tamper_alerted,omitempty"`
 	AgentLog           []AgentLogLine    `json:"agent_log,omitempty"` // agent warnings and errors (osquery status log)
@@ -91,24 +92,25 @@ type PathSpec struct {
 }
 
 type Profile struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Description    string     `json:"description"`
-	Platform       string     `json:"platform"` // linux | windows | darwin
-	Paths          []PathSpec `json:"paths"`
-	Excludes       []string   `json:"excludes"`
-	Registry       []string   `json:"registry,omitempty"`  // Windows registry keys (LIKE patterns)
-	Groups         []string   `json:"groups"`              // host groups; "*" = all
-	Realtime       bool       `json:"realtime"`            // push kernel-level (eBPF) policy
-	Enforce        bool       `json:"enforce"`             // block writes from non allow-listed binaries
-	AllowedWriters []string   `json:"allowed_writers"`     // binaries allowed to write when enforcing
-	Frameworks     []string   `json:"frameworks"`          // pci, dora, iso27001, swift
-	CaptureContent bool       `json:"capture_content"`     // keep versions of text files and show diffs
-	NoDiff         []string   `json:"nodiff,omitempty"`    // globs never captured (secrets)
-	LogPaths       []string   `json:"log_paths,omitempty"` // audit logs protected against truncation (PCI 10.3.4)
-	Enabled        bool       `json:"enabled"`
-	Builtin        bool       `json:"builtin"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID             string         `json:"id"`
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	Platform       string         `json:"platform"` // linux | windows | darwin
+	Paths          []PathSpec     `json:"paths"`
+	Excludes       []string       `json:"excludes"`
+	Registry       []string       `json:"registry,omitempty"`    // Windows registry keys (LIKE patterns)
+	Groups         []string       `json:"groups"`                // host groups; "*" = all
+	Realtime       bool           `json:"realtime"`              // push kernel-level (eBPF) policy
+	Enforce        bool           `json:"enforce"`               // block writes from non allow-listed binaries
+	AllowedWriters []string       `json:"allowed_writers"`       // binaries allowed to write when enforcing
+	Frameworks     []string       `json:"frameworks"`            // pci, dora, iso27001, swift
+	CaptureContent bool           `json:"capture_content"`       // keep versions of text files and show diffs
+	NoDiff         []string       `json:"nodiff,omitempty"`      // globs never captured (secrets)
+	LogPaths       []string       `json:"log_paths,omitempty"`   // audit logs protected against truncation (PCI 10.3.4)
+	Inventories    []DirInventory `json:"inventories,omitempty"` // expected content of sensitive directories
+	Enabled        bool           `json:"enabled"`
+	Builtin        bool           `json:"builtin"`
+	UpdatedAt      time.Time      `json:"updated_at"`
 }
 
 type RuleMatch struct {
@@ -188,6 +190,13 @@ type Event struct {
 	ProcessSHA  string             `json:"process_sha256,omitempty"` // fingerprint of the writing executable
 	Identity    *UserIdentity      `json:"identity,omitempty"`       // account and logon session of the author (native agent)
 	Directory   *DirectoryIdentity `json:"directory,omitempty"`      // what the corporate directory says about the author
+	Changes     []string           `json:"changes,omitempty"`        // what changed (content, mode, owner, acl, streams, flags, xattrs, label, caps, link, nlink…)
+	Meta        *FileMeta          `json:"meta,omitempty"`           // advanced metadata after the change
+	PrevMeta    *FileMeta          `json:"prev_meta,omitempty"`      // … and before
+	Findings    []Finding          `json:"findings,omitempty"`       // security conclusions of the agent
+	Package     *PackageCheck      `json:"package,omitempty"`        // comparison with the installing package
+	Signature   *SignatureCheck    `json:"signature,omitempty"`      // Authenticode
+	Ransom      *RansomEvidence    `json:"ransomware,omitempty"`
 	Blocked     bool               `json:"blocked,omitempty"`
 	Authorized  bool               `json:"authorized"`
 	ChangeRef   string             `json:"change_ref,omitempty"`
@@ -586,4 +595,70 @@ type UserIdentity struct {
 	LogonTime  int64  `json:"logon_time,omitempty"`
 	Auth       string `json:"auth,omitempty"`
 	LogonSrv   string `json:"logon_server,omitempty"`
+}
+
+// FileMeta is the advanced metadata of a file (native agent).
+type FileMeta struct {
+	Mode    string  `json:"mode,omitempty"`
+	UID     string  `json:"uid,omitempty"`
+	GID     string  `json:"gid,omitempty"`
+	Owner   string  `json:"owner,omitempty"`
+	ACL     string  `json:"acl,omitempty"`
+	Streams string  `json:"streams,omitempty"`
+	Flags   string  `json:"flags,omitempty"`
+	Xattrs  string  `json:"xattrs,omitempty"`
+	Label   string  `json:"label,omitempty"`
+	Caps    string  `json:"caps,omitempty"`
+	Link    string  `json:"link,omitempty"`
+	Nlink   uint32  `json:"nlink,omitempty"`
+	Mtime   int64   `json:"mtime_ns,omitempty"`
+	Ctime   int64   `json:"ctime_ns,omitempty"`
+	Btime   int64   `json:"btime_ns,omitempty"`
+	Entropy float64 `json:"entropy,omitempty"`
+	Magic   string  `json:"magic,omitempty"`
+}
+
+// Finding is a security conclusion drawn by the agent on one change.
+type Finding struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Detail   string `json:"detail"`
+}
+
+type PackageCheck struct {
+	Manager string `json:"manager"`
+	Package string `json:"package,omitempty"`
+	Status  string `json:"status"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+type SignatureCheck struct {
+	Status string `json:"status"`
+	Signer string `json:"signer,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type RansomEvidence struct {
+	Files       int      `json:"files"`
+	HighEntropy int      `json:"high_entropy"`
+	Extensions  int      `json:"extensions"`
+	Notes       int      `json:"notes"`
+	Renamed     int      `json:"renamed"`
+	Deleted     int      `json:"deleted"`
+	Decoys      int      `json:"decoys"`
+	Dirs        int      `json:"dirs"`
+	WindowSec   int      `json:"window_s"`
+	Trigger     string   `json:"trigger"`
+	Sample      []string `json:"sample"`
+	Response    string   `json:"response"`
+	Result      string   `json:"result,omitempty"`
+}
+
+// DirInventory is the expected content of a sensitive directory: any other
+// file is reported, and a required file that disappears too.
+type DirInventory struct {
+	Dir         string   `json:"dir"`
+	Allowed     []string `json:"allowed"`  // name patterns allowed (glob); empty = only the required files
+	Required    []string `json:"required"` // names that must be present
+	Description string   `json:"description,omitempty"`
 }

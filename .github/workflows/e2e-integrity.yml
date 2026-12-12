@@ -1,0 +1,101 @@
+# SENTINEL-AGENTIC-FIM — recette des contrôles d'intégrité avancés et de la
+# protection active, sur des hôtes réels avec l'agent natif installé par la
+# commande de la console. Chaque situation est provoquée pour de vrai :
+#   Linux : verrou (attribut immuable) et restauration, SUID, capacités,
+#     fichier modifiable par tous, inventaire de répertoire, attribut
+#     immuable et attributs étendus, lien symbolique redirigé, lien physique
+#     vers /etc/shadow, horodatage falsifié, binaire différent de son paquet
+#     dpkg, fichier leurre, rançongiciel simulé suspendu, libération ;
+#   Windows : verrou (refus d'écriture) avec tentative bloquée attribuée,
+#     restauration, exécutable caché dans un flux alternatif, ACL élargie,
+#     propriétaire changé, horodatage falsifié, exécutable non signé dans le
+#     démarrage automatique, signature Microsoft reconnue (catalogue), leurre,
+#     rançongiciel simulé suspendu, désinstallation propre.
+name: e2e-integrity
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "27 4 * * 1" }]
+  push: { tags: ["v*"], branches: [recette] }
+permissions:
+  contents: read
+env:
+  SAF_PASSWORD: "E2e-Password-2026!"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Serveur et agent natif
+        run: |
+          sudo apt-get install -y -q rpm libcap2-bin >/dev/null
+          packaging/native/build-native-agent.sh dist
+          (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)
+          sudo mkdir -p /var/lib/saf/dist && sudo cp dist/sentinel-fim-agent-linux-*.tar.gz /var/lib/saf/dist/
+          sudo SAF_ADMIN_PASSWORD="$SAF_PASSWORD" nohup dist/sentinel-fim-server -data /var/lib/saf -listen :8443 -public-host localhost > /tmp/server.log 2>&1 &
+          for i in $(seq 30); do curl -fsk https://localhost:8443/api/v1/agent/ca.pem >/dev/null && break; sleep 1; done
+          bash -c "$(python3 tools/e2e/safctl.py deploy linux)"
+      - name: Contrôles avancés et protection active
+        run: tools/e2e/integrity-linux.sh
+      - name: Journaux
+        if: always()
+        run: |
+          cp /tmp/server.log . || true
+          sudo cp /var/log/sentinel-fim/agent.log . 2>/dev/null && sudo chown "$(id -u)" agent.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-integrite-linux
+          path: |
+            server.log
+            agent.log
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+      - name: Agent natif et serveur
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\saf\dist, w | Out-Null
+          Push-Location server
+          go build -trimpath -o ..\w\sentinel-fim-agent.exe .\cmd\sentinel-fim-agent
+          go build -trimpath -o ..\w\sentinel-fim-server.exe .\cmd\sentinel-fim-server
+          Pop-Location
+          Copy-Item LICENSE w\LICENSE.txt
+          Compress-Archive -Path w\sentinel-fim-agent.exe, w\LICENSE.txt -DestinationPath C:\saf\dist\sentinel-fim-agent-windows-amd64.zip
+          ./tools/e2e/start-server.ps1 -Exe w\sentinel-fim-server.exe
+      - name: Installation par la commande de la console
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmd = python tools\e2e\safctl.py deploy windows
+          if ($LASTEXITCODE) { throw 'console inaccessible' }
+          Invoke-Expression $cmd
+      - name: Contrôles avancés et protection active
+        shell: powershell
+        run: ./tools/e2e/integrity-windows.ps1
+      - name: Journaux
+        if: always()
+        shell: powershell
+        run: |
+          Copy-Item C:\ProgramData\SENTINEL-FIM\log\agent.log . -ErrorAction SilentlyContinue
+          Copy-Item C:\saf\server.err, C:\saf\server.out . -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recette-integrite-${{ matrix.os }}
+          path: |
+            agent.log
+            server.err
+            server.out

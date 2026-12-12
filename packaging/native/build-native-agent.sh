@@ -65,7 +65,7 @@ Description: SENTINEL-AGENTIC-FIM native endpoint agent
  integrity state, catch-up scans and signed-baseline support.
 CTRL
     printf '#!/bin/sh\n[ -d /run/systemd/system ] && systemctl daemon-reload || true\n' > "$D/DEBIAN/postinst"
-    printf '#!/bin/sh\n[ "$1" = remove ] && systemctl disable --now sentinel-fim-agent 2>/dev/null || true\n' > "$D/DEBIAN/prerm"
+    printf '#!/bin/sh\nif [ "$1" = remove ]; then systemctl disable --now sentinel-fim-agent 2>/dev/null || true; /opt/sentinel-fim/bin/sentinel-fim-agent release >/dev/null 2>&1 || true; fi\n' > "$D/DEBIAN/prerm"
     chmod 0755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm"
     dpkg-deb --root-owner-group --build "$D" "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb" >/dev/null
     echo "    $(basename "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb")"
@@ -95,7 +95,7 @@ cp -a $S/. %{buildroot}/
 %post
 [ -d /run/systemd/system ] && systemctl daemon-reload || :
 %preun
-[ \$1 -eq 0 ] && systemctl disable --now sentinel-fim-agent 2>/dev/null || :
+[ \$1 -eq 0 ] && { systemctl disable --now sentinel-fim-agent 2>/dev/null; /opt/sentinel-fim/bin/sentinel-fim-agent release >/dev/null 2>&1; } || :
 %files
 %dir /opt/sentinel-fim
 /opt/sentinel-fim/bin/sentinel-fim-agent

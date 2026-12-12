@@ -15,7 +15,7 @@ func defaultSettings() *Settings {
 	}
 }
 
-const schemaVersion = 4
+const schemaVersion = 5
 
 // Secrets and private keys are never captured nor diffed (Wazuh "nodiff" equivalent).
 var defaultNoDiff = []string{"/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-", "/etc/ssh/ssh_host_*_key",
@@ -117,6 +117,9 @@ func defaultProfiles() []*Profile {
 				{"/boot/%%", "Démarrage", 3},
 			},
 			Excludes: []string{"/etc/mtab", "/etc/adjtime", "/etc/ld.so.cache", "/etc/resolv.conf"},
+			Inventories: []DirInventory{
+				{Dir: "/etc/sudoers.d", Allowed: []string{"README", "90-cloud-init-users"}, Description: "Délégations sudo : toute règle ajoutée doit être approuvée (ajoutez ici les fichiers validés)."},
+			},
 		},
 		{
 			ID: "prf_linux_bank_apps", Name: "Linux — applications bancaires & PKI", Platform: "linux", Builtin: true, Enabled: true, Realtime: true,
@@ -144,6 +147,9 @@ func defaultProfiles() []*Profile {
 				{`C:\Windows\System32\%`, "Binaires système", 3},
 				{`C:\Windows\SysWOW64\%`, "Binaires système", 3},
 				{`C:\inetpub\wwwroot\%%`, "Contenus web", 3},
+			},
+			Inventories: []DirInventory{
+				{Dir: `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp`, Allowed: []string{"desktop.ini"}, Description: "Démarrage automatique de tous les utilisateurs : aucun programme attendu."},
 			},
 			Registry: []string{
 				`HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\%`,

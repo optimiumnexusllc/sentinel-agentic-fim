@@ -23,17 +23,23 @@ import (
 
 // AgentPolicy mirrors the agent's Policy (internal/agent/policy.go).
 type AgentPolicy struct {
-	ScanMinutes   int       `json:"scan_minutes"`
-	ScanMBps      int       `json:"scan_mbps"`
-	HashMaxMB     int       `json:"hash_max_mb"`
-	DebounceMs    int       `json:"debounce_ms"`
-	WindowsAudit  string    `json:"windows_audit"`
-	PausedUntil   int64     `json:"paused_until"`
-	Tamper        bool      `json:"tamper_protection"`
-	ExtraExcludes []string  `json:"extra_excludes"`
-	StatusSeconds int       `json:"status_seconds"`
-	UpdatedAt     time.Time `json:"updated_at"`
-	UpdatedBy     string    `json:"updated_by"`
+	ScanMinutes   int      `json:"scan_minutes"`
+	ScanMBps      int      `json:"scan_mbps"`
+	HashMaxMB     int      `json:"hash_max_mb"`
+	DebounceMs    int      `json:"debounce_ms"`
+	WindowsAudit  string   `json:"windows_audit"`
+	PausedUntil   int64    `json:"paused_until"`
+	Tamper        bool     `json:"tamper_protection"`
+	ExtraExcludes []string `json:"extra_excludes"`
+	StatusSeconds int      `json:"status_seconds"`
+	// advanced integrity and protection
+	Locks          []string  `json:"locks"`               // files made unmodifiable (globs)
+	AutoRestore    bool      `json:"auto_restore"`        // restore a protected file changed anyway
+	RansomResponse string    `json:"ransomware_response"` // alert | suspend | kill
+	DecoyDirs      []string  `json:"decoy_dirs"`          // directories receiving a decoy file
+	NoOrigin       bool      `json:"no_origin_check"`     // disable package / Authenticode verification
+	UpdatedAt      time.Time `json:"updated_at"`
+	UpdatedBy      string    `json:"updated_by"`
 }
 
 // AgentCommand is a remote action queued for one host.
@@ -50,7 +56,8 @@ type AgentCommand struct {
 }
 
 func defaultAgentPolicy() AgentPolicy {
-	return AgentPolicy{ScanMinutes: 60, ScanMBps: 40, HashMaxMB: 256, DebounceMs: 1500, WindowsAudit: "auto", Tamper: true, StatusSeconds: 60}
+	return AgentPolicy{ScanMinutes: 60, ScanMBps: 40, HashMaxMB: 256, DebounceMs: 1500, WindowsAudit: "auto", Tamper: true, StatusSeconds: 60,
+		AutoRestore: true, RansomResponse: "alert"}
 }
 
 // policyFor returns the effective policy of a host (group, else "*").
@@ -80,7 +87,9 @@ func (a *App) signedPolicy(h *Host) (string, string) {
 	}
 	doc := map[string]any{"version": ver, "scan_minutes": p.ScanMinutes, "scan_mbps": p.ScanMBps, "hash_max_mb": p.HashMaxMB,
 		"debounce_ms": p.DebounceMs, "windows_audit": p.WindowsAudit, "paused_until": p.PausedUntil, "tamper_protection": p.Tamper,
-		"extra_excludes": p.ExtraExcludes, "status_seconds": p.StatusSeconds, "commands": cmds}
+		"extra_excludes": p.ExtraExcludes, "status_seconds": p.StatusSeconds, "commands": cmds,
+		"locks": p.Locks, "auto_restore": p.AutoRestore, "ransomware_response": nz(p.RansomResponse, "alert"), "decoy_dirs": p.DecoyDirs,
+		"verify_origin": !p.NoOrigin}
 	raw, _ := json.Marshal(doc)
 	return string(raw), base64.StdEncoding.EncodeToString(ed25519.Sign(a.signKey, raw))
 }
@@ -183,6 +192,21 @@ func policyWeakening(cur, nw AgentPolicy) []string {
 	if len(nw.ExtraExcludes) > len(cur.ExtraExcludes) {
 		w = append(w, "exclusions ajoutées")
 	}
+	if removed := missingFrom(cur.Locks, nw.Locks); len(removed) > 0 {
+		w = append(w, "protection retirée : "+strings.Join(removed, ", "))
+	}
+	if cur.AutoRestore && !nw.AutoRestore && len(nw.Locks) > 0 {
+		w = append(w, "restauration automatique désactivée")
+	}
+	if rank := map[string]int{"": 0, "alert": 0, "suspend": 1, "kill": 2}; rank[nw.RansomResponse] < rank[cur.RansomResponse] {
+		w = append(w, "réponse au rançongiciel réduite à « "+nz(nw.RansomResponse, "alert")+" »")
+	}
+	if removed := missingFrom(cur.DecoyDirs, nw.DecoyDirs); len(removed) > 0 {
+		w = append(w, "fichiers leurres retirés : "+strings.Join(removed, ", "))
+	}
+	if !cur.NoOrigin && nw.NoOrigin {
+		w = append(w, "vérification de l'origine des fichiers désactivée")
+	}
 	return w
 }
 
@@ -213,6 +237,12 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.ExtraExcludes = ex
+	p.Locks, p.DecoyDirs = cleanList(p.Locks, 200), cleanList(p.DecoyDirs, 50)
+	switch p.RansomResponse {
+	case "alert", "suspend", "kill":
+	default:
+		p.RansomResponse = "alert"
+	}
 	cur := defaultAgentPolicy()
 	if c, ok := a.Settings().AgentPolicies[req.Group]; ok {
 		cur = c
@@ -232,7 +262,8 @@ func (a *App) apiAgentPolicySave(w http.ResponseWriter, r *http.Request) {
 	st.AgentPolicies = np
 	a.publishSettings(&st)
 	a.Store.mu.Unlock()
-	a.Audit(actor(r), clientIP(r), "agent.policy", req.Group, fmt.Sprintf("analyse %d min, %d Mo/s, audit Windows %s, protection %v, exclusions %d", p.ScanMinutes, p.ScanMBps, p.WindowsAudit, p.Tamper, len(p.ExtraExcludes)))
+	a.Audit(actor(r), clientIP(r), "agent.policy", req.Group, fmt.Sprintf("analyse %d min, %d Mo/s, audit Windows %s, protection %v, exclusions %d, fichiers verrouillés %d, restauration %v, rançongiciel %s, leurres %d, origine %v",
+		p.ScanMinutes, p.ScanMBps, p.WindowsAudit, p.Tamper, len(p.ExtraExcludes), len(p.Locks), p.AutoRestore, p.RansomResponse, len(p.DecoyDirs), !p.NoOrigin))
 	writeJSON(w, 200, p)
 }
 
@@ -384,5 +415,67 @@ func (a *App) onAgentStatusLog(h *Host, data []json.RawMessage) {
 	a.Store.mu.Unlock()
 	if len(created) > 0 {
 		a.afterAlerts(created, a.Settings())
+	}
+}
+
+func missingFrom(old, nw []string) []string {
+	set := map[string]bool{}
+	for _, x := range nw {
+		set[x] = true
+	}
+	var out []string
+	for _, x := range old {
+		if !set[x] {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func cleanList(in []string, max int) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, x := range in {
+		if x = strings.TrimSpace(x); x != "" && !seen[x] && len(out) < max {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// apiInventoryCheck lists the inventoried directories of a host now.
+func (a *App) apiInventoryCheck(w http.ResponseWriter, r *http.Request) {
+	n, err := a.CheckInventories(r.PathValue("id"), actor(r))
+	if err != nil {
+		bad(w, err.Error())
+		return
+	}
+	if n == 0 {
+		bad(w, "aucun inventaire de répertoire dans les profils de cet hôte")
+		return
+	}
+	a.Audit(actor(r), clientIP(r), "inventory.check", r.PathValue("id"), fmt.Sprintf("%d répertoire(s)", n))
+	writeJSON(w, 202, map[string]any{"queries": n})
+}
+
+// autoInventory checks each host with directory inventories once a day.
+func (a *App) autoInventory() {
+	a.Store.mu.Lock()
+	var due []string
+	for _, h := range a.Store.Hosts {
+		if time.Since(h.InventoryCheckedAt) < 24*time.Hour || time.Since(h.LastSeen) > time.Hour {
+			continue
+		}
+		for _, p := range a.profilesFor(h) {
+			if len(p.Inventories) > 0 {
+				due = append(due, h.ID)
+				break
+			}
+		}
+	}
+	a.Store.mu.Unlock()
+	for _, id := range due {
+		a.CheckInventories(id, "system")
 	}
 }

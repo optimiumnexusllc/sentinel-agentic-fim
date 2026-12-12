@@ -150,8 +150,9 @@ var treeProgress = syscall.NewCallback(func(name *uint16, status uint32, invoke 
 })
 
 type auditState struct {
-	Roots         []string `json:"roots"`          // SACLs the agent modified
-	PolicyChanged bool     `json:"policy_changed"` // subcategory enabled by the agent
+	Roots          []string `json:"roots"`           // SACLs the agent modified
+	PolicyChanged  bool     `json:"policy_changed"`  // subcategory enabled by the agent
+	FailureChanged bool     `json:"failure_changed"` // failure auditing enabled by the agent (blocked attempts)
 }
 
 func auditStatePath(dataDir string) string { return filepath.Join(dataDir, "audit-state.json") }
@@ -167,6 +168,21 @@ func loadAuditState(dataDir string) *auditState {
 func (s *auditState) save(dataDir string) {
 	b, _ := json.Marshal(s)
 	writeFileAtomic(auditStatePath(dataDir), b, 0o600)
+}
+
+// auditpolFailure tells whether failures are audited ("Success and Failure" / "Failure").
+func auditpolFailure() bool {
+	out, err := exec.Command("auditpol.exe", "/get", "/subcategory:"+fileSystemAuditGUID, "/r").CombinedOutput()
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	f := strings.Split(lines[len(lines)-1], ",")
+	if len(f) < 5 {
+		return false
+	}
+	v := strings.ToLower(f[4])
+	return strings.Contains(v, "failure") || strings.Contains(v, "échec") || strings.Contains(v, "echec")
 }
 
 func auditpolEnabled() bool {
@@ -207,6 +223,15 @@ func startWinAudit(a *Agent, roots []string) (*winAuditor, error) {
 		}
 		st.PolicyChanged = true
 		log.Printf("audit « Système de fichiers » activé (succès) pour l'attribution")
+	}
+	if !auditpolFailure() {
+		// refused writes on protected files are logged as audit failures (4656)
+		if out, err := exec.Command("auditpol.exe", "/set", "/subcategory:"+fileSystemAuditGUID, "/failure:enable").CombinedOutput(); err == nil {
+			st.FailureChanged = true
+			st.save(a.cfg.DataDir)
+		} else {
+			log.Printf("audit des échecs (tentatives bloquées) : %v %s", err, strings.TrimSpace(string(out)))
+		}
 	}
 	w := &winAuditor{a: a, state: st, stop: make(chan struct{})}
 	go w.applyWhenReady(roots)
@@ -268,7 +293,9 @@ func (w *winAuditor) subscribe() error {
 		return err
 	}
 	ch, _ := syscall.UTF16PtrFromString("Security")
-	q, _ := syscall.UTF16PtrFromString("*[System[(EventID=4663)]]")
+	// 4663: access granted (attribution); 4656 with the "Audit Failure"
+	// keyword: access refused (a write blocked on a protected file)
+	q, _ := syscall.UTF16PtrFromString("*[System[(EventID=4663) or (EventID=4656 and band(Keywords,4503599627370496))]]")
 	h, _, err := pEvtSubscribe.Call(0, sig, uintptr(unsafe.Pointer(ch)), uintptr(unsafe.Pointer(q)), 0, 0, 0, evtSubscribeNew)
 	if h == 0 {
 		return fmt.Errorf("abonnement au journal Sécurité : %v", err)
@@ -305,6 +332,10 @@ func (w *winAuditor) subscribe() error {
 func (w *winAuditor) handle(x string) {
 	ev, ok := parseAuditEvent(x)
 	if !ok || ev.PID == int64(os.Getpid()) {
+		return
+	}
+	if ev.EventID == 4656 {
+		w.blocked(ev)
 		return
 	}
 	if _, ok := w.a.Patterns().Category(ev.Object); !ok {
@@ -364,9 +395,28 @@ func RestoreAudit(dataDir string) error {
 	if st.PolicyChanged {
 		exec.Command("auditpol.exe", "/set", "/subcategory:"+fileSystemAuditGUID, "/success:disable").Run()
 	}
+	if st.FailureChanged {
+		exec.Command("auditpol.exe", "/set", "/subcategory:"+fileSystemAuditGUID, "/failure:disable").Run()
+	}
 	os.Remove(auditStatePath(dataDir))
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, " ; "))
 	}
 	return nil
+}
+
+// blocked reports a write refused by the protection of a file.
+func (w *winAuditor) blocked(ev auditAccess) {
+	if !w.a.locks.isLocked(ev.Object) || !w.a.locks.blockedReport(fmt.Sprintf("%s|%d", ev.Object, ev.PID)) {
+		return
+	}
+	cat, _ := w.a.Patterns().Category(ev.Object)
+	e := Event{Path: ev.Object, Action: "blocked", Source: "agent:protection", Category: cat, Process: ev.Process, PID: ev.PID,
+		User: ev.User, Operation: "écriture refusée par la protection (" + accessOperation(ev.AccessMask) + ")", Identity: windowsIdentity(ev),
+		Findings: []Finding{{Code: "write_blocked", Severity: "high", Detail: "tentative de modification d'un fichier protégé, refusée par Windows"}}}
+	e.ProcSHA = exeSHA(ev.Process)
+	if ppid, pimg := parentOf(uint32(ev.PID)); ppid > 0 {
+		e.PPID, e.Parent = int64(ppid), pimg
+	}
+	w.a.emit(e)
 }

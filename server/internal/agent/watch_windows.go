@@ -138,7 +138,11 @@ func (w *winWatcher) loop(root string, h syscall.Handle) {
 			continue
 		}
 		for _, r := range parseNotify(buf[:n]) {
-			p := filepath.Join(root, r.Name)
+			name := r.Name
+			if i := strings.LastIndexByte(name, ':'); i > strings.LastIndexByte(name, '\\') && i > 1 {
+				name = name[:i] // alternate data stream "file:stream": the file itself changed
+			}
+			p := filepath.Join(root, name)
 			switch r.Action {
 			case 4:
 				lastOld = p

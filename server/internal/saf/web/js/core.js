@@ -31,7 +31,7 @@ Object.assign(SAF, { $, $$, fmtN, fmtDate, ago, fmtMin });
 
 const SEV_FR = { critical: "Critique", high: "Élevée", medium: "Moyenne", low: "Faible" };
 const ST_FR = { new: "Nouvelle", acknowledged: "Prise en charge", investigating: "En investigation", resolved: "Résolue", false_positive: "Faux positif", authorized: "Autorisée" };
-const ACT_FR = { created: "Création", modified: "Modification", deleted: "Suppression", attributes: "Attributs", moved: "Déplacement", read: "Lecture", truncated: "Troncature" };
+const ACT_FR = { created: "Création", modified: "Modification", deleted: "Suppression", attributes: "Attributs", moved: "Déplacement", read: "Lecture", truncated: "Troncature", ransomware: "Rançongiciel", blocked: "Écriture bloquée", unexpected: "Fichier inattendu", missing: "Fichier requis absent" };
 const VERDICT_FR = { malicious: "Malveillance probable", suspicious: "Suspect", needs_review: "À qualifier", likely_benign: "Probablement légitime" };
 const ROLE_FR = { admin: "Administrateur", analyst: "Analyste SOC", auditor: "Auditeur" };
 const SRC_FR = { osquery: "Inventaire", ntfs: "Journal NTFS", audit: "Audit noyau", ebpf: "eBPF temps réel", registry: "Registre", baseline: "Référence", web: "Page de paiement", csp: "Navigateur (CSP)", intel: "Renseignement" };

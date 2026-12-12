@@ -31,7 +31,7 @@ type Brand struct {
 //go:embed brand.default.json
 var defaultBrandJSON []byte
 
-var Version = "1.5.0"
+var Version = "1.6.0"
 
 func LoadBrand(path string) Brand {
 	var b Brand

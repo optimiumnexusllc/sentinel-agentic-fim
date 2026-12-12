@@ -38,7 +38,7 @@ func defaultConfig() string {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|status|install|uninstall|start|stop|audit-restore|version [-config fichier]\n", agent.Version)
+	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|status|install|uninstall|start|stop|audit-restore|release|version [-config fichier]\n", agent.Version)
 	os.Exit(2)
 }
 
@@ -62,9 +62,11 @@ func main() {
 	case "uninstall":
 		cfg, _ := agent.LoadConfig(*cfgPath)
 		if cfg != nil {
+			agent.ServiceStop()
+			agent.ReleaseProtections(cfg.DataDir)
 			agent.RestoreAudit(cfg.DataDir)
 		}
-		must(agent.ServiceUninstall(), "service désinstallé (audit Windows restauré)")
+		must(agent.ServiceUninstall(), "service désinstallé (protections levées, audit Windows restauré)")
 		return
 	case "start":
 		must(agent.ServiceStart(), "service démarré")
@@ -132,6 +134,8 @@ func main() {
 		}
 	case "audit-restore":
 		must(agent.RestoreAudit(cfg.DataDir), "entrées d'audit retirées, stratégie d'audit restaurée")
+	case "release":
+		must(agent.ReleaseProtections(cfg.DataDir), "verrous levés et fichiers leurres retirés")
 	default:
 		usage()
 	}

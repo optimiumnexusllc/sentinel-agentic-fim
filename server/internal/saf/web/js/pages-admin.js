@@ -15,7 +15,7 @@
           { h: "Plateforme", f: (p) => SAF.plat(p.platform) },
           { h: "Chemins", f: (p) => `<b class="mono">${p.paths.length}</b>${(p.registry || []).length ? ` <span class="muted">+ ${p.registry.length} clés</span>` : ""}` },
           { h: "Groupes", f: (p) => (p.groups || []).map((g) => `<span class="chip">${g === "*" ? "Tous" : esc(g)}</span>`).join(" ") },
-          { h: "Modes", f: (p) => `${p.realtime ? `<span class="chip" style="color:var(--sec)">Temps réel</span>` : ""} ${p.enforce ? `<span class="chip" style="color:var(--crit)">Blocage</span>` : ""} ${p.capture_content ? `<span class="chip" style="color:var(--pri)">Contenu</span>` : ""} ${(p.log_paths || []).length ? `<span class="chip">Journaux</span>` : ""}` },
+          { h: "Modes", f: (p) => `${p.realtime ? `<span class="chip" style="color:var(--sec)">Temps réel</span>` : ""} ${p.enforce ? `<span class="chip" style="color:var(--crit)">Blocage</span>` : ""} ${p.capture_content ? `<span class="chip" style="color:var(--pri)">Contenu</span>` : ""} ${(p.log_paths || []).length ? `<span class="chip">Journaux</span>` : ""} ${(p.inventories || []).length ? `<span class="chip">Inventaires ${p.inventories.length}</span>` : ""}` },
           { h: "Référentiels", f: (p) => (p.frameworks || []).map((f) => `<span class="chip">${esc(f.toUpperCase())}</span>`).join(" ") },
           { h: "État", f: (p) => (p.enabled ? `<span class="st resolved">Actif</span>` : `<span class="st false_positive">Inactif</span>`) },
         ],
@@ -45,6 +45,7 @@
       <div class="full"><label class="sw"><input type="checkbox" id="cc" ${p.capture_content ? "checked" : ""} ${dis}> Capturer le contenu des fichiers texte et afficher les différences</label></div>
       <label class="f full">Ne jamais capturer (secrets, clés — une règle glob par ligne)<textarea class="input" id="nd" ${dis}>${esc((p.nodiff || []).join("\n"))}</textarea></label>
       <label class="f full">Journaux d'audit protégés contre la troncature (PCI DSS 10.3.4, un chemin par ligne)<textarea class="input" id="lp" ${dis}>${esc((p.log_paths || []).join("\n"))}</textarea></label>
+      <label class="f full">Inventaire des répertoires sensibles — une ligne par répertoire : <span class="mono">répertoire | noms autorisés (glob) | fichiers requis</span><textarea class="input mono" id="inv" ${dis} placeholder="/etc/sudoers.d | README, 90-cloud-init-users |&#10;/etc/cron.d | e2scrub_all, sysstat | sauvegarde-pci">${esc((p.inventories || []).map((i) => `${i.dir} | ${(i.allowed || []).join(", ")} | ${(i.required || []).join(", ")}`).join("\n"))}</textarea><span class="hint">Tout autre fichier créé ou présent dans le répertoire est signalé, de même qu'un fichier requis qui disparaît. Contrôle en temps réel et inventaire complet quotidien.</span></label>
       <label class="f full">Clés de registre Windows (une par ligne, motifs LIKE)<textarea class="input" id="rg" ${dis}>${esc((p.registry || []).join("\n"))}</textarea></label>
       <label class="f full">Binaires autorisés à écrire en mode blocage (un par ligne)<textarea class="input" id="aw" ${dis}>${esc((p.allowed_writers || []).join("\n"))}</textarea></label>
       <label class="f full">Référentiels (pci, dora, iso27001, swift)<input class="input" id="fw" value="${esc((p.frameworks || []).join(", "))}" ${dis}></label></div>`,
@@ -62,6 +63,7 @@
         excludes: lines($("#ex", d).value), registry: lines($("#rg", d).value), allowed_writers: lines($("#aw", d).value),
         frameworks: $("#fw", d).value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
         capture_content: $("#cc", d).checked, nodiff: lines($("#nd", d).value), log_paths: lines($("#lp", d).value),
+        inventories: lines($("#inv", d).value).map((l) => { const [dir, al, rq] = l.split("|").map((x) => (x || "").trim()); const sp = (x) => (x || "").split(",").map((y) => y.trim()).filter(Boolean); return { dir, allowed: sp(al), required: sp(rq) }; }).filter((x) => x.dir),
       };
       if (body.enforce && !body.allowed_writers.length && !(await SAF.confirm("Blocage sans liste d'autorisation", "Aucun binaire n'est autorisé : toute écriture sur ces chemins sera refusée, y compris par les mises à jour. Continuer ?", "Activer quand même"))) return;
       try { await (p.id ? SAF.put(`/api/profiles/${p.id}`, body) : SAF.post("/api/profiles", body)); SAF.toast("Profil enregistré", "Les agents appliqueront la configuration à leur prochain rafraîchissement (≤ 60 s).", "ok"); SAF.closeOverlay(); SAF.route(); } catch (e) { SAF.err(e); }
@@ -335,11 +337,18 @@
             <label class="sw full"><input type="checkbox" id="ptp" ${p.tamper_protection ? "checked" : ""}> Protection contre l'arrêt (Windows : les administrateurs locaux ne peuvent ni arrêter ni reconfigurer le service)</label>
             <label class="f">Suspendre la surveillance jusqu'au (maintenance, 72 h max)<input class="input" type="datetime-local" id="ppu" value="${until}"></label>
             <label class="f full">Exclusions supplémentaires (un motif par ligne, notation %/%%)<textarea class="input mono" id="pex" placeholder="/var/lib/app/cache/%%">${esc((p.extra_excludes || []).join("\n"))}</textarea></label>
+            <h4 class="full" style="margin:8px 0 0">Protection active et réponse</h4>
+            <label class="f full">Fichiers verrouillés (un chemin ou motif glob par ligne ; Linux : attribut immuable, Windows : refus d'écriture pour tous, tentatives bloquées signalées)<textarea class="input mono" id="plk" placeholder="/etc/ssh/sshd_config&#10;/etc/sudoers&#10;C:\Windows\System32\drivers\etc\hosts">${esc((p.locks || []).join("\n"))}</textarea></label>
+            <label class="sw full"><input type="checkbox" id="par" ${p.auto_restore !== false ? "checked" : ""}> Restauration automatique : un fichier verrouillé modifié malgré tout (verrou retiré, arrêt de l'agent) est remis à l'identique depuis le coffre chiffré de l'agent</label>
+            <label class="f">Réponse à un rançongiciel<select class="input" id="prr"><option value="alert" ${!p.ransomware_response || p.ransomware_response === "alert" ? "selected" : ""}>Alerter</option><option value="suspend" ${p.ransomware_response === "suspend" ? "selected" : ""}>Alerter et suspendre le programme</option><option value="kill" ${p.ransomware_response === "kill" ? "selected" : ""}>Alerter et arrêter le programme</option></select></label>
+            <label class="sw"><input type="checkbox" id="por" ${p.no_origin_check ? "" : "checked"}> Vérifier l'origine des fichiers (paquet dpkg/rpm, signature Authenticode)</label>
+            <label class="f full">Répertoires recevant un fichier leurre (un par ligne ; toute modification du leurre déclenche l'alerte rançongiciel)<textarea class="input mono" id="pdc" placeholder="/srv/partage&#10;D:\Partages\Comptabilite">${esc((p.decoy_dirs || []).join("\n"))}</textarea></label>
             <div class="full row"><button class="btn pri" id="psave">Enregistrer et signer</button>${sel.value !== "*" ? `<button class="btn" id="pscan">Analyse complète sur le groupe</button><button class="btn" id="pupg">Mettre à jour les agents du groupe</button>` : ""}</div>`;
           $("#psave", c).addEventListener("click", async () => {
             const pu = $("#ppu", c).value;
             const body = { group: g, policy: { scan_minutes: +$("#psm", c).value, scan_mbps: +$("#psb", c).value, hash_max_mb: +$("#phm", c).value, debounce_ms: +$("#pdb", c).value, status_seconds: +$("#pss", c).value,
-              windows_audit: $("#pwa", c).value, tamper_protection: $("#ptp", c).checked, paused_until: pu ? Math.floor(new Date(pu).getTime() / 1000) : 0, extra_excludes: $("#pex", c).value.split("\n") } };
+              windows_audit: $("#pwa", c).value, tamper_protection: $("#ptp", c).checked, paused_until: pu ? Math.floor(new Date(pu).getTime() / 1000) : 0, extra_excludes: $("#pex", c).value.split("\n"),
+              locks: $("#plk", c).value.split("\n"), auto_restore: $("#par", c).checked, ransomware_response: $("#prr", c).value, decoy_dirs: $("#pdc", c).value.split("\n"), no_origin_check: !$("#por", c).checked } };
             try { const r = await SAF.put("/api/agent-policies", body); if (r && r.approval) { SAF.toast("Soumis à approbation", "Un second administrateur doit valider.", "info"); } else { d.policies[g] = r; SAF.toast("Politique signée et publiée", "Appliquée par les agents sous 60 s.", "ok"); draw(); } } catch (e) { SAF.err(e); }
           });
           const bulk = async (kind) => { try { const r = await SAF.post("/api/agents/command", { kind, group: g }); SAF.toast(`${r.queued} agent(s) ciblé(s)`, "Commande signée en file.", "ok"); } catch (e) { SAF.err(e); } };
