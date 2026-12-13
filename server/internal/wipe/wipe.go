@@ -90,15 +90,21 @@ func Tree(dir string, all bool) Report {
 		}
 		return nil
 	})
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			r.Removed++
-		}
-		return nil
-	})
+	count := func() (n int) {
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	before := count()
 	if err := os.RemoveAll(dir); err != nil {
 		r.Errors = append(r.Errors, err.Error())
 	}
+	// what is reported as deleted is what is actually gone
+	r.Removed = before - count()
 	return r
 }
 

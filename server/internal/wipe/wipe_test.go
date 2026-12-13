@@ -50,3 +50,19 @@ func TestSafeRootAndLinks(t *testing.T) {
 		t.Fatal("écrasement à travers un lien")
 	}
 }
+
+func TestTreeAll(t *testing.T) {
+	d := filepath.Join(t.TempDir(), "agent")
+	os.MkdirAll(filepath.Join(d, "vault"), 0o700)
+	os.WriteFile(filepath.Join(d, "state.json"), []byte("12345"), 0o600)
+	os.WriteFile(filepath.Join(d, "vault", "copy"), []byte("abc"), 0o600)
+	r := Tree(d, true)
+	if r.Shredded != 2 || r.Bytes != 8 || len(r.Errors) != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, p := range []string{"/var/", "/var/../etc"} {
+		if SafeRoot(p) == nil {
+			t.Errorf("%s accepté", p)
+		}
+	}
+}

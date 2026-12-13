@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"path"
@@ -36,6 +37,14 @@ var (
 	PlacedOnMarket = "2026-12"
 	SupportEnd     = "2031-12"
 )
+
+// A malformed -ldflags -X value must stop the build's first start, not
+// silently show another support date than the one declared (art. 13(19)).
+func init() {
+	if !monthRe.MatchString(SupportEnd) || !monthRe.MatchString(PlacedOnMarket) || SupportEnd < PlacedOnMarket {
+		panic(fmt.Sprintf("période de support invalide : PlacedOnMarket=%q SupportEnd=%q (AAAA-MM attendu)", PlacedOnMarket, SupportEnd))
+	}
+}
 
 // security updates stay available for 10 years after their release (art. 13(9))
 const updatesRetentionYears = 10
@@ -80,10 +89,7 @@ func supportEnd(b Brand) (string, time.Time) {
 	if b.SupportEnd != "" && monthRe.MatchString(b.SupportEnd) && b.SupportEnd > m {
 		m = b.SupportEnd
 	}
-	t, err := time.Parse("2006-01", m)
-	if err != nil {
-		t = time.Date(2031, 12, 1, 0, 0, 0, 0, time.UTC)
-	}
+	t, _ := time.Parse("2006-01", m) // m matched monthRe (init and validateCRABrand)
 	return m, t.AddDate(0, 1, 0).Add(-time.Second)
 }
 
@@ -327,6 +333,7 @@ func (a *App) advisories(r *http.Request) []advisoryRef {
 	for _, f := range advisoryFiles() {
 		raw, err := csafFS.ReadFile("csaf/" + f)
 		if err != nil {
+			log.Printf("avis CSAF %s illisible : %v (absent de l'index)", f, err)
 			continue
 		}
 		var d struct {
@@ -343,7 +350,8 @@ func (a *App) advisories(r *http.Request) []advisoryRef {
 				} `json:"tracking"`
 			} `json:"document"`
 		}
-		if json.Unmarshal(raw, &d) != nil {
+		if err := json.Unmarshal(raw, &d); err != nil || d.Document.Tracking.ID == "" {
+			log.Printf("avis CSAF %s invalide : %v (absent de l'index)", f, err)
 			continue
 		}
 		t := d.Document.Tracking
@@ -419,7 +427,9 @@ func (a *App) apiSBOM(w http.ResponseWriter, r *http.Request) {
 	doc := sbom.Build(sbom.Product{Name: b.Name, Version: Version, Supplier: nz(b.LegalName, b.Vendor), URL: b.Website}, []sbom.Binary{self})
 	w.Header().Set("Content-Type", "application/vnd.cyclonedx+json")
 	w.Header().Set("Content-Disposition", `attachment; filename="sbom-server.cdx.json"`)
-	json.NewEncoder(w).Encode(doc)
+	if err := json.NewEncoder(w).Encode(doc); err != nil {
+		log.Printf("SBOM du serveur : envoi interrompu : %v", err)
+	}
 }
 
 // semver "x.y.z" -> "x.y"
@@ -432,9 +442,30 @@ func minorLine(v string) string {
 	return p[0] + "." + p[1]
 }
 
+// patchLevel is the numeric z of "x.y.z" (-1 when absent or not a number).
+func patchLevel(v string) int {
+	p := strings.SplitN(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".", 3)
+	if len(p) < 3 {
+		return -1
+	}
+	n := 0
+	for _, c := range strings.SplitN(p[2], "-", 2)[0] {
+		if c < '0' || c > '9' {
+			return -1
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
 // securityOnlyEligible: a security update stays on the same minor line
-// (x.y.Z), so it brings no new functionality (Annex I Part II (2)).
+// (x.y.Z), so it brings no new functionality (Annex I Part II (2)), and it
+// only moves forward: never back to an older, possibly vulnerable patch.
 func securityOnlyEligible(current, target string) bool {
 	c, t := minorLine(current), minorLine(target)
-	return c != "" && c == t
+	if c == "" || c != t {
+		return false
+	}
+	pc, pt := patchLevel(current), patchLevel(target)
+	return pt >= 0 && pt > pc
 }

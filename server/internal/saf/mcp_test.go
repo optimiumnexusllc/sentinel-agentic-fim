@@ -157,4 +157,13 @@ func TestMCPBatchLimit(t *testing.T) {
 	if w.Code != 400 {
 		t.Fatalf("lot de %d requêtes accepté : %d", len(reqs), w.Code)
 	}
+	// exactly the limit is accepted
+	r = httptest.NewRequest("POST", "/mcp", strings.NewReader("["+strings.Join(reqs[:mcpMaxBatch], ",")+"]"))
+	r.Header.Set("Authorization", "Bearer "+tok)
+	w = httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, r)
+	var out []any
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || len(out) != mcpMaxBatch {
+		t.Fatalf("lot de %d requêtes : %d", mcpMaxBatch, w.Code)
+	}
 }

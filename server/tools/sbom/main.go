@@ -21,19 +21,37 @@ func main() {
 	version := flag.String("version", "", "version du produit")
 	supplier := flag.String("supplier", "Optimium Nexus LLC", "fabricant")
 	url := flag.String("url", "https://github.com/optimiumnexusllc/sentinel-agentic-fim", "site du fabricant")
+	skipUnreadable := flag.Bool("skip-unreadable", false, "accepter des binaires sans informations de construction (listés sur la sortie d'erreur)")
 	flag.Parse()
+	if e := os.Getenv("SOURCE_DATE_EPOCH"); e != "" {
+		var sec int64
+		if _, err := fmt.Sscan(e, &sec); err != nil || sec <= 0 {
+			fmt.Fprintln(os.Stderr, "SOURCE_DATE_EPOCH invalide :", e)
+			os.Exit(2)
+		}
+	}
 	if *version == "" || flag.NArg() == 0 {
 		fmt.Fprintln(os.Stderr, "usage : sentinel-fim-sbom -version X.Y.Z [-o fichier] binaire...")
 		os.Exit(2)
 	}
 	var bins []sbom.Binary
+	var unreadable []string
 	for _, p := range flag.Args() {
 		b, err := sbom.ReadBinary(p)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "ignoré :", err)
+			unreadable = append(unreadable, err.Error())
 			continue
 		}
 		bins = append(bins, b)
+	}
+	// a partial bill of materials must never ship silently: every input is
+	// either described or named here, and only -skip-unreadable accepts a gap
+	for _, u := range unreadable {
+		fmt.Fprintln(os.Stderr, "non décrit :", u)
+	}
+	if len(unreadable) > 0 && !*skipUnreadable {
+		fmt.Fprintf(os.Stderr, "%d binaire(s) illisible(s) : SBOM non écrite (-skip-unreadable pour l'accepter)\n", len(unreadable))
+		os.Exit(1)
 	}
 	if len(bins) == 0 {
 		fmt.Fprintln(os.Stderr, "aucun binaire Go lisible")

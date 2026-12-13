@@ -36,9 +36,16 @@ jobs:
         run: |
           V=$(grep -oP 'Version = "\K[^"]+' server/internal/saf/brand.go)
           mkdir -p /tmp/sbom && for t in dist/sentinel-agentic-fim-server-*.tar.gz; do tar -C /tmp/sbom -xzf "$t"; done
-          BINS=$(find /tmp/sbom -path '*/bin/*' -type f; ls "$PWD"/build/agents/sentinel-fim-agent-bin-* 2>/dev/null)
-          (cd server && SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) go run ./tools/sbom -version "$V" -o "../dist/sentinel-agentic-fim-$V.cdx.json" $BINS)
-          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
+          shopt -s nullglob
+          mapfile -t SRV < <(find /tmp/sbom -path '*/bin/*' -type f)
+          # AIX (XCOFF) carries no build information readable by debug/buildinfo:
+          # left out by name, documented in docs/CRA.md, never silently
+          AGT=()
+          for f in "$PWD"/build/agents/sentinel-fim-agent-bin-*; do case "$f" in *-aix-*) echo "hors SBOM (XCOFF) : $f";; *) AGT+=("$f");; esac; done
+          [ ${#SRV[@]} -gt 0 ] || { echo "aucun binaire serveur extrait" >&2; exit 1; }
+          [ ${#AGT[@]} -gt 0 ] || { echo "aucun binaire d'agent construit" >&2; exit 1; }
+          (cd server && SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) go run ./tools/sbom -version "$V" -o "../dist/sentinel-agentic-fim-$V.cdx.json" "${SRV[@]}" "${AGT[@]}")
+          tools/sha256sums.sh dist
       - name: Signature Authenticode des binaires Windows (si le certificat est fourni)
         if: env.SIGN_PFX_B64 != ''
         env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
@@ -49,7 +56,7 @@ jobs:
             osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SAF_SIGN_PASS" -h sha256 -ts http://timestamp.digicert.com -n "SENTINEL-AGENTIC-FIM" -in "$f" -out "$f.signed" && mv "$f.signed" "$f"
           done
           rm -f /tmp/sign.pfx
-          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
+          tools/sha256sums.sh dist
       - name: Provenance SLSA des paquets (attestation signée Sigstore)
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0, épinglé (workflow à jeton OIDC)
         with:

@@ -136,6 +136,13 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
   - serveur MCP : chaque résultat d'outil est signalé comme donnée non fiable (injection de consigne indirecte par un nom de fichier, une ligne de commande ou un contenu), lots limités à 20 requêtes ;
   - console : nom d'une campagne ou d'une source Git échappé dans le titre du panneau latéral (un nom de fichier observé sur un hôte injectait du HTML ; la CSP bloquait déjà l'exécution de script) ;
   - workflow de publication : actions tierces à jeton OIDC épinglées par empreinte de commit ; `.dockerignore` (ni .git ni paquets dans le contexte de construction) ;
+  - échecs silencieux corrigés (revue par agents spécialisés) :
+    - `uninstall -purge` refuse de commencer si la configuration est illisible ou si son `data_dir` n'est pas celui d'un agent. Il n'efface que les fichiers de l'agent : un `log_file` pointant vers `/var/log/syslog` est laissé en place et signalé. Il se termine en erreur si un élément reste sur l'hôte ;
+    - la SBOM échoue si un binaire est illisible au lieu de l'omettre. AIX, hors SBOM faute d'informations de construction lisibles, est exclu par son nom ;
+    - `SHA256SUMS` n'est plus écrit vide ni partiel avant signature ;
+    - « correctifs de sécurité uniquement » ne fait jamais revenir un agent à un correctif plus ancien, et signale à part les agents de version inconnue ;
+    - `-decommission` est refusé là où aucun verrou ne prouve l'arrêt du serveur (Windows) ;
+    - une date de support mal formée bloque le démarrage ; un avis CSAF invalide est journalisé ; un résultat MCP non sérialisable devient une erreur ;
   - fuzzing en intégration continue de l'assainisseur SVG, de l'import de SBOM et des motifs de chemins (aucune anomalie en 1,6 million d'exécutions).
 - **Chaîne de compilation Go 1.26.12** (au lieu de Go 1.24, qui n'est plus maintenu depuis février 2026). govulncheck relevait **40 vulnérabilités de la bibliothèque standard atteignables** depuis le code, toutes corrigées dans Go 1.26.12. Exemples : échappements XSS de `html/template`, failles TLS et X.509, dénis de service HTTP/1 et HTTP/2, connexion HTTP/2 partagée derrière un mandataire HTTPS. `go.mod` déclare la langue Go 1.26 et la chaîne `go1.26.12`. `deploy.sh` installe exactement cette version, comme l'image Docker et toutes les recettes. **Les serveurs et agents déjà déployés doivent être reconstruits** (mise à jour par `deploy.sh`, puis mise à jour des agents depuis la console).
 

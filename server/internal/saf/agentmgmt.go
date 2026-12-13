@@ -400,14 +400,18 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := time.Now()
-	n, skipped := 0, 0
+	n, skipped, unknown := 0, 0, 0
 	a.Store.mu.Lock()
 	for _, h := range a.Store.Hosts {
 		if h.AgentKind != "native" || (len(req.Hosts) > 0 && !contains(req.Hosts, h.ID)) || (req.Group != "" && h.Group != req.Group) || (len(req.Hosts) == 0 && req.Group == "") {
 			continue
 		}
 		if req.Kind == "upgrade" && req.SecurityOnly && !securityOnlyEligible(h.AgentVersion, args["version"]) {
-			skipped++ // another minor line: a functional upgrade, not a security update
+			if minorLine(h.AgentVersion) == "" {
+				unknown++ // version not reported yet: cannot prove it is the same line
+			} else {
+				skipped++ // another minor line: a functional upgrade, not a security update
+			}
 			continue
 		}
 		h.AgentCommands = append(h.AgentCommands, AgentCommand{ID: newID("cmd"), Kind: req.Kind, Args: args, Issued: now.Unix(), Expires: now.Add(24 * time.Hour).Unix(), By: actor(r), Status: "pending"})
@@ -416,8 +420,8 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.mu.Unlock()
 	if n == 0 {
-		if skipped > 0 {
-			bad(w, fmt.Sprintf("mise à jour de sécurité impossible : la version publiée %s n'est pas sur la même ligne x.y que les %d agent(s) ciblé(s) (mise à jour fonctionnelle)", args["version"], skipped))
+		if skipped+unknown > 0 {
+			bad(w, fmt.Sprintf("mise à jour de sécurité impossible : la version publiée %s n'est pas sur la même ligne x.y que %d agent(s) (mise à jour fonctionnelle) ; version inconnue pour %d agent(s)", args["version"], skipped, unknown))
 			return
 		}
 		bad(w, "aucun agent natif ciblé")
@@ -425,10 +429,10 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	detail := fmt.Sprintf("%d agent(s)", n)
 	if req.SecurityOnly {
-		detail += fmt.Sprintf(", sécurité uniquement (%d hors ligne x.y écarté(s))", skipped)
+		detail += fmt.Sprintf(", sécurité uniquement (%d hors ligne x.y, %d de version inconnue, écartés)", skipped, unknown)
 	}
 	a.Audit(actor(r), clientIP(r), "agent.command."+req.Kind, nz(req.Group, strings.Join(req.Hosts, ",")), detail)
-	writeJSON(w, 200, map[string]any{"queued": n, "skipped": skipped})
+	writeJSON(w, 200, map[string]any{"queued": n, "skipped": skipped, "unknown_version": unknown})
 }
 
 func (a *App) apiAgentFleet(w http.ResponseWriter, r *http.Request) {

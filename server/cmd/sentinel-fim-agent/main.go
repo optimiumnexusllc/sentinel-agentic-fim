@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/agent"
-	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/wipe"
 )
 
 func defaultConfig() string {
@@ -62,7 +61,18 @@ func main() {
 		must(agent.ServiceInstall(exe, *cfgPath), "service installé")
 		return
 	case "uninstall":
-		cfg, _ := agent.LoadConfig(*cfgPath)
+		cfg, cfgErr := agent.LoadConfig(*cfgPath)
+		if *purge {
+			// checked before anything is removed: a purge that cannot know
+			// what to erase must not end in a reassuring "désinstallé"
+			if err := agent.CheckPurge(cfg); err != nil {
+				if cfg == nil {
+					err = fmt.Errorf("%w (%v)", err, cfgErr)
+				}
+				fmt.Fprintln(os.Stderr, "effacement impossible :", err, "; rien n'a été désinstallé")
+				os.Exit(1)
+			}
+		}
 		if cfg != nil {
 			agent.ServiceStop()
 			if err := agent.ReleaseProtections(cfg.DataDir); err != nil {
@@ -75,27 +85,16 @@ func main() {
 			}
 		}
 		must(agent.ServiceUninstall(), "service désinstallé (protections levées, audit Windows restauré)")
-		if *purge && cfg != nil {
-			if err := wipe.SafeRoot(cfg.DataDir); err != nil {
-				fmt.Fprintln(os.Stderr, "effacement annulé :", err)
-				os.Exit(1)
-			}
+		if *purge {
 			// CRA Annex I Part I (2)(m): nothing of the agent stays on the host
-			n := 0
-			for _, f := range []string{cfg.SecretFile, cfg.CAFile, cfg.LogFile} {
-				if f != "" {
-					if _, err := wipe.Shred(f); err == nil {
-						n++
-					}
+			rep := agent.Purge(cfg, *cfgPath)
+			fmt.Printf("données effacées : %d fichier(s) écrasé(s) puis supprimé(s), %d octets\n", rep.Shredded, rep.Bytes)
+			if len(rep.Left) > 0 {
+				for _, e := range rep.Left {
+					fmt.Fprintf(os.Stderr, "non effacé : %s\n", e)
 				}
-			}
-			rep := wipe.Tree(cfg.DataDir, true)
-			if _, err := wipe.Shred(*cfgPath); err == nil {
-				n++
-			}
-			fmt.Printf("données effacées : %d fichier(s) écrasé(s) puis supprimé(s), %d octets\n", rep.Shredded+n, rep.Bytes)
-			for _, e := range rep.Errors {
-				fmt.Fprintf(os.Stderr, "attention : %s\n", e)
+				fmt.Fprintf(os.Stderr, "effacement incomplet : %d élément(s) restent sur l'hôte\n", len(rep.Left))
+				os.Exit(1)
 			}
 		}
 		return

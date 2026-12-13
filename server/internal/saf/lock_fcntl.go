@@ -25,3 +25,7 @@ func lockDataDir(dir string) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// dataDirLockExclusive tells whether lockDataDir really excludes a second
+// holder (decommissioning relies on it to refuse a running server).
+const dataDirLockExclusive = true

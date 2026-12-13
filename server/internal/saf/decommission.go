@@ -39,6 +39,9 @@ func Decommission(dataDir, confirm string, out io.Writer) error {
 	}
 	// a running server holds the store lock (<data>/db/.lock): never pull
 	// the data from under it
+	if !dataDirLockExclusive {
+		return fmt.Errorf("mise hors service non prise en charge sur ce système : aucun verrou ne garantit que le serveur est arrêté ; arrêtez-le puis effacez %s selon docs/MISE-HORS-SERVICE.md", abs)
+	}
 	if db := filepath.Join(abs, "db"); dirExists(db) {
 		lock, err := lockDataDir(db)
 		if err != nil {

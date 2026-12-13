@@ -200,8 +200,14 @@ func TestServerSBOM(t *testing.T) {
 
 // A security update stays on the same x.y line: no new functionality.
 func TestSecurityOnlyUpgrade(t *testing.T) {
-	if !securityOnlyEligible("1.9.0", "1.9.3") || securityOnlyEligible("1.8.4", "1.9.0") || securityOnlyEligible("", "1.9.0") {
-		t.Fatal("règle de ligne x.y")
+	for _, c := range []struct {
+		cur, tgt string
+		ok       bool
+	}{{"1.9.0", "1.9.3", true}, {"v1.9.0", "1.9.2", true}, {"1.9", "1.9.1", true}, {"1.8.4", "1.9.0", false},
+		{"1.9.3", "1.9.1", false}, {"1.9.1", "1.9.1", false}, {"", "1.9.0", false}, {"1", "1.0.1", false}, {"10.1.0", "1.10.1", false}} {
+		if securityOnlyEligible(c.cur, c.tgt) != c.ok {
+			t.Errorf("securityOnlyEligible(%q, %q) != %v", c.cur, c.tgt, c.ok)
+		}
 	}
 	a := newTestApp(t)
 	dist := filepath.Join(a.Cfg.DataDir, "dist")
@@ -254,5 +260,64 @@ func TestDecommission(t *testing.T) {
 	}
 	if err := Decommission(t.TempDir(), "", &out); err == nil {
 		t.Error("répertoire quelconque accepté")
+	}
+}
+
+// Every embedded advisory reaches the index: none is served yet unlisted.
+func TestAdvisoryIndexComplete(t *testing.T) {
+	a := newTestApp(t)
+	ads := a.advisories(httptest.NewRequest("GET", "/", nil))
+	if len(ads) != len(advisoryFiles()) {
+		t.Fatalf("index : %d avis pour %d fichiers", len(ads), len(advisoryFiles()))
+	}
+	for _, ad := range ads {
+		if ad.ID == "" || ad.Released == "" || ad.Severity == "" {
+			t.Errorf("avis incomplet : %+v", ad)
+		}
+	}
+	if !monthRe.MatchString(SupportEnd) || !monthRe.MatchString(PlacedOnMarket) {
+		t.Fatal("dates de support mal formées")
+	}
+}
+
+// An agent whose version is unknown is never upgraded as "security only".
+func TestSecurityOnlyUnknownVersion(t *testing.T) {
+	a := newTestApp(t)
+	dist := filepath.Join(a.Cfg.DataDir, "dist")
+	os.MkdirAll(dist, 0o755)
+	os.WriteFile(filepath.Join(dist, "sentinel-fim-agent-bin-linux-amd64"), []byte("agent"), 0o644)
+	os.WriteFile(filepath.Join(dist, "sentinel-fim-agent-bin.version"), []byte("1.9.1\n"), 0o644)
+	a.Store.mu.Lock()
+	a.Store.Hosts["hx"] = &Host{ID: "hx", Hostname: "hx", Platform: "linux", AgentKind: "native", Group: "g", NodeKeyHash: "x"}
+	a.Store.mu.Unlock()
+	w := adminCaller(t, a)("POST", "/api/agents/command", map[string]any{"kind": "upgrade", "group": "g", "security_only": true})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "inconnue pour 1") {
+		t.Fatalf("version inconnue : %d %s", w.Code, w.Body)
+	}
+}
+
+// A tool result that cannot be serialised is an error, never an empty success.
+func TestToolTextUnserialisable(t *testing.T) {
+	out := toolText(map[string]any{"x": func() {}}, false)
+	if out["isError"] != true {
+		t.Fatalf("succès sans données : %v", out)
+	}
+}
+
+// A directory that is not a server's data directory is never wiped, and the
+// confirmation must name the same directory.
+func TestDecommissionRejectsForeignDir(t *testing.T) {
+	var out strings.Builder
+	d := t.TempDir()
+	f := filepath.Join(d, "precieux.txt")
+	os.WriteFile(f, []byte("x"), 0o600)
+	if err := Decommission(d, d, &out); err == nil || !strings.Contains(err.Error(), "ne ressemble pas") {
+		t.Fatalf("répertoire étranger : %v", err)
+	}
+	if _, err := os.Stat(f); err != nil {
+		t.Fatal("fichier étranger effacé")
+	}
+	if Decommission(d, d+"x", &out) == nil {
+		t.Fatal("confirmation d'un autre répertoire acceptée")
 	}
 }
