@@ -60,6 +60,21 @@ Niveaux : **conforme**, **largement conforme**, **partiel**. La colonne « Écar
 | II.7 Distribution sécurisée des mises à jour | conforme | Paquets signés Sigstore, provenance SLSA, commandes d'agent signées Ed25519 avec empreinte |
 | II.8 Mises à jour gratuites, avec avis | conforme | Correctifs gratuits pendant la période de support, chacun accompagné de son avis |
 
+### Rapport Ansvar (13/12/2026)
+
+Le rapport a été validé par l'éditeur puis généré par le moteur Ansvar (flux `gap_analysis_cra`, règles `ansvar-workflows` 1.59.2). Il porte sur l'état **avant** les correctifs de la version 1.9.0 :
+
+| Conforme | Largement conforme | Partiel | Non mis en œuvre | Écarts critiques |
+|---|---|---|---|---|
+| 2 | 10 | 6 | 0 | 0 |
+
+Les 18 citations du texte du règlement ont toutes été vérifiées mot pour mot contre le texte servi.
+
+La revue contradictoire signale trois limites :
+- **Preuves déclaratives.** Les preuves sont des documents entiers (dépôt GitHub), pas des paragraphes. L'évaluation reste donc « auto-déclarée » tant que la documentation technique (annexe VII) n'est pas constituée.
+- **SBOM (II.1).** Le niveau « conforme » ne vaut qu'à partir des publications construites depuis le commit 0740c89. Le binaire AIX n'est pas couvert, faute d'informations de construction lisibles.
+- **Journalisation (I.2(l)).** Le journal d'audit n'est pas désactivable, alors que la clause prévoit une option de désactivation pour l'utilisateur. Ce choix est à justifier dans l'évaluation des risques.
+
 ## 4. Ce que le produit fournit (version 1.9.0)
 
 | Obligation | Où |
