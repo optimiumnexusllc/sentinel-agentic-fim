@@ -1,7 +1,8 @@
 # Préparation au déploiement
 
-**Statut : prêt pour un pilote et la recette chez le client ; pas encore pour une mise en production bancaire.**
-Le produit est complet fonctionnellement et testé dans l'environnement de développement. Les étapes ci-dessous restent à franchir ; elles relèvent de la recette, de la sécurité et de l'industrialisation, pas du développement de fonctions.
+**Statut au 13/12/2026, version 1.9.0 : prêt pour un pilote et la recette chez le client. Pas encore pour une mise en production bancaire.**
+
+Le produit est complet et ses 16 recettes de bout en bout passent sur des machines réelles : Linux, Windows, macOS, Kubernetes, haute disponibilité, 10 000 agents. Il reste huit étapes bloquantes, listées en section 2. Elles relèvent de la sécurité, de la recette chez le client et de l'industrialisation, pas du développement.
 
 ## 1. Ce qui est démontré
 
@@ -22,24 +23,39 @@ Le produit est complet fonctionnellement et testé dans l'environnement de déve
 
 ## 2. Bloquant avant production
 
-| # | Action | Responsable | Comment |
+| # | Action | Responsable | État au 13/12/2026 |
 |---|---|---|---|
-| 1 | Rendre le dépôt **privé**, archiver les rapports des recettes (faites : toutes réussies) | Optimium Nexus | GitHub → Settings → Danger Zone ; publication par étiquette `v1.4.0` (workflow `release`) |
-| 2 | Recette sur les **images de référence de la banque** (RHEL/Windows durcis, EDR, proxy, PKI), serveur compris | banque + intégrateur | `sudo ./install.sh` puis `sentinel-fim-server-setup check` et `status`, `sentinel-fim-agent selftest`, `SAF_DRY_RUN=1`, `sentinel-fim-relay -preflight`, `tools/e2e/safctl.py` |
-| 3 | **Signature de code** des agents Windows (Authenticode) et des paquets rpm/deb (GPG) | Optimium Nexus | certificat de signature de l'éditeur, variables `SAF_SIGN_*` |
-| 4 | **Test d'intrusion indépendant** (serveur, console, API agents, collecteur DMZ, agents) | prestataire qualifié (PASSI en France) | périmètre et rapport conservés pour PCI DSS 11.4 |
-| 5 | Exclusions croisées avec l'**EDR/antivirus** de la banque | banque | exclure les binaires SENTINEL de l'analyse comportementale, et réciproquement |
-| 6 | Choix et validation du **modèle IA** sur le matériel de la banque | banque | workflow `e2e-llm` avec le modèle retenu, mesure de latence, revue des réponses par le SOC |
-| 7 | Certificat TLS du serveur émis par la **PKI de la banque** | banque | `SAF_TLS_CERT` / `SAF_TLS_KEY` |
+| 1 | Rendre le dépôt **privé** | Optimium Nexus | ❌ le dépôt GitHub est **public** : code propriétaire et documentation interne exposés. GitHub → Settings → Danger Zone. |
+| 2 | **Publier la version** : étiquette `v1.9.0` | Optimium Nexus | ❌ aucune étiquette. Le workflow `release` publie alors les paquets, SHA256SUMS signé, SLSA et SBOM. Voir [LIVRAISON-1.9.0.md](LIVRAISON-1.9.0.md). |
+| 3 | **Signature de code** : Authenticode pour Windows, GPG pour rpm et deb, notarisation Apple | Optimium Nexus | ❌ aucun certificat fourni (`SAF_SIGN_*`) ; les binaires Windows et macOS partent non signés |
+| 4 | **Test d'intrusion indépendant** : serveur, console, API agents, collecteur DMZ, agents, MCP | prestataire qualifié (PASSI en France) | ❌ non réalisé. Revues internes faites : govulncheck à 0, staticcheck, OWASP ZAP, fuzzing, revue de sécurité. Elles ne le remplacent pas (PCI DSS 11.4, CRA classe II). |
+| 5 | Recette sur les **images de référence de la banque** (RHEL et Windows durcis, EDR, proxy, PKI) | banque + intégrateur | ❌ à planifier : `sudo ./install.sh`, puis `sentinel-fim-server-setup check` |
+| 6 | **Exclusions croisées avec l'EDR** et l'antivirus de la banque | banque | ❌ à faire pendant la recette |
+| 7 | Certificat TLS du serveur émis par la **PKI de la banque** | banque | ❌ `SAF_TLS_CERT` / `SAF_TLS_KEY` |
+| 8 | **Signalement CRA (art. 14)** : compte sur la plateforme de l'ENISA, astreinte 24 h | Optimium Nexus | ❌ **obligation déjà en vigueur** depuis le 11/09/2026 ([CRA.md](CRA.md), section 6) |
+
+Si l'IA on-premise est activée : validation du modèle sur le matériel de la banque (recette `e2e-llm` avec le modèle retenu, revue des réponses par le SOC).
 
 ## 3. Recommandé avant généralisation
 
-- **Tenue en charge** : le stockage embarqué est dimensionné pour quelques milliers d'agents ; au-delà, prévoir le connecteur PostgreSQL et la haute disponibilité (non livrés).
-- **Sauvegarde et PRA** du répertoire de données, test de restauration ; protection de `data/keys` (HSM à terme).
-- **Supervision** : `/healthz` et les alertes de santé intégrées dans l'outil de supervision de la banque ; envoi syslog TLS vers le SIEM.
-- **Procédures** : rôles et comptes de secours (SSO obligatoire), quatre yeux, gestion des secrets d'enrôlement par groupe, réponse à incident (PCI DSS 12.10, DORA).
-- **Déploiement progressif** : un groupe pilote (10 à 50 hôtes) pendant deux semaines, réglage du bruit (profils, exclusions, fenêtres de maintenance), puis vagues.
-- **Documentation contractuelle** : SLA de support, politique de correctifs, plan de réversibilité.
+- **Tenue en charge** : 10 000 agents par serveur mesurés ([PERFORMANCE.md](PERFORMANCE.md)). La haute disponibilité actif/passif est livrée et passe sa recette ([DEPLOIEMENT.md](DEPLOIEMENT.md), section 7). Au-delà, plusieurs serveurs par mandant.
+- **Sauvegarde et PRA** du répertoire de données, avec un test de restauration. Protection de `data/keys` (HSM à terme) et chiffrement du disque, qui sert aussi à la [mise hors service](MISE-HORS-SERVICE.md).
+- **Supervision** : `/healthz` et les alertes de santé dans l'outil de supervision de la banque ; syslog TLS vers le SIEM.
+- **Procédures** :
+  - comptes de secours, SSO obligatoire, quatre yeux ;
+  - secrets d'enrôlement par groupe ;
+  - réponse à incident (PCI DSS 12.10, DORA).
+- **Déploiement progressif** : un groupe pilote de 10 à 50 hôtes pendant deux semaines, puis le réglage du bruit, puis des vagues ([LIVRAISON-1.9.0.md](LIVRAISON-1.9.0.md)).
+- **Documentation contractuelle** :
+  - SLA de support ;
+  - politique de correctifs ([SECURITY.md](../SECURITY.md) : support jusqu'en décembre 2031) ;
+  - plan de réversibilité ;
+  - clauses DORA art. 30.
+- **CRA, avant le 11/12/2027** :
+  - mandataire dans l'Union ;
+  - évaluation des risques ;
+  - organisme notifié (classe II) ;
+  - déclaration UE de conformité et marquage CE.
 
 ## 4. Critères de passage en production
 
