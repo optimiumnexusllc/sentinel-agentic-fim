@@ -103,6 +103,10 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - **Agent Linux arm64** : fanotify refusait de démarrer (« invalid argument »). La valeur x86 de `O_LARGEFILE` (0x8000) vaut `O_DIRECTORY` sur arm64 ; l'agent utilise désormais la valeur propre à l'architecture. Rétablit l'attribution des écritures et la surveillance des lectures sur arm64.
 - **Agent Windows, partages UNC** : la racine `\\serveur\partage` perdait un antislash et n'était surveillée que par l'analyse périodique ; elle est désormais surveillée en temps réel.
 - Recette `e2e-native` (Windows) : la protection contre l'arrêt est levée à nouveau avant l'arrêt du service, car une levée ne vaut que pour la version de politique en cours.
+- **Dérive Git** : quand le contrôle de dérive venait de signaler un fichier absent, sa création par l'agent quelques secondes plus tard était fusionnée dans cette « suppression » : un déploiement conforme à Git apparaissait comme une suppression. Une suppression et une écriture ne sont plus jamais fusionnées.
+- **Dérive Git, plusieurs dépôts sur un même répertoire** : un fichier n'est plus déclaré « absent du dépôt Git de référence » tant qu'un autre dépôt du même répertoire le versionne.
+- Recette `e2e-native` : le dépôt Git de test appartient à root comme le serveur (Git refuse de cloner un dépôt local d'un autre compte).
+- Recette `security` : govulncheck et staticcheck figés sur des versions compatibles avec Go 1.24 (la dernière version de govulncheck exige Go 1.26).
 
 ## [1.8.0] — 2026-12-12 · Marque blanche
 

@@ -360,6 +360,11 @@ func actionFamily(a string) string {
 	switch a {
 	case "read", "blocked", "ransomware":
 		return a // a refused write or a ransomware verdict is never the same event as a change
+	case "deleted":
+		// a deletion and a write are opposite facts: a Git drift check that
+		// found the file missing must not absorb the agent's creation of it
+		// seconds later (the deployment would read as a deletion)
+		return a
 	}
 	return "write"
 }

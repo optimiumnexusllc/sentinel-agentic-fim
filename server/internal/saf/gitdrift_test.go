@@ -173,3 +173,75 @@ func TestGitSourceValidation(t *testing.T) {
 		t.Fatalf("chemin Windows : %s", p)
 	}
 }
+
+// The drift check finds a file missing (a "deleted" event); seconds later the
+// agent sees the reviewed version deployed. The two facts stay distinct: the
+// deployment is recognised as the Git commit, not merged into the deletion.
+func TestGitMissingThenDeployed(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git absent")
+	}
+	gitAllowFile = true
+	defer func() { gitAllowFile = false }()
+	repo := t.TempDir()
+	gitT(t, repo, "init", "-q", "-b", "main")
+	os.MkdirAll(filepath.Join(repo, "ssh"), 0o755)
+	want := "PermitRootLogin no\nMaxAuthTries 3\n"
+	os.WriteFile(filepath.Join(repo, "ssh", "zz.conf"), []byte(want), 0o644)
+	gitT(t, repo, "add", "-A")
+	gitT(t, repo, "commit", "-q", "-m", "Durcissement SSH")
+
+	a := newTestApp(t)
+	h := &Host{ID: "h1", Hostname: "vm", Platform: "linux", Group: "production", NodeKeyHash: "x"}
+	a.Store.mu.Lock()
+	a.Store.Hosts[h.ID] = h
+	src := &GitSource{ID: "git_s", Name: "durcissement-ssh", URL: "file://" + repo, Branch: "main", RepoDir: "ssh", HostDir: "/etc/ssh/sshd_config.d", Hosts: "*", Enabled: true}
+	a.Store.GitSources[src.ID] = src
+	a.Store.mu.Unlock()
+	if err := a.gitSync(context.Background(), src.ID); err != nil {
+		t.Fatal(err)
+	}
+	// a second repository on the same directory, which does not version zz.conf
+	other := t.TempDir()
+	gitT(t, other, "init", "-q", "-b", "main")
+	os.MkdirAll(filepath.Join(other, "ssh"), 0o755)
+	os.WriteFile(filepath.Join(other, "ssh", "autre.conf"), []byte("X11Forwarding no\n"), 0o644)
+	gitT(t, other, "add", "-A")
+	gitT(t, other, "commit", "-q", "-m", "Autre équipe")
+	a.Store.mu.Lock()
+	a.Store.GitSources["git_a"] = &GitSource{ID: "git_a", Name: "autre", URL: "file://" + other, Branch: "main", RepoDir: "ssh", HostDir: "/etc/ssh/sshd_config.d", Hosts: "*", Enabled: true}
+	a.Store.mu.Unlock()
+	if err := a.gitSync(context.Background(), "git_a"); err != nil {
+		t.Fatal(err)
+	}
+	p := "/etc/ssh/sshd_config.d/zz.conf"
+	a.Store.mu.Lock()
+	for i := 0; i < 50; i++ { // every iteration order of the sources
+		if s, f := a.gitLookup(h, p); f == nil || s.ID != "git_s" {
+			a.Store.mu.Unlock()
+			t.Fatalf("fichier versionné par un seul des deux dépôts déclaré absent de Git (source %v)", s)
+		}
+	}
+	a.Store.mu.Unlock()
+	now := time.Now().UTC()
+	a.processEvents(h, []*Event{{Source: "git", Path: p, Action: "deleted", TS: now, RawAction: "dérive Git : fichier absent de l'hôte"}})
+	a.processEvents(h, []*Event{{Source: "agent:fanotify", Path: p, Action: "created", SHA256: shaHex(want), Process: "tee", TS: now.Add(3 * time.Second)}})
+	var created, missing *Event
+	for _, e := range a.Store.EventsCopy(nil, 20) {
+		if e.Path != p {
+			continue
+		}
+		switch e.Action {
+		case "created":
+			created = e
+		case "deleted":
+			missing = e
+		}
+	}
+	if missing == nil || missing.Source != "git" {
+		t.Fatalf("événement « absent » de la dérive Git modifié : %+v", missing)
+	}
+	if created == nil || !created.Authorized || !strings.Contains(strings.Join(created.Reasons, "|"), "Conforme à Git") {
+		t.Fatalf("déploiement conforme fusionné dans la suppression ou non reconnu : %+v", created)
+	}
+}

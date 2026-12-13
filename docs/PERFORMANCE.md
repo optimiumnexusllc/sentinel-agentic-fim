@@ -37,6 +37,8 @@ Seconde mesure, le 13/12/2026, avec le script exact de la recette `perf` : même
 
 Débit : 105 122 événements, soit 350/s. Taux d'erreur : 0. Pic de mémoire du serveur : 824 Mo. Base après 5 minutes : 727 Mo.
 
+Recette `perf` sur GitHub Actions (13/12/2026, commit `848069c`, Ubuntu 24.04) : enrôlement des 10 000 agents en 7,5 s, 52 564 requêtes de chaque type, **0 erreur**, p99 de 32 ms (configuration), 10 ms (requêtes à distance) et **8 ms (envoi d'événements)**. Débit de 350 événements/s. Pic de mémoire du serveur : 857 Mo.
+
 ## Optimisations apportées pour cette échelle
 
 | Optimisation | Effet |

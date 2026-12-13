@@ -380,6 +380,9 @@ func gitUnder(src *GitSource, p string) bool {
 
 // gitLookup finds the desired content of a host path. Caller holds s.mu.
 func (a *App) gitLookup(h *Host, p string) (*GitSource, *GitFile) {
+	// several repositories may manage the same directory: the file is
+	// "absent from Git" only when none of them versions it
+	var under *GitSource
 	for _, s := range a.Store.GitSources {
 		if !s.Enabled || s.Files == nil || !gitUnder(s, p) || !changeCoversHost(&Change{Hosts: s.Hosts}, h) {
 			continue
@@ -395,9 +398,11 @@ func (a *App) gitLookup(h *Host, p string) (*GitSource, *GitFile) {
 				}
 			}
 		}
-		return s, nil
+		if under == nil || s.ID < under.ID { // map order: deterministic choice
+			under = s
+		}
 	}
-	return nil, nil
+	return under, nil
 }
 
 // gitRisk compares an event with Git. Caller holds s.mu.
