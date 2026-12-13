@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Serveur
         run: |
           (cd server && go build -o ../dist/sentinel-fim-server ./cmd/sentinel-fim-server)

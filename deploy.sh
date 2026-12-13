@@ -167,7 +167,10 @@ fetch_release() {
 
 need_go() { # Go of go.mod, installed apart (never replaces the system's Go)
   local want have dl sum url js
-  want=${GO_VERSION:-$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$1/server/go.mod")}
+  # the "toolchain" line names the security release to build with; "go" is
+  # only the language minimum (go 1.26.0 would still carry fixed flaws)
+  want=${GO_VERSION:-$(sed -n 's/^toolchain go\([0-9.]*\)$/\1/p' "$1/server/go.mod")}
+  [ -n "$want" ] || want=$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$1/server/go.mod")
   for g in "$WORK/go/bin/go" "$(command -v go 2>/dev/null || true)"; do
     [ -n "$g" ] && [ -x "$g" ] || continue
     [ $GO_DOWNLOAD = 1 ] && [ "$g" != "$WORK/go/bin/go" ] && continue

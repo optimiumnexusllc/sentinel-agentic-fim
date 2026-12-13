@@ -106,7 +106,10 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - **Dérive Git** : quand le contrôle de dérive venait de signaler un fichier absent, sa création par l'agent quelques secondes plus tard était fusionnée dans cette « suppression » : un déploiement conforme à Git apparaissait comme une suppression. Une suppression et une écriture ne sont plus jamais fusionnées.
 - **Dérive Git, plusieurs dépôts sur un même répertoire** : un fichier n'est plus déclaré « absent du dépôt Git de référence » tant qu'un autre dépôt du même répertoire le versionne.
 - Recette `e2e-native` : le dépôt Git de test appartient à root comme le serveur (Git refuse de cloner un dépôt local d'un autre compte).
-- Recette `security` : govulncheck et staticcheck figés sur des versions compatibles avec Go 1.24 (la dernière version de govulncheck exige Go 1.26).
+- Recette `security` : govulncheck (v1.11.0) et staticcheck (2026.1) figés sur des versions précises.
+
+### Sécurité
+- **Chaîne de compilation Go 1.26.12** (au lieu de Go 1.24, qui n'est plus maintenu depuis février 2026). govulncheck relevait **40 vulnérabilités de la bibliothèque standard atteignables** depuis le code, toutes corrigées dans Go 1.26.12. Exemples : échappements XSS de `html/template`, failles TLS et X.509, dénis de service HTTP/1 et HTTP/2, connexion HTTP/2 partagée derrière un mandataire HTTPS. `go.mod` déclare la langue Go 1.26 et la chaîne `go1.26.12`. `deploy.sh` installe exactement cette version, comme l'image Docker et toutes les recettes. **Les serveurs et agents déjà déployés doivent être reconstruits** (mise à jour par `deploy.sh`, puis mise à jour des agents depuis la console).
 
 ## [1.8.0] — 2026-12-12 · Marque blanche
 

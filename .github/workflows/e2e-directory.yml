@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Annuaire OpenLDAP réel (LDAPS, StartTLS) et SSSD
         run: tools/e2e/lab-openldap.sh
       - name: Serveur et agent natif
@@ -90,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Contrôleur de domaine Active Directory réel (Samba AD DC)
         run: tools/e2e/lab-samba-ad.sh
       - name: Serveur

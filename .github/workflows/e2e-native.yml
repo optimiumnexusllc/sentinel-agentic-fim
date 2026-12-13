@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Paquets natifs et serveur
         run: |
           sudo apt-get install -y -q rpm >/dev/null
@@ -164,7 +164,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Agent natif et serveur
         shell: pwsh
         run: |
@@ -310,7 +310,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Serveur et agent macOS
         run: |
           ARCH=$(uname -m | sed 's/x86_64/amd64/')

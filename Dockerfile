@@ -4,7 +4,7 @@
 #   docker build --target server-browser -t saf-server-browser .   serveur + Chromium (client synthétique)
 #   docker build --target collector -t saf-collector .             collecteur DMZ
 #   make docker-allinone                                           serveur + Chromium + tous les agents
-FROM golang:1.24-alpine AS build
+FROM golang:1.26.12-alpine AS build
 WORKDIR /src
 COPY server/ ./server/
 RUN cd server && for c in sentinel-fim-server sentinel-fim-sim sentinel-fim-collector; do \

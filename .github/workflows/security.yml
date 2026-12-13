@@ -18,19 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: govulncheck
         working-directory: server
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...   # version compatible Go 1.24 ; la base de vulnérabilités, elle, est toujours la plus récente
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: staticcheck
         working-directory: server
-        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 -checks "all,-ST1000,-ST1003,-ST1005,-ST1016,-ST1020,-ST1021,-ST1022,-U1000" ./...
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.1 -checks "all,-ST1000,-ST1003,-ST1005,-ST1016,-ST1020,-ST1021,-ST1022,-U1000" ./...
   dast:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Serveur
         run: |
           cd server && go build -o ../srv ./cmd/sentinel-fim-server

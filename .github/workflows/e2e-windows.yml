@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7
         with: { submodules: true }   # upstream licences shipped with the agent
       - uses: actions/setup-go@v7
-        with: { go-version: "1.24", cache-dependency-path: server/go.mod }
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
       - name: Construire le serveur
         working-directory: server
         run: go build -trimpath -o ..\dist\sentinel-fim-server.exe .\cmd\sentinel-fim-server
