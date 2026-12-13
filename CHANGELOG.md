@@ -119,6 +119,14 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - Recette `e2e-native` : macOS 15 (Apple Silicon et Intel), car GitHub a retiré les images macOS 13 et 14 (le 2/11/2026 pour macOS 14).
 - Désinstallation de l'agent : un échec de levée des verrous ou de restauration de l'audit Windows est désormais signalé, avec la commande à relancer. Il était auparavant ignoré sans message.
 
+### Accessibilité
+- **Console conforme WCAG 2.2 AA (EN 301 549)** :
+  - 35 champs, listes et cases à cocher identifiés seulement par un texte indicatif reçoivent un nom accessible, traduit en anglais ;
+  - les fenêtres et panneaux latéraux sont annoncés comme dialogues modaux : le focus y est placé à l'ouverture, maintenu par Tab, puis rendu au bouton d'origine à la fermeture ;
+  - focus clavier visible sur tous les liens et boutons ;
+  - contraste du texte secondaire relevé à 4,8:1 (thème sombre) et 5,4:1 (thème clair), au lieu de 4,1:1 et 4,2:1 ;
+  - animations et transitions réduites quand le système le demande.
+
 ### Sécurité
 - **Revue de sécurité des ajouts CRA et de la surface exposée** :
   - l'en-tête Host n'est plus repris dans security.txt, la politique CVD et les avis CSAF, sauf pour un nom public du serveur ou d'un profil de marque. Sans ce filtre, une réponse mise en cache aurait pu détourner les signalements de vulnérabilités vers un site tiers ;
