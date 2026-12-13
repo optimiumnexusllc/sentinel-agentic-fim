@@ -232,11 +232,54 @@ SAF.confirm = (title, text, label = "Confirmer", cls = "danger") =>
 
 SAF.drawer = function (title, html, footer = "") {
   const root = $("#modal-root");
-  root.innerHTML = `<div class="overlay" data-close></div><div class="drawer"><div class="dh"><h2>${title}</h2><button class="icon-btn" data-close style="margin-left:auto">${SAF.icon.close}</button></div><div class="db">${html}</div>${footer ? `<div class="df">${footer}</div>` : ""}</div>`;
+  root.innerHTML = `<div class="overlay" data-close></div><div class="drawer"><div class="dh"><h2>${title}</h2><button class="icon-btn" data-close aria-label="Fermer" title="Fermer" style="margin-left:auto">${SAF.icon.close}</button></div><div class="db">${html}</div>${footer ? `<div class="df">${footer}</div>` : ""}</div>`;
   $$("[data-close]", root).forEach((b) => b.addEventListener("click", () => (root.innerHTML = "")));
   return $(".drawer", root);
 };
 SAF.closeOverlay = () => ($("#modal-root").innerHTML = "");
+
+/* Dialogs and drawers (WCAG 2.4.3, 2.1.2, 4.1.2): announced as modal dialogs,
+   focus moved inside on open, kept inside with Tab, returned to the control
+   that opened them on close. One observer covers every SAF.modal and SAF.drawer. */
+(() => {
+  const root = document.getElementById("modal-root");
+  if (!root) return;
+  let opener = null, lastOutside = null;
+  document.addEventListener("focusin", (e) => { if (!root.contains(e.target)) lastOutside = e.target; });
+  const focusables = (el) => [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null || x === document.activeElement);
+  new MutationObserver(() => {
+    const box = root.querySelector(".modal,.drawer");
+    if (!box) {
+      if (opener && document.contains(opener)) opener.focus();
+      opener = null;
+      return;
+    }
+    if (box.getAttribute("role") === "dialog") return;
+    if (!opener) opener = lastOutside;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    const t = box.querySelector(".mh,.dh h2");
+    if (t) {
+      t.id = t.id || "dlg-title";
+      box.setAttribute("aria-labelledby", t.id);
+    }
+    if (!box.contains(document.activeElement)) {
+      const f = focusables(box);
+      (f.find((x) => x.matches("input,select,textarea")) || f[0] || box).focus();
+      if (!f.length) box.tabIndex = -1;
+    }
+  }).observe(root, { childList: true });
+  root.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const box = root.querySelector(".modal,.drawer");
+    if (!box) return;
+    const f = focusables(box);
+    if (!f.length) return e.preventDefault();
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+})();
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     SAF.closeOverlay();
@@ -422,7 +465,7 @@ SAF.palette = async function () {
   ov.className = "overlay pal-ov";
   const p = document.createElement("div");
   p.className = "palette";
-  p.innerHTML = `<input placeholder="Aller à… hôte, alerte (#n°), chemin, page" autocomplete="off"><div class="res"></div>`;
+  p.innerHTML = `<input aria-label="Aller à un hôte, une alerte, un chemin ou une page" placeholder="Aller à… hôte, alerte (#n°), chemin, page" autocomplete="off"><div class="res"></div>`;
   document.body.append(ov, p);
   const close = () => { p.remove(); ov.remove(); };
   ov.addEventListener("click", close);

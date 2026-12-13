@@ -96,8 +96,8 @@
     const f = SAF.state.alertFilter || (SAF.state.alertFilter = { status: "open", severity: "", q: "" });
     c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>File de triage</h3>
       <div class="sp"><div class="seg" id="fst">${[["open", "Ouvertes"], ["new", "Nouvelles"], ["investigating", "En cours"], ["closed", "Closes"], ["", "Toutes"]].map(([v, l]) => `<button data-v="${v}" class="${f.status === v ? "on" : ""}">${l}</button>`).join("")}</div>
-      <select class="input" id="fsev"><option value="">Toutes sévérités</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
-      <input class="input" id="fq" placeholder="Rechercher…" value="${esc(f.q)}" style="width:220px"></div></div>
+      <select aria-label="Sévérité" class="input" id="fsev"><option value="">Toutes sévérités</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
+      <input aria-label="Rechercher" class="input" id="fq" placeholder="Rechercher…" value="${esc(f.q)}" style="width:220px"></div></div>
       <div class="bd"><div class="row mb" id="bulk" hidden><span class="dim" id="bulkn"></span>
         ${SAF.can("analyst") ? `<button class="btn sm" data-b="acknowledged">Prendre en charge</button><button class="btn sm ok" data-b="resolved">Résoudre</button><button class="btn sm" data-b="false_positive">Faux positif</button>` : ""}</div>
         <div id="list"></div></div></div></div>`;
@@ -107,7 +107,7 @@
       const arch = rows.filter((e) => e.archived).length;
       list.innerHTML = (arch ? `<div class="hint" style="margin-bottom:8px">${icon.clock || ""} ${arch} événement(s) lu(s) dans l'archive (segments scellés et compressés)</div>` : "") + SAF.table(
         [
-          { h: `<input type="checkbox" id="all">`, w: "34px", f: (a) => `<input type="checkbox" class="sel" value="${esc(a.id)}">` },
+          { h: `<input aria-label="Tout sélectionner" type="checkbox" id="all">`, w: "34px", f: (a) => `<input aria-label="Sélectionner l'alerte" type="checkbox" class="sel" value="${esc(a.id)}">` },
           { h: "Sévérité", w: "110px", f: (a) => SAF.sev(a.severity) },
           { h: "Alerte", f: (a) => `<div><b class="mono muted">#${a.seq}</b> <b>${esc(a.title)}</b></div><div class="path trunc" style="max-width:520px">${esc(a.path)}</div>` },
           { h: "Actif", f: (a) => `${esc(a.hostname)}<div class="muted" style="font-size:12px">${esc(a.group)}</div>` },
@@ -171,7 +171,7 @@
             ${(an.evidence || []).length ? `<div class="mt"><div class="hint">Faits établis par l'enquête</div><ul class="clean">${an.evidence.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
             <div class="row" style="margin-top:10px;gap:8px"><span class="hint">Produit par ${esc(an.generated_by || "agent")} · ${SAF.fmtDate(an.generated_at)}${an.ai_model ? ` · ${(an.ai_trace || []).length} outil(s) · ${((an.ai_ms || 0) / 1000).toFixed(1)} s` : ""}</span>
               <span style="margin-left:auto" class="row">${(an.ai_trace || []).length ? `<button class="btn sm ghost" id="trace">${icon.eye} Enquête de l'IA</button>` : ""}${canA && d.ai ? `<button class="btn sm" id="aiinv">${icon.brain} ${an.ai_model ? "Relancer l'enquête IA" : "Enquête IA"}</button>` : ""}</span></div></div>
-          ${canA && d.ai ? `<div class="panel mt"><div class="hd"><h3>${icon.brain.replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px;margin-right:6px"')}Interroger l'IA on-premise</h3></div><div class="bd"><div class="row"><input class="input" id="ask" placeholder="Ex. : ce processus a-t-il déjà modifié ce fichier ? un changement couvre-t-il cette intervention ?" style="flex:1"><button class="btn pri" id="askb">Demander</button></div><div id="askr" class="mt"></div></div></div>` : ""}
+          ${canA && d.ai ? `<div class="panel mt"><div class="hd"><h3>${icon.brain.replace("<svg", '<svg width="15" height="15" style="vertical-align:-2px;margin-right:6px"')}Interroger l'IA on-premise</h3></div><div class="bd"><div class="row"><input aria-label="Question à l’IA sur cette alerte" class="input" id="ask" placeholder="Ex. : ce processus a-t-il déjà modifié ce fichier ? un changement couvre-t-il cette intervention ?" style="flex:1"><button class="btn pri" id="askb">Demander</button></div><div id="askr" class="mt"></div></div></div>` : ""}
           <div class="grid g2 mt">
             <div class="panel"><div class="hd"><h3>Hypothèses</h3></div><div class="bd"><ul class="clean v">${(an.hypotheses || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
             <div class="panel"><div class="hd"><h3>Actions recommandées</h3></div><div class="bd"><ul class="clean g">${(an.actions || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
@@ -191,9 +191,9 @@
             <dt>Groupe</dt><dd>${esc(h.group)}</dd><dt>Criticité métier</dt><dd>${"●".repeat(h.criticality || 0)}${"○".repeat(4 - (h.criticality || 0))}</dd>
             <dt>Propriétaire</dt><dd>${esc(h.owner || "—")}</dd><dt>Adresse IP</dt><dd class="mono">${esc(h.ip || "—")}</dd>
             <dt>Capteur temps réel</dt><dd>${h.realtime_sensor ? `<span class="dot on"></span> eBPF ${esc(h.realtime_version || "")}` : "—"}</dd></dl></div></div>
-          ${canA ? `<div class="panel mt"><div class="hd"><h3>Assignation</h3></div><div class="bd row"><input class="input" id="asg" placeholder="Analyste" value="${esc(a.assignee || "")}" style="flex:1"><button class="btn" id="asgb">Assigner</button><button class="btn ghost" id="asgme">Moi</button></div></div>` : ""}
+          ${canA ? `<div class="panel mt"><div class="hd"><h3>Assignation</h3></div><div class="bd row"><input aria-label="Analyste" class="input" id="asg" placeholder="Analyste" value="${esc(a.assignee || "")}" style="flex:1"><button class="btn" id="asgb">Assigner</button><button class="btn ghost" id="asgme">Moi</button></div></div>` : ""}
           <div class="panel mt"><div class="hd"><h3>Notes & historique</h3></div><div class="bd">
-            ${canA ? `<div class="row mb"><input class="input" id="note" placeholder="Ajouter une note d'investigation…" style="flex:1"><button class="btn" id="noteb">Ajouter</button></div>` : ""}
+            ${canA ? `<div class="row mb"><input aria-label="Ajouter une note d'investigation" class="input" id="note" placeholder="Ajouter une note d'investigation…" style="flex:1"><button class="btn" id="noteb">Ajouter</button></div>` : ""}
             <div class="tl">${(a.notes || []).slice().reverse().map((n) => `<div class="e n"><div class="muted" style="font-size:11.5px">${SAF.fmtDate(n.ts)} · <b>${esc(n.author)}</b></div><div>${esc(n.text)}</div></div>`).join("") || `<div class="hint">Aucune note.</div>`}</div></div></div>
         </div>
       </div></div>`;
@@ -268,11 +268,11 @@
     const f = SAF.state.evFilter || (SAF.state.evFilter = { q: "", severity: "", action: "", authorized: "", hours: 24, source: "", from: "", to: "" });
     if (SAF.routeQuery?.get("q")) Object.assign(f, { q: SAF.routeQuery.get("q"), hours: 0 });
     c.innerHTML = `<div class="page"><div class="panel"><div class="hd"><h3>Journal des événements d'intégrité</h3>
-      <div class="sp"><input class="input" id="q" placeholder="Chemin, hôte, processus, MITRE…" value="${esc(f.q)}" style="width:250px">
-      <select class="input" id="sev"><option value="">Sévérité</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
-      <select class="input" id="act"><option value="">Action</option>${Object.entries(SAF.ACT_FR).map(([k, v]) => `<option value="${k}" ${f.action === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-      <select class="input" id="aut"><option value="">Autorisation</option><option value="false" ${f.authorized === "false" ? "selected" : ""}>Non autorisées</option><option value="true" ${f.authorized === "true" ? "selected" : ""}>Autorisées</option></select>
-      <select class="input" id="hrs">${[[1, "1 h"], [24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Tout"], [-1, "Période…"]].map(([v, l]) => `<option value="${v}" ${+f.hours === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <div class="sp"><input aria-label="Filtrer les événements" class="input" id="q" placeholder="Chemin, hôte, processus, MITRE…" value="${esc(f.q)}" style="width:250px">
+      <select aria-label="Sévérité" class="input" id="sev"><option value="">Sévérité</option>${["critical", "high", "medium", "low"].map((s) => `<option value="${s}" ${f.severity === s ? "selected" : ""}>${SAF.SEV_FR[s]}</option>`).join("")}</select>
+      <select aria-label="Action" class="input" id="act"><option value="">Action</option>${Object.entries(SAF.ACT_FR).map(([k, v]) => `<option value="${k}" ${f.action === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <select aria-label="Autorisation" class="input" id="aut"><option value="">Autorisation</option><option value="false" ${f.authorized === "false" ? "selected" : ""}>Non autorisées</option><option value="true" ${f.authorized === "true" ? "selected" : ""}>Autorisées</option></select>
+      <select aria-label="Période" class="input" id="hrs">${[[1, "1 h"], [24, "24 h"], [168, "7 jours"], [720, "30 jours"], [0, "Tout"], [-1, "Période…"]].map(([v, l]) => `<option value="${v}" ${+f.hours === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       <span id="range" class="row" style="gap:6px" ${+f.hours === -1 ? "" : "hidden"}><input class="input" type="date" id="from" value="${esc(f.from)}" title="Du"><input class="input" type="date" id="to" value="${esc(f.to)}" title="Au"></span>
       <button class="btn" id="csv">${icon.download} CSV</button></div></div><div class="bd" id="list"></div></div></div>`;
     const qs = () => `q=${encodeURIComponent(f.q)}&severity=${f.severity}&action=${f.action}&authorized=${f.authorized}` + (+f.hours === -1 ? `&from=${f.from}&to=${f.to}` : `&hours=${f.hours}`);

@@ -2,7 +2,7 @@
 :root{
   --bg:#04060c; --bg2:#070b16; --panel:rgba(13,20,38,.62); --panel-solid:#0b1222; --panel-hi:rgba(22,33,60,.75);
   --line:rgba(var(--line-rgb),.12); --line-hi:rgba(var(--line-rgb),.28);
-  --tx:#e6edf9; --tx2:#9fb0cf; --tx3:#64779b; --tx-strong:#fff;
+  --tx:#e6edf9; --tx2:#9fb0cf; --tx3:#7d8eb0; --tx-strong:#fff;
   --pri:#22d3ee; --sec:#a78bfa; --ok:#34d399; --warn:#fbbf24; --hi:#fb923c; --crit:#f43f5e; --low:#60a5fa;
   --pri-rgb:34,211,238; --sec-rgb:167,139,250; --ok-rgb:52,211,153; --warn-rgb:251,191,36; --hi-rgb:251,146,60; --crit-rgb:244,63,94; --low-rgb:96,165,250;
   --line-rgb:120,160,255; --shade-rgb:6,10,20; --on-pri:#03111b; --classif:#b45309;
@@ -19,7 +19,7 @@
 /* ---------- light theme (white label: theme « clair ») ---------- */
 :root[data-theme=light]{
   --bg:#eef2f8; --bg2:#f6f8fc; --panel:rgba(255,255,255,.86); --panel-solid:#ffffff; --panel-hi:rgba(241,245,251,.95);
-  --tx:#0f172a; --tx2:#475569; --tx3:#64748b; --tx-strong:#020617;
+  --tx:#0f172a; --tx2:#475569; --tx3:#556377; --tx-strong:#020617;
   --line-rgb:51,65,105; --shade-rgb:226,232,242; --path-tx:#1e3a8a;
   --crit-tx:color-mix(in srgb,var(--crit) 78%,#000); --ok-tx:color-mix(in srgb,var(--ok) 62%,#000); --warn-tx:color-mix(in srgb,var(--warn) 55%,#000);
   --sec-tx:color-mix(in srgb,var(--sec) 70%,#000); --low-tx:color-mix(in srgb,var(--low) 70%,#000); --hi-tx:color-mix(in srgb,var(--hi) 70%,#000);
@@ -385,3 +385,8 @@ input.wl-color{width:42px;height:36px;padding:2px;border-radius:8px;border:1px s
 .wl .callout{font-size:13px}
 .wl textarea.input:not(.mono){font-family:var(--sans)}
 .wl .f>span:first-child{display:block;margin-bottom:6px}
+
+/* visible keyboard focus everywhere (WCAG 2.4.7, 2.4.13) */
+a:focus-visible,button:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+/* reduced motion everywhere, not only the backdrop (WCAG 2.3.3) */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

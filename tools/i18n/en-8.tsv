@@ -335,3 +335,26 @@ Même ligne x.y uniquement : correctifs de sécurité, aucune nouvelle fonction 
 Période de support (règlement (UE) 2024/2847) : correctifs de sécurité gratuits jusqu'à cette date	Support period (Regulation (EU) 2024/2847): free security fixes until this date
 agent(s) sur une autre ligne x.y écarté(s).	agent(s) on another x.y line left out.
 support terminé	support ended
+Ajouter une note d'investigation	Add an investigation note
+Aller à un hôte, une alerte, un chemin ou une page	Go to a host, an alert, a path or a page
+CSS personnalisée	Custom CSS
+Chemin surveillé	Monitored path
+Filtrer	Filter
+Filtrer la provenance	Filter provenance
+Filtrer les contrôles	Filter checks
+Filtrer les références	Filter references
+Filtrer les événements	Filter events
+Groupe d'hôtes de la politique	Host group of the policy
+Jeton du collecteur	Collector token
+Nom du collecteur	Collector name
+Nom du webhook	Webhook name
+Question à l’IA sur cette alerte	Question to the AI about this alert
+Rechercher	Search
+Requête SQL osquery	osquery SQL query
+Sélectionner l'alerte	Select the alert
+Sélectionner le fichier	Select the file
+Type de webhook	Webhook type
+URL de relève du collecteur	Collector pickup URL
+URL du webhook	Webhook URL
+URL publique des rapports	Public reports URL
+Tab	Tab

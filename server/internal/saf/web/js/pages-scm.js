@@ -15,7 +15,7 @@
       <div class="panel"><div class="hd"><h3>Conformité de configuration</h3><div class="sp">
         <div class="seg" id="bf"><button class="on" data-v="">Tous</button><button data-v="cis-linux">${icon.linux} Linux</button><button data-v="cis-windows">${icon.windows} Windows</button></div>
         <div class="seg" id="tb"><button class="on" data-t="hosts">Hôtes</button><button data-t="checks">Contrôles</button><button data-t="exceptions">Exceptions</button></div>
-        <input class="input" id="q" placeholder="Hôte, contrôle…" style="width:180px">
+        <input aria-label="Filtrer les contrôles" class="input" id="q" placeholder="Hôte, contrôle…" style="width:180px">
         ${SAF.can("analyst") ? `<button class="btn" id="run" title="Demander une évaluation immédiate à tous les agents">${icon.play} Évaluer maintenant</button>` : ""}
         <button class="btn" id="csv">${icon.download} CSV</button><button class="btn pri" id="rep">${icon.file} Rapport</button></div></div>
         <div class="bd"><p class="hint" style="margin-top:0" id="intro"></p><div id="list"></div></div></div></div>`;
