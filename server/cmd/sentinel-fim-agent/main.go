@@ -63,8 +63,14 @@ func main() {
 		cfg, _ := agent.LoadConfig(*cfgPath)
 		if cfg != nil {
 			agent.ServiceStop()
-			agent.ReleaseProtections(cfg.DataDir)
-			agent.RestoreAudit(cfg.DataDir)
+			if err := agent.ReleaseProtections(cfg.DataDir); err != nil {
+				fmt.Fprintf(os.Stderr, "attention : verrous ou leurres non levés (%v) ; relancer « sentinel-fim-agent release »\n", err)
+			}
+			// a failure must be seen: the agent's audit entries would stay on
+			// the bank's directories (uninstall goes on; audit-restore retries)
+			if err := agent.RestoreAudit(cfg.DataDir); err != nil {
+				fmt.Fprintf(os.Stderr, "attention : audit Windows non restauré (%v) ; relancer « sentinel-fim-agent audit-restore »\n", err)
+			}
 		}
 		must(agent.ServiceUninstall(), "service désinstallé (protections levées, audit Windows restauré)")
 		return
