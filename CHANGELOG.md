@@ -107,6 +107,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - **Dérive Git, plusieurs dépôts sur un même répertoire** : un fichier n'est plus déclaré « absent du dépôt Git de référence » tant qu'un autre dépôt du même répertoire le versionne.
 - Recette `e2e-native` : le dépôt Git de test appartient à root comme le serveur (Git refuse de cloner un dépôt local d'un autre compte).
 - Recette `security` : govulncheck (v1.11.0) et staticcheck (2026.1) figés sur des versions précises.
+- Recette `e2e-native` : macOS 15 (Apple Silicon et Intel), car GitHub a retiré les images macOS 13 et 14 (le 2/11/2026 pour macOS 14).
 - Désinstallation de l'agent : un échec de levée des verrous ou de restauration de l'audit Windows est désormais signalé, avec la commande à relancer. Il était auparavant ignoré sans message.
 
 ### Sécurité

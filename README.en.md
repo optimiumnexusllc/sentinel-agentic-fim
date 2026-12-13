@@ -85,7 +85,7 @@ sudo sentinel-fim-server-setup ha promote
 
 ## Validated end to end
 
-Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, macOS 13/14, a KVM appliance that reboots, a kind Kubernetes cluster, two-server high availability, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM, software TPM (swtpm), NIST ACVP vectors, 10,000-agent load test, OWASP ZAP.
+Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, macOS 15 (Apple Silicon and Intel), a KVM appliance that reboots, a kind Kubernetes cluster, two-server high availability, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM, software TPM (swtpm), NIST ACVP vectors, 10,000-agent load test, OWASP ZAP.
 
 ## Documentation
 
