@@ -2,12 +2,9 @@ package saf
 
 import (
 	"encoding/xml"
-	"regexp"
 	"strings"
 	"testing"
 )
-
-var onAttr = regexp.MustCompile(`(?i)\son[a-z]+\s*=`)
 
 // A white-label logo is uploaded by an administrator and rendered in every
 // browser of the console: whatever the input, the sanitised SVG holds no
@@ -19,6 +16,7 @@ func FuzzSanitizeSVG(f *testing.F) {
 		`<svg><style>@import url(https://x/a.css);</style><rect style="fill:url(https://x)"/></svg>`,
 		`<svg><foreignObject><div onclick="x()">x</div></foreignObject></svg>`,
 		`<svg><animate attributeName="href" to="javascript:alert(1)"/><set attributeName="onclick" to="x()"/></svg>`,
+		`<svg> onA=0</svg>`, // text that looks like a handler stays text (an XML token check, not a regex)
 	} {
 		f.Add([]byte(s))
 	}
@@ -54,9 +52,6 @@ func FuzzSanitizeSVG(f *testing.F) {
 					}
 				}
 			}
-		}
-		if onAttr.Match(out) && !strings.Contains(string(out), "<style") {
-			t.Fatalf("motif on…= dans la sortie : %q", out)
 		}
 	})
 }
