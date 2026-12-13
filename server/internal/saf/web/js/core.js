@@ -297,7 +297,11 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
   const txt = b.getAttribute("data-copy") || b.closest(".copy")?.innerText || "";
-  navigator.clipboard?.writeText(txt.trim()).then(() => SAF.toast("Copié dans le presse-papiers", "", "ok"));
+  // the copy button must never stay silent: an install command not copied
+  // and pasted anyway would run an older one from the clipboard
+  const fail = () => SAF.toast("Copie impossible", "Sélectionnez le texte et copiez-le manuellement (Ctrl+C).", "err");
+  if (!navigator.clipboard) return fail();
+  navigator.clipboard.writeText(txt.trim()).then(() => SAF.toast("Copié dans le presse-papiers", "", "ok"), fail);
 });
 
 /* ---------- navigation ---------- */
