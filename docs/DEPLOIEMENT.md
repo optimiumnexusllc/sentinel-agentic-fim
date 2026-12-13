@@ -71,8 +71,8 @@ curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
 ### Installation en une commande (paquet déjà téléchargé)
 
 ```bash
-tar -xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.8.0-linux-amd64
+tar -xzf sentinel-agentic-fim-server-1.9.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.9.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall
 ```
 
@@ -186,7 +186,7 @@ Les agents natifs sont **inclus dans le paquet serveur**. Pour les reconstruire 
 Édition osquery + Tetragon (facultative) :
 
 ```bash
-make agent-linux        # télécharge osquery 5.25.0 et Tetragon 1.8.0 officiels, produit dist/
+make agent-linux        # télécharge osquery 5.25.0 et Tetragon 1.9.0 officiels, produit dist/
 packaging/build-windows-agent.sh /chemin/osqueryd.exe dist
 sudo cp dist/* /var/lib/sentinel-fim-server/dist/
 ```

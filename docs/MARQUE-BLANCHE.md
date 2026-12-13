@@ -1,6 +1,6 @@
 # Marque blanche
 
-Version 1.8.0. Le module de marque blanche change l'apparence et l'identité de tout le produit, de la page de connexion jusqu'à l'écran de démarrage de l'appliance, sans reconstruire les paquets.
+Version 1.9.0. Le module de marque blanche change l'apparence et l'identité de tout le produit, de la page de connexion jusqu'à l'écran de démarrage de l'appliance, sans reconstruire les paquets.
 
 ## 1. Vue d'ensemble
 
@@ -120,6 +120,24 @@ Les composants open source étant gratuits, la valeur facturée repose sur le se
 - Polices déposées dans la console : n'utilisez que des polices dont vous détenez la licence de diffusion web.
 - Faites valider ce montage par un conseil en propriété intellectuelle avant la première vente.
 
-## 9. Nom commercial
+## 9. Cyber Resilience Act : le revendeur devient fabricant
+
+Un revendeur qui met le produit sur le marché de l'Union sous son propre nom ou sa propre marque en devient le **fabricant**, avec toutes les obligations correspondantes (règlement (UE) 2024/2847, art. 21) :
+- évaluation de la conformité de classe II ;
+- gestion des vulnérabilités ;
+- signalement de l'art. 14.
+
+Voir [CRA.md](CRA.md). La charte porte les informations qu'il doit fournir. La console les publie dans `/.well-known/security.txt`, `/security/policy` et `/api/product/lifecycle` :
+
+| Champ | Contenu |
+|---|---|
+| `legal_name`, `address`, `website` | fabricant (annexe II, point 1) |
+| `security_contact` | point de contact unique pour les vulnérabilités (art. 13(17)) |
+| `support_end` | fin de la période de support, `AAAA-MM`. Peut prolonger celle de l'éditeur (décembre 2031), jamais la raccourcir. |
+| `eu_contact` | mandataire ou importateur dans l'Union |
+| `docs_url` | documentation destinée à l'utilisateur |
+| `doc_url` | déclaration UE de conformité (annexe II, point 6) |
+
+## 10. Nom commercial
 
 « Sentinel » est un terme très utilisé en cybersécurité (Microsoft Sentinel, SentinelOne). Avant de déposer ou d'exploiter **SENTINEL-AGENTIC-FIM**, faites réaliser une recherche d'antériorité de marque (INPI, EUIPO, USPTO) en classes 9 et 42. Le nom se change par la charte de base ou par un profil (sections 1 et 2).

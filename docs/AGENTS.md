@@ -59,6 +59,7 @@ sentinel-fim-agent scan           une analyse d'intégrité complète, puis sort
 sentinel-fim-agent run            premier plan (systemd)
 sentinel-fim-agent install        Windows : crée le service (démarrage auto, redémarrage sur échec) ; Linux : active l'unité
 sentinel-fim-agent uninstall      retire le service (Windows : restaure d'abord l'audit)
+sentinel-fim-agent uninstall -purge  idem, puis efface clés, état, coffre et file d'envoi (mise hors service, docs/MISE-HORS-SERVICE.md)
 sentinel-fim-agent start | stop | status
 sentinel-fim-agent audit-restore  Windows : retire uniquement les entrées d'audit ajoutées par l'agent
 sentinel-fim-agent release        lève les verrous posés par l'agent et retire les fichiers leurres (désinstallation)
@@ -126,7 +127,7 @@ Le programme auteur d'une modification n'est pas attribué : cela demanderait le
 
 **Console → Paramètres → Agents** : une politique par groupe (et une par défaut) — période de l'analyse de rattrapage, débit et taille de hachage, regroupement des rafales, fréquence de télémétrie, attribution Windows, protection contre l'arrêt, exclusions supplémentaires, **suspension planifiée** (maintenance, 72 h au plus). La politique est **signée Ed25519** par le serveur ; l'agent la vérifie avec la clé épinglée à l'enrôlement et rejette toute politique non signée (alerte d'altération). Toute réduction de la surveillance (protection levée, audit désactivé, suspension, exclusions ajoutées, analyse espacée) passe par le **principe des quatre yeux** dès que deux administrateurs existent.
 
-**Parc → hôte → Agent** : télémétrie (version, empreinte du binaire, mode d'attribution, fichiers suivis, file et tampon, mémoire, dernière analyse) et **commandes à distance signées**, à usage unique, expirant après 24 h, avec compte rendu : analyse complète, diagnostic, redémarrage, **mise à jour** (binaire publié dans `dist/`, empreinte SHA-256 dans la commande signée, remplacement atomique, l'ancien binaire est conservé en `.old`), levée de la protection contre l'arrêt, retrait de l'audit Windows. Les commandes de groupe (analyse, mise à jour) sont disponibles depuis l'éditeur de politique.
+**Parc → hôte → Agent** : télémétrie (version, empreinte du binaire, mode d'attribution, fichiers suivis, file et tampon, mémoire, dernière analyse) et **commandes à distance signées**, à usage unique, expirant après 24 h, avec compte rendu : analyse complète, diagnostic, redémarrage, **mise à jour** (option « correctifs de sécurité uniquement » : seuls les agents de la même ligne x.y sont mis à jour ; binaire publié dans `dist/`, empreinte SHA-256 dans la commande signée, remplacement atomique, l'ancien binaire est conservé en `.old`), levée de la protection contre l'arrêt, retrait de l'audit Windows. Les commandes de groupe (analyse, mise à jour) sont disponibles depuis l'éditeur de politique.
 
 Alertes émises par la plateforme : **arrêt du service** de l'agent (hors fenêtre de maintenance), **altération de l'état local** ou politique non signée (critique), agent silencieux (contrôle de santé).
 

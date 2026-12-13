@@ -91,6 +91,14 @@ type Brand struct {
 	OSWelcome   string `json:"os_welcome,omitempty"`
 	PromptLabel string `json:"prompt_label,omitempty"`
 
+	// Cyber Resilience Act (Reg. (EU) 2024/2847): whoever places the product on
+	// the market under this name is its manufacturer (art. 21) — see cra.go
+	SecurityContact string `json:"security_contact,omitempty"` // single point of contact for vulnerabilities (art. 13(17))
+	SupportEnd      string `json:"support_end,omitempty"`      // YYYY-MM, can only extend the built-in period
+	EUContact       string `json:"eu_contact,omitempty"`       // authorised representative or importer in the Union
+	DocsURL         string `json:"docs_url,omitempty"`         // user documentation (Annex II)
+	DoCURL          string `json:"doc_url,omitempty"`          // EU declaration of conformity (Annex II (6))
+
 	// fields the reseller's file forbids changing from the console
 	Locked []string `json:"locked,omitempty"`
 
@@ -100,7 +108,7 @@ type Brand struct {
 //go:embed brand.default.json
 var defaultBrandJSON []byte
 
-var Version = "1.8.0"
+var Version = "1.9.0"
 
 // LoadBrand reads the base brand: built-in defaults, then the reseller's file.
 func LoadBrand(path string) Brand {

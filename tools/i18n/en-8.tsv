@@ -330,3 +330,8 @@ malveillante(s)	malicious
 Mandant (MSSP) : groupes d'hôtes visibles, séparés par des virgules (vide : tous)	Tenant (MSSP): visible host groups, comma-separated (empty: all)
 Un compte de mandant ne voit que les alertes, événements et hôtes de ses groupes ; toute autre fonction lui est refusée. Rôle administrateur exclu.	A tenant account sees only the alerts, events and hosts of its groups; every other function is refused. Administrator role excluded.
 mandant :	tenant:
+Correctifs de sécurité uniquement	Security fixes only
+Même ligne x.y uniquement : correctifs de sécurité, aucune nouvelle fonction (CRA, annexe I, partie II, point 2)	Same x.y line only: security fixes, no new functionality (CRA, Annex I, Part II, point 2)
+Période de support (règlement (UE) 2024/2847) : correctifs de sécurité gratuits jusqu'à cette date	Support period (Regulation (EU) 2024/2847): free security fixes until this date
+agent(s) sur une autre ligne x.y écarté(s).	agent(s) on another x.y line left out.
+support terminé	support ended

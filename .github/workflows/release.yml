@@ -30,9 +30,15 @@ jobs:
         run: |
           make bundle
           cp build/agents/* dist/ 2>/dev/null || true
-          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi 2>/dev/null > SHA256SUMS) || true
           ls -la dist
           bash tools/check_package_layout.sh dist/sentinel-fim-agent-linux-amd64.tar.gz
+      - name: Nomenclature logicielle CycloneDX des binaires livrés (CRA, annexe I, partie II, point 1)
+        run: |
+          V=$(grep -oP 'Version = "\K[^"]+' server/internal/saf/brand.go)
+          mkdir -p /tmp/sbom && for t in dist/sentinel-agentic-fim-server-*.tar.gz; do tar -C /tmp/sbom -xzf "$t"; done
+          BINS=$(find /tmp/sbom -path '*/bin/*' -type f; ls build/agents/sentinel-fim-agent-bin-* 2>/dev/null)
+          (cd server && SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) go run ./tools/sbom -version "$V" -o "../dist/sentinel-agentic-fim-$V.cdx.json" $BINS)
+          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
       - name: Signature Authenticode des binaires Windows (si le certificat est fourni)
         if: env.SIGN_PFX_B64 != ''
         env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
@@ -43,11 +49,11 @@ jobs:
             osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SAF_SIGN_PASS" -h sha256 -ts http://timestamp.digicert.com -n "SENTINEL-AGENTIC-FIM" -in "$f" -out "$f.signed" && mv "$f.signed" "$f"
           done
           rm -f /tmp/sign.pfx
-          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi 2>/dev/null > SHA256SUMS) || true
+          (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
       - name: Provenance SLSA des paquets (attestation signée Sigstore)
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: "dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi, dist/*.zip, dist/sentinel-fim-agent-bin-*"
+          subject-path: "dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi, dist/*.zip, dist/sentinel-fim-agent-bin-*, dist/*.cdx.json"
       - name: Signature Sigstore sans clé des empreintes (SHA256SUMS)
         uses: sigstore/cosign-installer@v3
       - name: cosign sign-blob

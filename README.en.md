@@ -61,7 +61,7 @@ SENTINEL-AGENTIC-FIM is a file integrity monitoring (FIM) and configuration inte
 </tr>
 </table>
 
-Bank prerequisites: **10,000 agents** per server measured with zero errors ([doc](docs/PERFORMANCE.md)), isolated **tenants** for MSSPs ([doc](docs/MANDANTS.md)), releases signed with **Sigstore and SLSA** ([doc](docs/SIGNATURE-LIVRAISONS.md)), continuous security scans (govulncheck, staticcheck, OWASP ZAP), **CSPN** security target prepared ([doc](docs/cspn/CIBLE-DE-SECURITE.md)).
+Bank prerequisites: **10,000 agents** per server measured with zero errors ([doc](docs/PERFORMANCE.md)), isolated **tenants** for MSSPs ([doc](docs/MANDANTS.md)), releases signed with **Sigstore and SLSA** ([doc](docs/SIGNATURE-LIVRAISONS.md)), continuous security scans (govulncheck, staticcheck, OWASP ZAP), **CSPN** security target prepared ([doc](docs/cspn/CIBLE-DE-SECURITE.md)), and **Cyber Resilience Act** readiness: support until December 2031, CycloneDX SBOM, CSAF advisories, security.txt, security-only updates, secure decommissioning ([gap analysis](docs/CRA.md)).
 
 ## Quick start
 

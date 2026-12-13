@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases"><img src="https://img.shields.io/badge/version-1.8.0-22d3ee" alt="version 1.8.0"></a>
+  <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases"><img src="https://img.shields.io/badge/version-1.9.0-22d3ee" alt="version 1.9.0"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-native.yml/badge.svg?branch=recette" alt="e2e-native"></a>
   <a href="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-appliance.yml"><img src="https://github.com/optimiumnexusllc/sentinel-agentic-fim/actions/workflows/e2e-appliance.yml/badge.svg?branch=recette" alt="e2e-appliance"></a>
@@ -128,7 +128,7 @@ Les solutions du cadran Gartner savent détecter qu'un fichier a changé. SENTIN
 </tr>
 </table>
 
-**Et les prérequis d'une banque** : tenue à **10 000 agents** par serveur mesurée (0 erreur, [détails](docs/PERFORMANCE.md)), **mandants** cloisonnés pour un MSSP ([détails](docs/MANDANTS.md)), livraisons signées **Sigstore et SLSA** ([détails](docs/SIGNATURE-LIVRAISONS.md)), analyses de sécurité continues (govulncheck, staticcheck, OWASP ZAP) et **dossier CSPN** préparé ([cible de sécurité](docs/cspn/CIBLE-DE-SECURITE.md)).
+**Et les prérequis d'une banque** : tenue à **10 000 agents** par serveur mesurée (0 erreur, [détails](docs/PERFORMANCE.md)), **mandants** cloisonnés pour un MSSP ([détails](docs/MANDANTS.md)), livraisons signées **Sigstore et SLSA** ([détails](docs/SIGNATURE-LIVRAISONS.md)), analyses de sécurité continues (govulncheck, staticcheck, OWASP ZAP), **dossier CSPN** préparé ([cible de sécurité](docs/cspn/CIBLE-DE-SECURITE.md)) et **Cyber Resilience Act** : support jusqu'en décembre 2031, SBOM CycloneDX, avis CSAF, security.txt, correctifs de sécurité séparés, mise hors service sécurisée ([analyse d'écart](docs/CRA.md)).
 
 ---
 
@@ -378,6 +378,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | [Serveur MCP](docs/MCP.md) | SOC, IA | outils, jetons, pont stdio |
 | [Mandants](docs/MANDANTS.md) · [Performance](docs/PERFORMANCE.md) | MSSP, architectes | cloisonnement ; 10 000 agents |
 | [Signature des livraisons](docs/SIGNATURE-LIVRAISONS.md) · [Dossier CSPN](docs/cspn/CIBLE-DE-SECURITE.md) | RSSI, achats | Sigstore, SLSA, Authenticode ; cible de sécurité |
+| [Cyber Resilience Act](docs/CRA.md) · [Mise hors service](docs/MISE-HORS-SERVICE.md) | RSSI, juridique, achats | classe II, analyse d'écart de l'annexe I, art. 14 ; effacement des données |
 | [IA on-premise](docs/IA.md) | RSSI, SOC | modèles, garde-fous, pseudonymisation, dimensionnement |
 | [Conformité](docs/CONFORMITE.md) | conformité, audit | PCI DSS, DORA, ISO 27001, SWIFT ; comparatif du marché |
 | [Marque blanche](docs/MARQUE-BLANCHE.md) | revendeur, banque | profils, packs signés, système, obligations de licence |
@@ -419,8 +420,8 @@ sudo ./deploy.sh --public-host fim.banque.local --env-label PRODUCTION \
 **Réseau isolé** : un seul paquet contient le serveur, la console et **tous les agents** (Linux deb, rpm, tar.gz ; Windows zip, MSI). Il fonctionne hors ligne.
 
 ```bash
-tar -xzf sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
-cd sentinel-agentic-fim-server-1.8.0-linux-amd64
+tar -xzf sentinel-agentic-fim-server-1.9.0-linux-amd64.tar.gz
+cd sentinel-agentic-fim-server-1.9.0-linux-amd64
 sudo ./install.sh --public-host fim.banque.local --open-firewall     # ou : sudo ./deploy.sh --bundle <paquet>
 ```
 

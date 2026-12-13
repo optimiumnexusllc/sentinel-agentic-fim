@@ -64,9 +64,17 @@ func main() {
 	replToken := flag.String("repl-token-file", env("SAF_REPL_TOKEN_FILE", ""), "jeton de réplication (jeton:empreinte de l'autorité)")
 	peer := flag.String("peer", env("SAF_PEER", ""), "URL de l'autre serveur (haute disponibilité : refus de démarrer en principal s'il l'est déjà)")
 	version := flag.Bool("version", false, "afficher la version")
+	decommission := flag.Bool("decommission", false, "mise hors service : effacer définitivement données, clés et réglages (serveur arrêté ; voir docs/MISE-HORS-SERVICE.md)")
+	confirm := flag.String("confirm", "", "avec -decommission : chemin du répertoire de données, répété pour confirmer")
 	flag.Parse()
 	if *version {
 		println(saf.Version)
+		return
+	}
+	if *decommission {
+		if err := saf.Decommission(cfg.DataDir, *confirm, os.Stdout); err != nil {
+			log.Fatalf("mise hors service : %v", err)
+		}
 		return
 	}
 

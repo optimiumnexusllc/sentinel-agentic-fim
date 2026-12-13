@@ -8,7 +8,7 @@ body:
       value: "Pour une **faille de sécurité**, n'ouvrez pas de ticket : voir SECURITY.md."
   - type: input
     id: version
-    attributes: { label: Version, placeholder: "1.8.0 (sentinel-fim-server -version)" }
+    attributes: { label: Version, placeholder: "1.9.0 (sentinel-fim-server -version)" }
     validations: { required: true }
   - type: dropdown
     id: composant

@@ -565,6 +565,9 @@ func (wl *whiteLabel) validate(b *Brand) brandCheck {
 	if b.SupportMail != "" && !regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`).MatchString(b.SupportMail) {
 		e("adresse d'assistance invalide")
 	}
+	if msg := validateCRABrand(*b); msg != "" {
+		e("%s", msg)
+	}
 	for _, col := range []struct{ v, n string }{{b.Primary, "couleur principale"}, {b.Secondary, "couleur secondaire"}, {b.Danger, "couleur critique"},
 		{b.Success, "couleur succès"}, {b.Warning, "couleur avertissement"}, {b.Info, "couleur information"}, {b.Background, "fond"}, {b.Surface, "panneaux"}, {b.ClassificationColor, "couleur de classification"}} {
 		if col.v != "" && !hexColorRe.MatchString(col.v) {
@@ -665,11 +668,18 @@ type publicBrand struct {
 	Profile  string            `json:"profile"`
 	Rev      int               `json:"rev"`
 	AssetURL map[string]string `json:"asset_urls"`
+	// support period (CRA art. 13(19)): shown in the console footer
+	SupportEndLabel string `json:"support_end_label"`
+	SupportEnded    bool   `json:"support_ended"`
+	SupportSoon     bool   `json:"support_soon"` // less than 180 days left
 }
 
 func (a *App) publicBrand(r *http.Request) publicBrand {
 	b, id := a.brandFor(r)
 	pb := publicBrand{Brand: b, Profile: id, AssetURL: map[string]string{}}
+	_, end := supportEnd(b)
+	pb.SupportEndLabel, pb.SupportEnded = monthLabel(end), time.Now().After(end)
+	pb.SupportSoon = !pb.SupportEnded && time.Until(end) < 180*24*time.Hour
 	pb.Locked = nil
 	if id != "" {
 		a.wl.mu.RLock()

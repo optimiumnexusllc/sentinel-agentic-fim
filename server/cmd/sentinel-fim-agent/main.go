@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/agent"
+	"github.com/optimiumnexusllc/sentinel-agentic-fim/server/internal/wipe"
 )
 
 func defaultConfig() string {
@@ -38,7 +39,7 @@ func defaultConfig() string {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|status|install|uninstall|start|stop|audit-restore|release|version [-config fichier]\n", agent.Version)
+	fmt.Fprintf(os.Stderr, "SENTINEL-AGENTIC-FIM agent %s\nusage : sentinel-fim-agent run|service|selftest|scan|status|install|uninstall [-purge]|start|stop|audit-restore|release|version [-config fichier]\n", agent.Version)
 	os.Exit(2)
 }
 
@@ -49,6 +50,7 @@ func main() {
 	cmd := os.Args[1]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", defaultConfig(), "configuration de l'agent")
+	purge := fs.Bool("purge", false, "avec uninstall : effacer aussi clés, état, coffre de versions et file d'envoi (mise hors service)")
 	fs.Parse(os.Args[2:])
 	if cmd == "version" || cmd == "-version" || cmd == "--version" {
 		fmt.Printf("sentinel-fim-agent %s %s/%s\n", agent.Version, runtime.GOOS, runtime.GOARCH)
@@ -73,6 +75,25 @@ func main() {
 			}
 		}
 		must(agent.ServiceUninstall(), "service désinstallé (protections levées, audit Windows restauré)")
+		if *purge && cfg != nil {
+			// CRA Annex I Part I (2)(m): nothing of the agent stays on the host
+			n := 0
+			for _, f := range []string{cfg.SecretFile, cfg.CAFile, cfg.LogFile} {
+				if f != "" {
+					if _, err := wipe.Shred(f); err == nil {
+						n++
+					}
+				}
+			}
+			rep := wipe.Tree(cfg.DataDir, true)
+			if _, err := wipe.Shred(*cfgPath); err == nil {
+				n++
+			}
+			fmt.Printf("données effacées : %d fichier(s) écrasé(s) puis supprimé(s), %d octets\n", rep.Shredded+n, rep.Bytes)
+			for _, e := range rep.Errors {
+				fmt.Fprintf(os.Stderr, "attention : %s\n", e)
+			}
+		}
 		return
 	case "start":
 		must(agent.ServiceStart(), "service démarré")

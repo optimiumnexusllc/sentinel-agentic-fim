@@ -15,7 +15,7 @@
 #     git clone https://github.com/optimiumnexusllc/sentinel-agentic-fim.git && cd sentinel-agentic-fim
 #     sudo ./deploy.sh --public-host fim.banque.local
 #   Dépôt privé : GITHUB_TOKEN=<jeton en lecture> (variable d'environnement, jamais en argument)
-#   Hors ligne  : sudo ./deploy.sh --bundle sentinel-agentic-fim-server-1.8.0-linux-amd64.tar.gz
+#   Hors ligne  : sudo ./deploy.sh --bundle sentinel-agentic-fim-server-1.9.0-linux-amd64.tar.gz
 #
 # Source (défaut : clone courant s'il existe, sinon la publication si elle existe, sinon git clone) :
 #   --from source|release|bundle   --repo URL   --ref BRANCHE|ÉTIQUETTE|COMMIT   --dir DOSSIER

@@ -6,6 +6,7 @@
   "vendor": "Optimium Nexus LLC",
   "support_url": "https://github.com/optimiumnexusllc",
   "support_mail": "support@example.com",
+  "security_contact": "contact@optimiumnexusllc.com",
   "agent_name": "sentinel-fim-agent",
   "primary": "#22d3ee",
   "secondary": "#a78bfa",

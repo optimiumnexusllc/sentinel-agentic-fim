@@ -5,6 +5,15 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ## [Non publié]
 
 ### Ajouté
+- **Cyber Resilience Act (règlement (UE) 2024/2847)** ([analyse d'écart et position](docs/CRA.md)). Produit important de classe II (HIDS/HIPS). Écarts de l'annexe I corrigés dans le produit :
+  - période de support jusqu'en décembre 2031, affichée dans la console ; un revendeur peut la prolonger, jamais la raccourcir ;
+  - informations destinées à l'utilisateur (annexe II) sous `/api/product/lifecycle` ;
+  - `/.well-known/security.txt` (RFC 9116) et politique de divulgation coordonnée sous `/security/policy` : délais, coordination CSIRT, signalement de l'art. 14, sphère de sécurité ;
+  - avis de sécurité CSAF 2.0 (`/security/advisories/`, métadonnées de fournisseur). Premier avis : SAF-2026-001 ;
+  - nomenclature logicielle CycloneDX 1.5 de tous les binaires livrés, publiée, signée et attestée avec chaque version. Celle du serveur en marche est servie sous `/api/product/sbom` ;
+  - mises à jour d'agents « correctifs de sécurité uniquement », refusées hors de la ligne x.y ;
+  - mise hors service sécurisée ([procédure](docs/MISE-HORS-SERVICE.md)) : `sentinel-fim-server -decommission` et `sentinel-fim-agent uninstall -purge` écrasent les secrets, puis effacent toutes les données ;
+  - nouveaux champs de charte : `security_contact`, `support_end`, `eu_contact`, `docs_url`, `doc_url`.
 - **Dossier CSPN** ([cible de sécurité](docs/cspn/CIBLE-DE-SECURITE.md)) : périmètre, hypothèses, biens, menaces et fonctions de sécurité, avec leurs preuves de test. Évaluation par un CESTI agréé à engager par l'éditeur.
 - **Chaîne de signature des livraisons** ([détails](docs/SIGNATURE-LIVRAISONS.md)) : `SHA256SUMS` est signé par Sigstore sans clé, avec l'identité du workflow et une inscription au journal Rekor. Chaque paquet porte une attestation de provenance SLSA. Les MSI et EXE reçoivent une signature Authenticode quand le certificat est fourni.
 - **Mandants (MSSP)** ([détails](docs/MANDANTS.md)) : un compte limité à des groupes d'hôtes ne voit que leurs alertes, événements et hôtes. Toute autre fonction lui est refusée par défaut, et un objet d'un autre mandant répond 404. Un test vérifie chaque route de l'API.

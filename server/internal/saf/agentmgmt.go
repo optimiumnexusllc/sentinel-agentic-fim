@@ -364,6 +364,9 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 		Kind  string   `json:"kind"`
 		Hosts []string `json:"hosts"`
 		Group string   `json:"group"`
+		// upgrade only within the same minor line (x.y.Z): security and
+		// corrections, no new functionality (CRA Annex I Part II (2))
+		SecurityOnly bool `json:"security_only"`
 	}
 	if readJSON(r, &req) != nil {
 		bad(w, "requête invalide")
@@ -392,12 +395,19 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 			bad(w, err.Error())
 			return
 		}
+		if req.SecurityOnly {
+			args["channel"] = "security"
+		}
 	}
 	now := time.Now()
-	n := 0
+	n, skipped := 0, 0
 	a.Store.mu.Lock()
 	for _, h := range a.Store.Hosts {
 		if h.AgentKind != "native" || (len(req.Hosts) > 0 && !contains(req.Hosts, h.ID)) || (req.Group != "" && h.Group != req.Group) || (len(req.Hosts) == 0 && req.Group == "") {
+			continue
+		}
+		if req.Kind == "upgrade" && req.SecurityOnly && !securityOnlyEligible(h.AgentVersion, args["version"]) {
+			skipped++ // another minor line: a functional upgrade, not a security update
 			continue
 		}
 		h.AgentCommands = append(h.AgentCommands, AgentCommand{ID: newID("cmd"), Kind: req.Kind, Args: args, Issued: now.Unix(), Expires: now.Add(24 * time.Hour).Unix(), By: actor(r), Status: "pending"})
@@ -406,11 +416,19 @@ func (a *App) apiAgentCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Store.mu.Unlock()
 	if n == 0 {
+		if skipped > 0 {
+			bad(w, fmt.Sprintf("mise à jour de sécurité impossible : la version publiée %s n'est pas sur la même ligne x.y que les %d agent(s) ciblé(s) (mise à jour fonctionnelle)", args["version"], skipped))
+			return
+		}
 		bad(w, "aucun agent natif ciblé")
 		return
 	}
-	a.Audit(actor(r), clientIP(r), "agent.command."+req.Kind, nz(req.Group, strings.Join(req.Hosts, ",")), fmt.Sprintf("%d agent(s)", n))
-	writeJSON(w, 200, map[string]any{"queued": n})
+	detail := fmt.Sprintf("%d agent(s)", n)
+	if req.SecurityOnly {
+		detail += fmt.Sprintf(", sécurité uniquement (%d hors ligne x.y écarté(s))", skipped)
+	}
+	a.Audit(actor(r), clientIP(r), "agent.command."+req.Kind, nz(req.Group, strings.Join(req.Hosts, ",")), detail)
+	writeJSON(w, 200, map[string]any{"queued": n, "skipped": skipped})
 }
 
 func (a *App) apiAgentFleet(w http.ResponseWriter, r *http.Request) {

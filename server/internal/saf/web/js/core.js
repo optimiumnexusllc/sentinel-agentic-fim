@@ -328,7 +328,7 @@ SAF.renderShell = function () {
   $("#root").innerHTML = `<div class="app" id="app">
     <aside class="side"><div class="logo">${b.asset_urls?.logo_wide ? `<img class="brand-wide" src="${esc(b.asset_urls.logo_wide)}" alt="${esc(b.name)}">` : `${SAF.logo()}<div class="wm">${esc(b.short)}${b.suffix ? `<small>${esc(b.suffix)}</small>` : ""}</div>`}</div>
       <nav class="nav">${nav}</nav>
-      <div class="side-foot"><button class="icon-btn" id="collapse" title="Réduire le menu">${SAF.icon.menu}</button><span class="lbl hint">${b.footer ? esc(b.footer) + " · " : ""}${b.hide_version ? "" : "v" + esc(b.version)}</span></div></aside>
+      <div class="side-foot"><button class="icon-btn" id="collapse" title="Réduire le menu">${SAF.icon.menu}</button><span class="lbl hint">${b.footer ? esc(b.footer) + " · " : ""}${b.hide_version ? "" : "v" + esc(b.version)}${b.support_end_label ? ` · <a href="/security/policy" target="_blank" rel="noopener" class="${b.support_ended || b.support_soon ? "crit" : ""}" title="Période de support (règlement (UE) 2024/2847) : correctifs de sécurité gratuits jusqu'à cette date">${b.support_ended ? "support terminé" : "support " + esc(b.support_end_label)}</a>` : ""}</span></div></aside>
     <main class="main"><header class="top"><div><h1 id="ptitle"></h1><div class="crumb" id="pcrumb"></div></div>
       <div class="search" id="open-palette">${SAF.icon.search}<span>Rechercher un hôte, une alerte, une page…</span><kbd>Ctrl K</kbd></div>
       ${b.classification ? `<div class="classif" title="Classification">${esc(b.classification)}</div>` : ""}
