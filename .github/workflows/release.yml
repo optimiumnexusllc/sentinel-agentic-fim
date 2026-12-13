@@ -36,7 +36,7 @@ jobs:
         run: |
           V=$(grep -oP 'Version = "\K[^"]+' server/internal/saf/brand.go)
           mkdir -p /tmp/sbom && for t in dist/sentinel-agentic-fim-server-*.tar.gz; do tar -C /tmp/sbom -xzf "$t"; done
-          BINS=$(find /tmp/sbom -path '*/bin/*' -type f; ls build/agents/sentinel-fim-agent-bin-* 2>/dev/null)
+          BINS=$(find /tmp/sbom -path '*/bin/*' -type f; ls "$PWD"/build/agents/sentinel-fim-agent-bin-* 2>/dev/null)
           (cd server && SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) go run ./tools/sbom -version "$V" -o "../dist/sentinel-agentic-fim-$V.cdx.json" $BINS)
           (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
       - name: Signature Authenticode des binaires Windows (si le certificat est fourni)
