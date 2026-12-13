@@ -42,7 +42,7 @@ Les vulnérabilités corrigées sont publiées au format **CSAF 2.0**, dans [ser
 - **x.y.Z** : correctifs de sécurité et corrections uniquement, sans nouvelle fonction. La console propose « Correctifs de sécurité uniquement » pour mettre à jour les agents sans changer de ligne x.y.
 - **x.Y.0** : évolutions.
 - Correctifs gratuits. Chaque mise à jour de sécurité reste téléchargeable 10 ans après sa publication.
-- Nomenclature logicielle (CycloneDX) publiée avec chaque version. Celle du serveur en marche est servie sous `/api/product/sbom`.
+- Nomenclature logicielle (CycloneDX) publiée avec chaque version. Celle du serveur en marche est servie aux utilisateurs authentifiés sous `/api/product/sbom`.
 
 | Version | Correctifs de sécurité |
 |---|---|

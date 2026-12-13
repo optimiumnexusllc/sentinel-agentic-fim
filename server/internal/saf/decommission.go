@@ -25,8 +25,8 @@ func Decommission(dataDir, confirm string, out io.Writer) error {
 	if c, _ := filepath.Abs(confirm); confirm == "" || c != abs {
 		return fmt.Errorf("confirmation absente : répétez le chemin du répertoire de données (-confirm %s)", abs)
 	}
-	if abs == "/" || abs == filepath.Dir(abs) {
-		return fmt.Errorf("répertoire refusé : %s", abs)
+	if err := wipe.SafeRoot(abs); err != nil {
+		return err
 	}
 	st, err := os.Stat(abs)
 	if err != nil || !st.IsDir() {

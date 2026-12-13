@@ -11,6 +11,7 @@ package wipe
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -43,7 +44,10 @@ func IsSecret(path string) bool {
 
 // Shred overwrites a regular file with random bytes, syncs it, then deletes it.
 func Shred(path string) (int64, error) {
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+		return 0, os.Remove(path) // link, socket, device: removed, never written through
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|oNoFollow, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -96,4 +100,20 @@ func Tree(dir string, all bool) Report {
 		r.Errors = append(r.Errors, err.Error())
 	}
 	return r
+}
+
+// SafeRoot refuses to wipe a directory that is a file-system root or a
+// shallow system directory (a misconfigured data_dir such as /var or C:\).
+func SafeRoot(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	abs = filepath.Clean(abs)
+	vol := filepath.VolumeName(abs)
+	rest := strings.Trim(strings.TrimPrefix(abs, vol), `\/`)
+	if rest == "" || !strings.ContainsAny(rest, `\/`) {
+		return fmt.Errorf("répertoire refusé pour l'effacement : %s (racine ou répertoire système)", abs)
+	}
+	return nil
 }

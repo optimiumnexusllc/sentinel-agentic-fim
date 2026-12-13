@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,12 @@ func toolResult(t *testing.T, out map[string]any) (map[string]any, bool) {
 		t.Fatalf("réponse sans résultat : %v", out)
 	}
 	content := res["content"].([]any)[0].(map[string]any)["text"].(string)
+	if res["isError"] != true {
+		if !strings.HasPrefix(content, mcpDataNotice) {
+			t.Fatalf("résultat sans avertissement de données non fiables : %.80s", content)
+		}
+		content = strings.TrimPrefix(content, mcpDataNotice)
+	}
 	var m map[string]any
 	json.Unmarshal([]byte(content), &m)
 	return m, res["isError"] == true
@@ -133,5 +140,21 @@ func TestMCPServer(t *testing.T) {
 	a.apiMCPTokenRevoke(httptest.NewRecorder(), rv)
 	if code, _ := mcpPost(a, ro, `{"jsonrpc":"2.0","id":1,"method":"ping"}`); code != 401 {
 		t.Fatal("jeton révoqué accepté")
+	}
+}
+
+func TestMCPBatchLimit(t *testing.T) {
+	a := newTestApp(t)
+	tok := mcpToken(t, a, "auditor")
+	var reqs []string
+	for i := 0; i <= mcpMaxBatch; i++ {
+		reqs = append(reqs, `{"jsonrpc":"2.0","id":`+strconv.Itoa(i)+`,"method":"tools/list"}`)
+	}
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader("["+strings.Join(reqs, ",")+"]"))
+	r.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, r)
+	if w.Code != 400 {
+		t.Fatalf("lot de %d requêtes accepté : %d", len(reqs), w.Code)
 	}
 }

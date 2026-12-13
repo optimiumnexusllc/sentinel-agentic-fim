@@ -51,7 +51,7 @@ Niveaux : **conforme**, **largement conforme**, **partiel**. La colonne « Écar
 
 | Contrôle | Niveau | Mesure en 1.9.0 |
 |---|---|---|
-| II.1 Identifier et documenter, SBOM | partiel → **conforme** | SBOM CycloneDX 1.5 de tous les binaires livrés, publiée avec chaque version, hachée, signée Sigstore et attestée SLSA. Celle du serveur en marche est servie sous `/api/product/sbom`. |
+| II.1 Identifier et documenter, SBOM | partiel → **conforme** | SBOM CycloneDX 1.5 de tous les binaires livrés, publiée avec chaque version, hachée, signée Sigstore et attestée SLSA. Celle du serveur en marche est servie aux utilisateurs authentifiés sous `/api/product/sbom`. |
 | II.2 Corriger sans délai, mises à jour de sécurité séparées | partiel → **largement** | Versions x.y.Z réservées aux correctifs. Mise à jour d'agents « sécurité uniquement » : refusée hors de la ligne x.y. |
 | II.3 Tests de sécurité réguliers | largement | Restent : test d'intrusion indépendant et campagne de fuzzing |
 | II.4 Divulgation publique des vulnérabilités corrigées | partiel → **conforme** | Avis CSAF 2.0 (`/security/advisories/`), métadonnées de fournisseur CSAF. Premier avis : SAF-2026-001. |
@@ -83,7 +83,7 @@ La revue contradictoire signale trois limites :
 | Mises à jour disponibles 10 ans (art. 13(9)) | Publications GitHub conservées ; engagement écrit dans la politique |
 | Point de contact unique (art. 13(17)) | `security_contact` de la charte, repris par security.txt, la politique CVD et les avis |
 | Informations destinées à l'utilisateur (annexe II) | `GET /api/product/lifecycle` : fabricant, contact, usage prévu, risques prévisibles, support, mises à jour, SBOM, mise en service et mise hors service sûres, déclaration UE de conformité (`doc_url`) |
-| SBOM (annexe I, II.1) | Release : `sentinel-agentic-fim-<version>.cdx.json`. Serveur : `GET /api/product/sbom`. |
+| SBOM (annexe I, II.1) | Release : `sentinel-agentic-fim-<version>.cdx.json`. Serveur : `GET /api/product/sbom` (utilisateurs authentifiés). |
 | Avis de sécurité (annexe I, II.4) | `GET /security/advisories/`, `/.well-known/csaf/provider-metadata.json` |
 | Politique CVD (annexe I, II.5) | `GET /security/policy`, [SECURITY.md](../SECURITY.md) |
 | Mises à jour de sécurité séparées (annexe I, II.2) | Bouton « Correctifs de sécurité uniquement » (Paramètres → Agents) ; API `security_only` |

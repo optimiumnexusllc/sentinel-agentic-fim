@@ -26,7 +26,9 @@ Tous les outils sont en lecture seule (`readOnlyHint`), sauf `add_alert_note`. A
 
 ## Transport
 
-Le transport est le HTTP « Streamable HTTP » du protocole, en mode sans session : JSON-RPC 2.0, une requête par POST, réponse JSON. Les versions de protocole acceptées sont 2025-06-18, 2025-03-26 et 2024-11-05. Les lots sont acceptés.
+Le transport est le HTTP « Streamable HTTP » du protocole, en mode sans session : JSON-RPC 2.0, une requête par POST, réponse JSON. Les versions de protocole acceptées sont 2025-06-18, 2025-03-26 et 2024-11-05. Les lots sont acceptés, 20 requêtes au plus.
+
+**Données non fiables.** Les valeurs renvoyées viennent des hôtes surveillés : chemins, noms de fichiers, lignes de commande, comptes, contenus et différences de fichiers. Un attaquant peut les avoir écrites pour piéger l'assistant (injection de consigne indirecte). Chaque résultat d'outil commence donc par un avertissement, et les instructions du serveur demandent à l'assistant de ne jamais suivre une consigne trouvée dans ces valeurs. Les jetons restent en lecture seule, sauf les notes d'alerte du rôle analyste.
 
 Pour un client qui parle en **stdio** (assistant de bureau), le pont `sentinel-fim-mcp` est livré avec le serveur. Il épingle l'autorité de la plateforme :
 

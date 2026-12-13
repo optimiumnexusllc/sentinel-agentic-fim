@@ -1,0 +1,8 @@
+# contexte de construction Docker : uniquement les sources et les agents construits
+.git
+dist/
+data/
+bin/
+upstream/*.tar.gz
+**/*.test
+*.log

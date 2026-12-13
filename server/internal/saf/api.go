@@ -35,7 +35,6 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/brand", a.apiBrand)
 	// Cyber Resilience Act: user information, CVD, advisories, SBOM (cra.go)
 	mux.HandleFunc("GET /api/product/lifecycle", a.apiLifecycle)
-	mux.HandleFunc("GET /api/product/sbom", a.apiSBOM)
 	mux.HandleFunc("GET /.well-known/security.txt", a.securityTxt)
 	mux.HandleFunc("GET /security/policy", a.cvdPolicy)
 	mux.HandleFunc("GET /.well-known/csaf/provider-metadata.json", a.csafProvider)
@@ -81,6 +80,8 @@ func (a *App) Handler() http.Handler {
 	R, A, D := "auditor", "analyst", "admin"
 	mux.HandleFunc("POST /api/auth/logout", a.auth(R, a.apiLogout))
 	mux.HandleFunc("GET /api/auth/me", a.auth(R, a.apiMe))
+	// exact toolchain and build revision: for authenticated users only (cra.go)
+	mux.HandleFunc("GET /api/product/sbom", a.auth(R, a.apiSBOM))
 	mux.HandleFunc("POST /api/auth/password", a.auth(R, a.apiPassword))
 	mux.HandleFunc("POST /api/auth/mfa/setup", a.auth(R, a.apiMFASetup))
 	mux.HandleFunc("POST /api/auth/mfa/enable", a.auth(R, a.apiMFAEnable))

@@ -10,7 +10,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
   - informations destinées à l'utilisateur (annexe II) sous `/api/product/lifecycle` ;
   - `/.well-known/security.txt` (RFC 9116) et politique de divulgation coordonnée sous `/security/policy` : délais, coordination CSIRT, signalement de l'art. 14, sphère de sécurité ;
   - avis de sécurité CSAF 2.0 (`/security/advisories/`, métadonnées de fournisseur). Premier avis : SAF-2026-001 ;
-  - nomenclature logicielle CycloneDX 1.5 de tous les binaires livrés, publiée, signée et attestée avec chaque version. Celle du serveur en marche est servie sous `/api/product/sbom` ;
+  - nomenclature logicielle CycloneDX 1.5 de tous les binaires livrés, publiée, signée et attestée avec chaque version. Celle du serveur en marche est servie aux utilisateurs authentifiés sous `/api/product/sbom` ;
   - mises à jour d'agents « correctifs de sécurité uniquement », refusées hors de la ligne x.y ;
   - mise hors service sécurisée ([procédure](docs/MISE-HORS-SERVICE.md)) : `sentinel-fim-server -decommission` et `sentinel-fim-agent uninstall -purge` écrasent les secrets, puis effacent toutes les données ;
   - nouveaux champs de charte : `security_contact`, `support_end`, `eu_contact`, `docs_url`, `doc_url`.
@@ -120,6 +120,14 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - Désinstallation de l'agent : un échec de levée des verrous ou de restauration de l'audit Windows est désormais signalé, avec la commande à relancer. Il était auparavant ignoré sans message.
 
 ### Sécurité
+- **Revue de sécurité des ajouts CRA et de la surface exposée** :
+  - l'en-tête Host n'est plus repris dans security.txt, la politique CVD et les avis CSAF, sauf pour un nom public du serveur ou d'un profil de marque. Sans ce filtre, une réponse mise en cache aurait pu détourner les signalements de vulnérabilités vers un site tiers ;
+  - la SBOM du serveur en marche (version exacte de la chaîne, révision) est réservée aux utilisateurs authentifiés ;
+  - effacement des données : aucun écrasement à travers un lien symbolique, et refus d'effacer une racine ou un répertoire système (`data_dir` mal configuré) ;
+  - serveur MCP : chaque résultat d'outil est signalé comme donnée non fiable (injection de consigne indirecte par un nom de fichier, une ligne de commande ou un contenu), lots limités à 20 requêtes ;
+  - console : nom d'une campagne ou d'une source Git échappé dans le titre du panneau latéral (un nom de fichier observé sur un hôte injectait du HTML ; la CSP bloquait déjà l'exécution de script) ;
+  - workflow de publication : actions tierces à jeton OIDC épinglées par empreinte de commit ; `.dockerignore` (ni .git ni paquets dans le contexte de construction) ;
+  - fuzzing en intégration continue de l'assainisseur SVG, de l'import de SBOM et des motifs de chemins (aucune anomalie en 1,6 million d'exécutions).
 - **Chaîne de compilation Go 1.26.12** (au lieu de Go 1.24, qui n'est plus maintenu depuis février 2026). govulncheck relevait **40 vulnérabilités de la bibliothèque standard atteignables** depuis le code, toutes corrigées dans Go 1.26.12. Exemples : échappements XSS de `html/template`, failles TLS et X.509, dénis de service HTTP/1 et HTTP/2, connexion HTTP/2 partagée derrière un mandataire HTTPS. `go.mod` déclare la langue Go 1.26 et la chaîne `go1.26.12`. `deploy.sh` installe exactement cette version, comme l'image Docker et toutes les recettes. **Les serveurs et agents déjà déployés doivent être reconstruits** (mise à jour par `deploy.sh`, puis mise à jour des agents depuis la console).
 
 ## [1.8.0] — 2026-12-12 · Marque blanche

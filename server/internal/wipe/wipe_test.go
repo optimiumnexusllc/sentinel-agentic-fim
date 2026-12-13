@@ -28,3 +28,25 @@ func TestTree(t *testing.T) {
 		t.Fatal("IsSecret")
 	}
 }
+
+func TestSafeRootAndLinks(t *testing.T) {
+	for _, d := range []string{"/", "/var", "/etc/"} {
+		if SafeRoot(d) == nil {
+			t.Errorf("%s accepté", d)
+		}
+	}
+	if err := SafeRoot("/var/lib/sentinel-fim"); err != nil {
+		t.Error(err)
+	}
+	d := t.TempDir()
+	target := filepath.Join(d, "victim")
+	os.WriteFile(target, []byte("garder"), 0o600)
+	link := filepath.Join(d, "secret.key")
+	os.Symlink(target, link)
+	if _, err := Shred(link); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "garder" {
+		t.Fatal("écrasement à travers un lien")
+	}
+}

@@ -76,6 +76,10 @@ func main() {
 		}
 		must(agent.ServiceUninstall(), "service désinstallé (protections levées, audit Windows restauré)")
 		if *purge && cfg != nil {
+			if err := wipe.SafeRoot(cfg.DataDir); err != nil {
+				fmt.Fprintln(os.Stderr, "effacement annulé :", err)
+				os.Exit(1)
+			}
 			// CRA Annex I Part I (2)(m): nothing of the agent stays on the host
 			n := 0
 			for _, f := range []string{cfg.SecretFile, cfg.CAFile, cfg.LogFile} {

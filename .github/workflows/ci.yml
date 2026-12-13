@@ -34,6 +34,12 @@ jobs:
             GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/sentinel-fim-agent/
           done
           go test -race -count=1 ./...
+      - name: Fuzzing des entrées non fiables (SVG de marque, SBOM importées, chemins surveillés)
+        working-directory: server
+        run: |
+          go test -run '^$' -fuzz '^FuzzSanitizeSVG$' -fuzztime 30s ./internal/saf
+          go test -run '^$' -fuzz '^FuzzParseSBOM$' -fuzztime 30s ./internal/saf
+          go test -run '^$' -fuzz '^FuzzPattern$' -fuzztime 30s ./internal/agent
       - name: Preuve à long terme de l'archive (SLH-DSA, horodatage RFC 3161 par openssl, vérification hors plateforme)
         run: tools/e2e/seals-tsa.sh
       - name: Console en anglais (dictionnaire à jour, couverture des textes)

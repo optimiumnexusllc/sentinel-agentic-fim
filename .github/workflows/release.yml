@@ -51,11 +51,11 @@ jobs:
           rm -f /tmp/sign.pfx
           (cd dist && sha256sum *.tar.gz *.deb *.rpm *.zip *.msi *.cdx.json 2>/dev/null > SHA256SUMS) || true
       - name: Provenance SLSA des paquets (attestation signée Sigstore)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0, épinglé (workflow à jeton OIDC)
         with:
           subject-path: "dist/*.tar.gz, dist/*.deb, dist/*.rpm, dist/*.msi, dist/*.zip, dist/sentinel-fim-agent-bin-*, dist/*.cdx.json"
       - name: Signature Sigstore sans clé des empreintes (SHA256SUMS)
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3, épinglé (workflow à jeton OIDC)
       - name: cosign sign-blob
         run: |
           cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS

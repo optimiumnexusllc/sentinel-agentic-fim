@@ -28,7 +28,7 @@
       $$("[data-view]", c).forEach((b) => b.addEventListener("click", async () => {
         const d = await SAF.get(`/api/campaigns/${b.dataset.view}`);
         const hosts = Object.values(d.hosts).sort((p, q) => p.at.localeCompare(q.at));
-        SAF.drawer(`Campagne ${d.name}`, `<div class="row mb"><span class="st ${ST[d.status][1]}">${ST[d.status][0]}</span><span class="mono muted" style="font-size:11.5px">${esc(d.sha256)}</span></div>` +
+        SAF.drawer(`Campagne ${esc(d.name)}`, `<div class="row mb"><span class="st ${ST[d.status][1]}">${ST[d.status][0]}</span><span class="mono muted" style="font-size:11.5px">${esc(d.sha256)}</span></div>` +
           SAF.table([{ h: "Hôte", f: (h) => `<b>${esc(h.hostname)}</b><div class="muted" style="font-size:12px">${esc(h.group)}</div>` },
             { h: "Chemin", f: (h) => `<span class="mono" style="font-size:12px">${esc(h.path)}</span>` },
             { h: "Programme", f: (h) => `<span class="mono" style="font-size:12px">${esc(h.process || "—")}</span>` },

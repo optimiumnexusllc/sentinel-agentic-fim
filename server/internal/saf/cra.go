@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"path"
 	"regexp"
@@ -98,17 +99,51 @@ func docsURL(b Brand) string {
 	return u
 }
 
-// origin is the public base URL of this console, as the client reached it.
+// origin is the public base URL of this console. The Host header is the
+// client's to forge: it is reflected only when it names one of the server's
+// public host names or a white-label profile host, so a cached security.txt
+// or advisory index never points vulnerability reports at a foreign site.
 func (a *App) origin(r *http.Request) string {
 	scheme := "https"
 	if a.Cfg.DevInsecure {
 		scheme = "http"
 	}
-	host := r.Host
-	if host == "" || strings.ContainsAny(host, "/\\ @") {
-		host = strings.Split(a.Cfg.PublicHost, ",")[0]
+	if a.knownHost(r.Host) {
+		return scheme + "://" + r.Host
+	}
+	host := strings.TrimSpace(strings.Split(a.Cfg.PublicHost, ",")[0])
+	if _, port, err := net.SplitHostPort(a.Cfg.Listen); err == nil && port != "" && port != "443" {
+		host = net.JoinHostPort(host, port)
 	}
 	return scheme + "://" + host
+}
+
+func (a *App) knownHost(hostport string) bool {
+	if hostport == "" || strings.ContainsAny(hostport, "/\\ @?#") {
+		return false
+	}
+	h := hostport
+	if x, _, err := net.SplitHostPort(hostport); err == nil {
+		h = x
+	}
+	h = strings.Trim(strings.ToLower(h), "[]")
+	for _, p := range strings.Split(a.Cfg.PublicHost, ",") {
+		if strings.EqualFold(strings.Trim(strings.TrimSpace(p), "[]"), h) {
+			return true
+		}
+	}
+	if a.wl != nil {
+		a.wl.mu.RLock()
+		defer a.wl.mu.RUnlock()
+		for _, p := range a.wl.st.Profiles {
+			for _, ph := range p.Hosts {
+				if strings.EqualFold(ph, h) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Lifecycle is the user information of Annex II, with the support period.

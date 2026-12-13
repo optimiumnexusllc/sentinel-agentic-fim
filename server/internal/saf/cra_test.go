@@ -46,6 +46,20 @@ func TestSecurityTxt(t *testing.T) {
 			t.Errorf("%s absent", k)
 		}
 	}
+	// a forged Host header is never reflected (cached security.txt)
+	rq := httptest.NewRequest("GET", "/.well-known/security.txt", nil)
+	rq.Host = "evil.example"
+	fw := httptest.NewRecorder()
+	a.Handler().ServeHTTP(fw, rq)
+	if strings.Contains(fw.Body.String(), "evil.example") || !strings.Contains(fw.Body.String(), "https://localhost:8443/") {
+		t.Errorf("hôte forgé repris : %s", fw.Body)
+	}
+	rq.Host = "localhost:9443"
+	fw = httptest.NewRecorder()
+	a.Handler().ServeHTTP(fw, rq)
+	if !strings.Contains(fw.Body.String(), "https://localhost:9443/") {
+		t.Errorf("hôte public légitime ignoré : %s", fw.Body)
+	}
 	if p := get(t, a, "/security/policy"); p.Code != 200 || !strings.Contains(p.Body.String(), "24 heures") || !strings.Contains(p.Body.String(), "bonne") {
 		t.Errorf("politique CVD : %d", p.Code)
 	}
@@ -159,7 +173,10 @@ func TestCSAFAdvisories(t *testing.T) {
 // The server describes its own components (CycloneDX).
 func TestServerSBOM(t *testing.T) {
 	a := newTestApp(t)
-	w := get(t, a, "/api/product/sbom")
+	if w := get(t, a, "/api/product/sbom"); w.Code != 401 {
+		t.Fatalf("SBOM servie sans authentification : %d", w.Code)
+	}
+	w := adminCaller(t, a)("GET", "/api/product/sbom", nil)
 	if w.Code == 503 {
 		t.Skip("binaire de test sans informations de construction")
 	}
