@@ -382,7 +382,7 @@ Chaque version passe des recettes de bout en bout sur de vraies machines GitHub 
 | [IA on-premise](docs/IA.md) | RSSI, SOC | modèles, garde-fous, pseudonymisation, dimensionnement |
 | [Conformité](docs/CONFORMITE.md) | conformité, audit | PCI DSS, DORA, ISO 27001, SWIFT ; comparatif du marché |
 | [Marque blanche](docs/MARQUE-BLANCHE.md) | revendeur, banque | profils, packs signés, système, obligations de licence |
-| [**Mise en production**](docs/MISE-EN-PRODUCTION.md) | chef de projet | critères et étapes avant la production |
+| [**Mise en production**](docs/MISE-EN-PRODUCTION.md) · [Livraison 1.9.0](docs/LIVRAISON-1.9.0.md) | chef de projet, exploitation | critères et étapes avant la production ; liste de contrôle de la mise à jour, critères de retour arrière |
 | [Versions](CHANGELOG.md) · [Sécurité](SECURITY.md) | tous | journal des versions, signalement des vulnérabilités |
 
 ---
