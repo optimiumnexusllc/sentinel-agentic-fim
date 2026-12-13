@@ -246,8 +246,12 @@ const (
 	fanQOverflow      = 0x4000
 	fanEventMetaLen   = 24
 	fanotifyMetaVer   = 3
-	oLargefile        = 0x8000
 )
+
+// oLargefile: the architecture's O_LARGEFILE (0 on 64-bit, where the kernel
+// forces it). The x86 value 0x8000 is O_DIRECTORY on arm64: fanotify_init
+// rejects it with EINVAL.
+const oLargefile = syscall.O_LARGEFILE
 
 func (w *linuxWatcher) initFanotify() error {
 	fd, _, errno := syscall.Syscall(syscall.SYS_FANOTIFY_INIT, fanClassNotif|fanCloexec|fanUnlimitedQueue, uintptr(syscall.O_RDONLY|oLargefile|syscall.O_CLOEXEC), 0)

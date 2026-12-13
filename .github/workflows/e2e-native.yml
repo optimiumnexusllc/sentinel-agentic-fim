@@ -267,7 +267,12 @@ jobs:
       - name: Changement fait pendant l'arrêt de l'agent
         shell: powershell
         run: |
-          Stop-Service SentinelFimAgent
+          # une levée de protection ne vaut que pour la version de politique en
+          # cours : les étapes précédentes en ont publié d'autres, la protection
+          # du groupe est revenue (comportement voulu) ; nouvelle levée signée
+          python tools\e2e\safctl.py agent-command unprotect
+          if ($LASTEXITCODE) { throw 'Levée de protection non exécutée' }
+          Stop-Service SentinelFimAgent -ErrorAction Stop
           Add-Content C:\Windows\System32\drivers\etc\networks "`n# offline-e2e"
           Start-Service SentinelFimAgent
           python tools\e2e\safctl.py wait-event --q 'drivers\etc\networks' --source agent:scan --timeout 180

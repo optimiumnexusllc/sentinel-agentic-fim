@@ -5,3 +5,6 @@ upstream/*.tar.gz
 *.log
 .DS_Store
 /build/
+
+# binaires de test Go
+*.test

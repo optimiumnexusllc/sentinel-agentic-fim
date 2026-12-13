@@ -33,3 +33,31 @@ func TestScanRootsScope(t *testing.T) {
 		t.Fatal("répertoire local pris pour un partage réseau")
 	}
 }
+
+// A UNC pattern keeps both leading backslashes: its root is the share itself
+// (watched in real time), and files below it still match.
+func TestUNCPatternRoot(t *testing.T) {
+	p := NewPattern(`\\localhost\fimshare\%%`, "NAS", true)
+	if r := p.Root(); r != `\\localhost\fimshare` {
+		t.Fatalf("root = %q, want \\\\localhost\\fimshare", r)
+	}
+	if !p.Match(`\\LOCALHOST\FimShare\limites.conf`) || !p.Match(`\\localhost\fimshare\a\b.txt`) {
+		t.Fatal("files of the share must match")
+	}
+	if p.Match(`\\autre\fimshare\limites.conf`) || p.Match(`C:\fimshare\limites.conf`) {
+		t.Fatal("another server or a local path must not match")
+	}
+	if !p.MayContain(`\\localhost\fimshare\sous`) || p.MayContain(`\\autre\fimshare`) {
+		t.Fatal("MayContain on UNC paths")
+	}
+	q := NewPattern(`//nas01/finance/%%`, "NAS", true) // forward slashes
+	if r := q.Root(); r != `\\nas01\finance` {
+		t.Fatalf("root = %q", r)
+	}
+	if r := NewPattern(`C:\Windows\System32\%%`, "", true).Root(); r != `C:\Windows\System32` {
+		t.Fatalf("local root = %q", r)
+	}
+	if r := NewPattern(`/etc/%%`, "", false).Root(); r != "/etc" {
+		t.Fatalf("unix root = %q", r)
+	}
+}

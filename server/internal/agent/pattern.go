@@ -39,6 +39,13 @@ func splitPath(s, sep string) []string {
 	if s == "" {
 		return nil
 	}
+	// Windows UNC path: "\\server\share\..." keeps "\\server" as its first
+	// segment, so that Root() rebuilds "\\server\share" and not "\server\share"
+	if sep == `\` && strings.HasPrefix(s, `\\`) && len(s) > 2 {
+		parts := strings.Split(s[2:], sep)
+		parts[0] = `\\` + parts[0]
+		return parts
+	}
 	parts := strings.Split(s, sep)
 	if parts[0] == "" { // leading "/" on Unix
 		parts = parts[1:]

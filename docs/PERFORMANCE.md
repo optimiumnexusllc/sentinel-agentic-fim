@@ -26,6 +26,17 @@ Mesure de référence : machine de 2 cœurs partagés entre le serveur et le gé
 
 Débit d'événements : 341/s. Mémoire résidente du serveur : 1,1 Go.
 
+Seconde mesure, le 13/12/2026, avec le script exact de la recette `perf` : même machine de 2 cœurs, 10 000 agents, **5 minutes complètes** de régime établi.
+
+| Opération | Requêtes | Erreurs | p95 | p99 |
+|---|---|---|---|---|
+| Enrôlement (10 000 agents en 3,7 s) | 10 000 | 0 | 125 ms | 175 ms |
+| Configuration | 52 561 | 0 | 1 ms | 83 ms |
+| Requêtes à distance | 52 561 | 0 | 1 ms | 44 ms |
+| Envoi d'événements | 52 561 | 0 | 1 ms | 26 ms |
+
+Débit : 105 122 événements, soit 350/s. Taux d'erreur : 0. Pic de mémoire du serveur : 824 Mo. Base après 5 minutes : 727 Mo.
+
 ## Optimisations apportées pour cette échelle
 
 | Optimisation | Effet |

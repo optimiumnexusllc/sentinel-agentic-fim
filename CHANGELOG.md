@@ -100,6 +100,9 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 ### Corrigé
 - Recette `security` : rapport OWASP ZAP écrit dans un dossier accessible au conteneur ; remarques staticcheck corrigées (API dépréciées, constantes BER, littéral HTTP).
 - Page Durcissement : erreur de la console quand aucune évaluation n'existe.
+- **Agent Linux arm64** : fanotify refusait de démarrer (« invalid argument »). La valeur x86 de `O_LARGEFILE` (0x8000) vaut `O_DIRECTORY` sur arm64 ; l'agent utilise désormais la valeur propre à l'architecture. Rétablit l'attribution des écritures et la surveillance des lectures sur arm64.
+- **Agent Windows, partages UNC** : la racine `\\serveur\partage` perdait un antislash et n'était surveillée que par l'analyse périodique ; elle est désormais surveillée en temps réel.
+- Recette `e2e-native` (Windows) : la protection contre l'arrêt est levée à nouveau avant l'arrêt du service, car une levée ne vaut que pour la version de politique en cours.
 
 ## [1.8.0] — 2026-12-12 · Marque blanche
 
