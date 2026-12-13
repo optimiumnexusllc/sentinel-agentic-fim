@@ -39,5 +39,11 @@ chmod 0600 /etc/sentinel-fim/agent.json
 curl -fsS --cacert /etc/sentinel-fim/ca.pem "${BASE}/download/com.optimiumnexus.sentinel-fim-agent.plist" -o /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist
 chmod 0644 /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist
 launchctl bootout system/com.optimiumnexus.sentinel-fim-agent 2>/dev/null || true
-launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist
+# launchd finishes the bootout asynchronously: an immediate bootstrap answers
+# "5: Input/output error" (reinstallation, update). Retry for up to 15 s.
+for i in $(seq 1 15); do
+  launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist 2>/dev/null && break
+  [ "$i" = 15 ] && { launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist; exit 1; }
+  sleep 1
+done
 echo "==> {{AGENT}} installé (launchd). L'hôte apparaîtra dans la console sous une minute."

@@ -338,7 +338,8 @@ jobs:
           # change made while the agent is stopped: found by the start-up scan
           sudo launchctl bootout system/com.optimiumnexus.sentinel-fim-agent
           echo "# offline" | sudo tee -a /usr/local/etc/banque/virements.conf >/dev/null
-          sudo launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist
+          # bootout completes asynchronously: retry as the installer does
+          for i in $(seq 1 15); do sudo launchctl bootstrap system /Library/LaunchDaemons/com.optimiumnexus.sentinel-fim-agent.plist && break; [ "$i" = 15 ] && exit 1; sleep 1; done
           python3 tools/e2e/safctl.py wait-event --q /usr/local/etc/banque/virements.conf --source agent:scan --timeout 180
       - name: Journaux
         if: failure()

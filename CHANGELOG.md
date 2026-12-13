@@ -107,6 +107,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - Intégration continue : actions GitHub en version 7 (checkout, setup-go, upload-artifact) ; une exécution en attente est remplacée par le push suivant sur la même branche ; `ci` et `security` ne tournent plus en double sur `recette`.
 
 ### Corrigé
+- Installation de l'agent macOS : la réinstallation ou la mise à jour échouait parfois avec « Bootstrap failed: 5: Input/output error », car launchd termine l'arrêt du service de façon asynchrone. Le démarrage est désormais retenté pendant 15 s au plus. Observé en recette sur macOS 15 Intel.
 - Recette `security` : rapport OWASP ZAP écrit dans un dossier accessible au conteneur ; remarques staticcheck corrigées (API dépréciées, constantes BER, littéral HTTP).
 - Page Durcissement : erreur de la console quand aucune évaluation n'existe.
 - **Agent Linux arm64** : fanotify refusait de démarrer (« invalid argument »). La valeur x86 de `O_LARGEFILE` (0x8000) vaut `O_DIRECTORY` sur arm64 ; l'agent utilise désormais la valeur propre à l'architecture. Rétablit l'attribution des écritures et la surveillance des lectures sur arm64.
