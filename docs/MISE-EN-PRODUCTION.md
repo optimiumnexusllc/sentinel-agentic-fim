@@ -27,7 +27,7 @@ Le produit est complet et ses 16 recettes de bout en bout passent sur des machin
 |---|---|---|---|
 | 1 | Rendre le dépôt **privé** | Optimium Nexus | ❌ le dépôt GitHub est **public** : code propriétaire et documentation interne exposés. GitHub → Settings → Danger Zone. |
 | 2 | **Publier la version** : étiquette `v1.9.0` | Optimium Nexus | ❌ aucune étiquette. Le workflow `release` publie alors les paquets, SHA256SUMS signé, SLSA et SBOM. Voir [LIVRAISON-1.9.0.md](LIVRAISON-1.9.0.md). |
-| 3 | **Signature de code** : Authenticode pour Windows, GPG pour rpm et deb, notarisation Apple | Optimium Nexus | ❌ aucun certificat fourni (`SAF_SIGN_*`) ; les binaires Windows et macOS partent non signés |
+| 3 | **Signature de code** : Authenticode pour Windows, GPG pour rpm et deb, notarisation Apple | Optimium Nexus | ⚠️ **intégrée** au workflow `release` (Azure Artifact Signing, GPG, Developer ID + notarisation) ; reste à fournir les moyens de l'éditeur, puis `SAF_SIGN_REQUIRED=1` : [SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md) |
 | 4 | **Test d'intrusion indépendant** : serveur, console, API agents, collecteur DMZ, agents, MCP | prestataire qualifié (PASSI en France) | ❌ non réalisé. Revues internes faites : govulncheck à 0, staticcheck, OWASP ZAP, fuzzing, revue de sécurité. Elles ne le remplacent pas (PCI DSS 11.4, CRA classe II). |
 | 5 | Recette sur les **images de référence de la banque** (RHEL et Windows durcis, EDR, proxy, PKI) | banque + intégrateur | ❌ à planifier : `sudo ./install.sh`, puis `sentinel-fim-server-setup check` |
 | 6 | **Exclusions croisées avec l'EDR** et l'antivirus de la banque | banque | ❌ à faire pendant la recette |

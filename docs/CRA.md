@@ -41,7 +41,7 @@ Niveaux : **conforme**, **largement conforme**, **partiel**. La colonne « Écar
 | I.2(c) Mises à jour de sécurité | largement | — |
 | I.2(d) Contrôle d'accès | largement | — |
 | I.2(e) Confidentialité | conforme | — |
-| I.2(f) Intégrité | partiel | Signature Authenticode des binaires Windows par défaut (certificat de l'éditeur) |
+| I.2(f) Intégrité | partiel | Signature à la construction : Authenticode (Azure Artifact Signing), GPG (rpm, deb, SHA256SUMS), Developer ID + notarisation Apple ; activée dès que les moyens de l'éditeur sont fournis ([SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md)) |
 | I.2(g)–(j) Minimisation, disponibilité, surface d'attaque | largement | — |
 | I.2(k) Atténuation de l'impact d'un incident | largement | Vérification en CI du durcissement des binaires ; profil seccomp du serveur |
 | I.2(l) Journalisation et surveillance | largement | Le journal d'audit reste non désactivable, par choix motivé (PCI DSS 10, DORA) : à justifier dans l'évaluation des risques |

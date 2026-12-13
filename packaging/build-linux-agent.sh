@@ -104,7 +104,7 @@ EOF
   printf '#!/bin/sh\nsystemctl daemon-reload || true\n' > "$S/DEBIAN/postinst"
   printf '#!/bin/sh\nsystemctl disable --now sentinel-fim-relay sentinel-fim-sensor sentinel-fim-agent 2>/dev/null || true\n' > "$S/DEBIAN/prerm"
   chmod 0755 "$S/DEBIAN/postinst" "$S/DEBIAN/prerm"
-  dpkg-deb --root-owner-group --build "$S" "$OUT/sentinel-fim-agent-osquery_${VER}_amd64.deb" >/dev/null
+  dpkg-deb -Zxz --root-owner-group --build "$S" "$OUT/sentinel-fim-agent-osquery_${VER}_amd64.deb" >/dev/null
 fi
 ( cd "$OUT" && sha256sum sentinel-fim-agent* > SHA256SUMS )
 echo "==> Terminé : $OUT"

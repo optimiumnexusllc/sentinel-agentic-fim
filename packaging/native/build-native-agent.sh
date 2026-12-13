@@ -10,8 +10,10 @@
 #   sentinel-fim-agent-windows-amd64.zip                     Windows (script install)
 #   sentinel-fim-agent-<ver>-x64.msi                         Windows (GPO, Intune, SCCM)
 #   SHA256SUMS
-# Code signing (recommended for production): set SAF_SIGN_PFX / SAF_SIGN_PASS
-# (osslsigncode) for the Windows binaries and MSI; SAF_GPG_KEY for rpm/deb.
+# Code signing (tools/sign/sign.sh, docs/SIGNATURE-LIVRAISONS.md): Authenticode
+# for the Windows binary and MSI (Azure Artifact Signing, or a PKCS#12 file),
+# GPG for rpm/deb (SAF_GPG_KEY_ID). macOS binaries signed and notarized on a
+# macOS runner are taken from SAF_DARWIN_PREBUILT instead of being rebuilt.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:-$ROOT/dist}
@@ -26,13 +28,7 @@ build() { # goos goarch output
   ( cd "$ROOT/server" && CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "$LD" -o "$3" ./cmd/sentinel-fim-agent )
 }
 
-sign_win() {
-  if [ -n "${SAF_SIGN_PFX:-}" ] && command -v osslsigncode >/dev/null; then
-    osslsigncode sign -pkcs12 "$SAF_SIGN_PFX" -pass "${SAF_SIGN_PASS:-}" -h sha256 -t http://timestamp.digicert.com \
-      -n "SENTINEL-AGENTIC-FIM Agent" -in "$1" -out "$1.signed" && mv "$1.signed" "$1"
-    echo "    signé : $(basename "$1")"
-  fi
-}
+SIGN="$ROOT/tools/sign/sign.sh"
 
 for ARCH in amd64 arm64; do
   echo "==> Linux $ARCH"
@@ -67,8 +63,9 @@ CTRL
     printf '#!/bin/sh\n[ -d /run/systemd/system ] && systemctl daemon-reload || true\n' > "$D/DEBIAN/postinst"
     printf '#!/bin/sh\nif [ "$1" = remove ]; then systemctl disable --now sentinel-fim-agent 2>/dev/null || true; /opt/sentinel-fim/bin/sentinel-fim-agent release >/dev/null 2>&1 || true; fi\n' > "$D/DEBIAN/prerm"
     chmod 0755 "$D/DEBIAN/postinst" "$D/DEBIAN/prerm"
-    dpkg-deb --root-owner-group --build "$D" "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb" >/dev/null
+    dpkg-deb -Zxz --root-owner-group --build "$D" "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb" >/dev/null
     echo "    $(basename "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb")"
+    "$SIGN" deb "$OUT/sentinel-fim-agent_${VER}_${ARCH}.deb"
   fi
 
   if command -v rpmbuild >/dev/null; then
@@ -110,6 +107,7 @@ SPEC
       rpmbuild -bb --define "_topdir $R" --target "$RARCH" "$R/SPECS/agent.spec"; exit 1; }
     cp "$R"/RPMS/*/*.rpm "$OUT/"
     echo "    $(basename "$R"/RPMS/*/*.rpm)"
+    "$SIGN" rpm "$OUT/$(basename "$R"/RPMS/*/*.rpm)"
   fi
 done
 
@@ -117,12 +115,18 @@ echo "==> Windows amd64"
 W="$WORK/win"
 install -d "$W"
 build windows amd64 "$W/sentinel-fim-agent.exe"
-sign_win "$W/sentinel-fim-agent.exe"
+"$SIGN" win "$W/sentinel-fim-agent.exe"
 cp "$ROOT/LICENSE" "$W/LICENSE.txt"
 cp "$W/sentinel-fim-agent.exe" "$OUT/sentinel-fim-agent-bin-windows-amd64.exe"
 echo "==> macOS (arm64, amd64)"
 for ARCH in arm64 amd64; do
-  build darwin "$ARCH" "$OUT/sentinel-fim-agent-bin-darwin-$ARCH"
+  if [ -n "${SAF_DARWIN_PREBUILT:-}" ]; then
+    # signed with a Developer ID and notarized on a macOS runner (release.yml)
+    install -m 0755 "$SAF_DARWIN_PREBUILT/sentinel-fim-agent-bin-darwin-$ARCH" "$OUT/"
+    echo "    signé Developer ID et notarisé : sentinel-fim-agent-bin-darwin-$ARCH"
+  else
+    build darwin "$ARCH" "$OUT/sentinel-fim-agent-bin-darwin-$ARCH"
+  fi
 done
 echo "==> Unix sans temps réel (AIX ppc64, Solaris amd64) — analyses périodiques"
 build aix ppc64 "$OUT/sentinel-fim-agent-bin-aix-ppc64"
@@ -134,7 +138,7 @@ cp "$WORK/agent-win.zip" "$OUT/sentinel-fim-agent-windows-amd64.zip"
 if command -v wixl >/dev/null; then
   sed "s/@VERSION@/$VER/" "$ROOT/packaging/native/windows/sentinel-fim-agent.wxs" > "$W/agent.wxs"
   ( cd "$W" && wixl -a x64 -o "$OUT/sentinel-fim-agent-$VER-x64.msi" agent.wxs )
-  sign_win "$OUT/sentinel-fim-agent-$VER-x64.msi"
+  "$SIGN" win "$OUT/sentinel-fim-agent-$VER-x64.msi"
   echo "    sentinel-fim-agent-$VER-x64.msi"
 fi
 

@@ -40,7 +40,7 @@ Construits par `packaging/native/build-native-agent.sh` (aucune dépendance exte
 
 Déposer les archives dans `<données du serveur>/dist/` pour qu'elles soient servies sous `/download/`.
 
-**Signature (obligatoire avant la production bancaire)** : `SAF_SIGN_PFX` / `SAF_SIGN_PASS` signent l'exécutable et le MSI Windows (Authenticode, osslsigncode) ; signer les paquets rpm/deb avec la clé GPG de l'éditeur. Les binaires livrés dans ce dépôt ne sont pas signés.
+**Signature (obligatoire avant la production bancaire)** : à la construction, par le workflow `release` : Authenticode de l'exécutable et du MSI Windows (Azure Artifact Signing), GPG des paquets rpm et deb et de `SHA256SUMS`, Developer ID et notarisation Apple des binaires macOS. Chaque signature s'active dès que ses moyens sont fournis : [SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md).
 
 ## Installation
 
@@ -119,7 +119,7 @@ Le profil intégré « macOS — socle critique » couvre :
 - les démons et agents launchd (persistance) ;
 - `/usr/local/bin` et `/usr/local/etc`.
 
-Le programme auteur d'une modification n'est pas attribué : cela demanderait le framework Endpoint Security et un droit Apple signé. Le binaire n'est pas encore notarié ; l'installateur retire l'attribut de quarantaine.
+Le programme auteur d'une modification n'est pas attribué : cela demanderait le framework Endpoint Security et un droit Apple signé. Le binaire publié est signé Developer ID et notarisé par Apple dès que le certificat de l'éditeur est fourni ([SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md)) ; l'installateur retire de toute façon l'attribut de quarantaine.
 
 **AIX (ppc64) et Solaris (amd64).** Les binaires sont produits par `build-native-agent.sh` et compilés à chaque intégration continue, mais ils ne sont pas validés sur une machine réelle. Ils n'ont pas de surveillance en temps réel : l'intégrité repose sur les analyses périodiques (contenu, propriétaire, droits, liens), à l'intervalle fixé par la politique. Le verrouillage, l'attribution et les contrôles CIS ne sont pas disponibles sur ces systèmes. Installation manuelle : copier le binaire, écrire `agent.json` comme sous Linux, puis lancer `sentinel-fim-agent run` depuis le gestionnaire de services du système (SRC pour AIX, SMF pour Solaris).
 

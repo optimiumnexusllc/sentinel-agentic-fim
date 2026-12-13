@@ -4,7 +4,14 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 
 ## [Non publié]
 
+## [1.9.0] — 2026-12-13 · Cyber Resilience Act et signature des livraisons
+
 ### Ajouté
+- **Signature des livraisons** ([procédure](docs/SIGNATURE-LIVRAISONS.md)), chacune activée dès que ses moyens sont fournis à GitHub :
+  - Windows : Authenticode de l'agent `.exe` et du `.msi` par Azure Artifact Signing (clé dans un HSM FIPS 140-2 niveau 3 de Microsoft, identité fédérée OIDC, aucun secret stocké) ; certificat PKCS#12 accepté pour l'existant. Le binaire est signé avant d'être mis dans le MSI, le zip et le paquet serveur ;
+  - Linux : paquets rpm et deb signés GPG (`rpm -K`, `debsig-verify`) ; empreintes `SHA256SUMS.asc` et clé publique `sentinel-fim-release-key.asc` jointes à la publication ;
+  - macOS : agents signés Developer ID, exécution renforcée, notarisés par Apple (`codesign`, `notarytool`) sur un exécuteur macOS, aux étiquettes `v*` ;
+  - `SAF_SIGN_REQUIRED=1` (variable du dépôt) : une publication dont un livrable n'est pas signé échoue au lieu de partir ; les notes de publication disent ce qui a été signé.
 - **Cyber Resilience Act (règlement (UE) 2024/2847)** ([analyse d'écart et position](docs/CRA.md)). Produit important de classe II (HIDS/HIPS). Écarts de l'annexe I corrigés dans le produit :
   - période de support jusqu'en décembre 2031, affichée dans la console ; un revendeur peut la prolonger, jamais la raccourcir ;
   - informations destinées à l'utilisateur (annexe II) sous `/api/product/lifecycle` ;
@@ -101,12 +108,14 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 - Les publications reprennent les notes de ce journal.
 
 ### Modifié
+- Paquets deb compressés en xz (au lieu de zstd) : installables sur Debian 11 et signables par debsigs.
 - Une réinstallation de la même version fait aussi une sauvegarde préalable.
 - Service de l'agent Linux : `CAP_SETUID` et `CAP_SETGID` ajoutés pour lancer un client de base de données sous son compte local (authentification *peer*).
 - Console : en-têtes d'isolation inter-origines (`Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`) ; `guard.js` reste chargeable par les pages de paiement de la banque.
 - Intégration continue : actions GitHub en version 7 (checkout, setup-go, upload-artifact) ; une exécution en attente est remplacée par le push suivant sur la même branche ; `ci` et `security` ne tournent plus en double sur `recette`.
 
 ### Corrigé
+- Les exécutables Windows contenus dans le paquet serveur et dans le MSI n'étaient pas signés : la signature était appliquée après l'empaquetage. Elle l'est désormais à la construction.
 - Installation de l'agent macOS : la réinstallation ou la mise à jour échouait parfois avec « Bootstrap failed: 5: Input/output error », car launchd termine l'arrêt du service de façon asynchrone. Le démarrage est désormais retenté pendant 15 s au plus. Observé en recette sur macOS 15 Intel.
 - Recette `security` : rapport OWASP ZAP écrit dans un dossier accessible au conteneur ; remarques staticcheck corrigées (API dépréciées, constantes BER, littéral HTTP).
 - Page Durcissement : erreur de la console quand aucune évaluation n'existe.

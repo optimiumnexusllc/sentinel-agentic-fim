@@ -16,17 +16,128 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  bundle:
-    runs-on: ubuntu-24.04
-    env:
-      SIGN_PFX_B64: ${{ secrets.SAF_SIGN_PFX_B64 }}
+  # Agents macOS signés Developer ID et notarisés par Apple : sur les étiquettes v*
+  # (et à la demande), dès que la variable SAF_APPLE_TEAM_ID existe. Voir
+  # docs/SIGNATURE-LIVRAISONS.md. Sans elle, ce travail est sauté.
+  macos-sign:
+    if: vars.SAF_APPLE_TEAM_ID != '' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    runs-on: macos-15
+    environment: livraison
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
-      - name: Outils de paquetage (rpm, MSI)
-        run: sudo apt-get install -y -q rpm msitools wixl >/dev/null 2>&1 || sudo apt-get install -y -q rpm >/dev/null
-      - name: Paquets serveur tout-en-un et agents
+      - name: Trousseau temporaire et clé API de notarisation
+        env:
+          P12_B64: ${{ secrets.SAF_APPLE_DEVID_P12_B64 }}
+          P12_PASS: ${{ secrets.SAF_APPLE_DEVID_P12_PASS }}
+          NOTARY_P8_B64: ${{ secrets.SAF_APPLE_NOTARY_KEY_P8_B64 }}
+          TEAM: ${{ vars.SAF_APPLE_TEAM_ID }}
+        run: |
+          KC="$RUNNER_TEMP/saf.keychain-db"; KCP=$(openssl rand -hex 24)
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          echo "$P12_B64" | base64 -d > "$RUNNER_TEMP/devid.p12"
+          security import "$RUNNER_TEMP/devid.p12" -k "$KC" -P "$P12_PASS" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/devid.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -v -p codesigning "$KC" | grep "Developer ID Application" | grep "($TEAM)" | head -1 | sed -E 's/.*"(.*)"/\1/')
+          [ -n "$ID" ] || { echo "aucune identité « Developer ID Application » de l'équipe $TEAM dans le certificat fourni" >&2; exit 1; }
+          echo "$NOTARY_P8_B64" | base64 -d > "$RUNNER_TEMP/notary.p8"
+          { echo "SAF_APPLE_KEYCHAIN=$KC"; echo "SAF_APPLE_IDENTITY=$ID"; echo "SAF_NOTARY_KEY=$RUNNER_TEMP/notary.p8"; } >> "$GITHUB_ENV"
+      - name: Construction, signature et notarisation des agents macOS
+        env:
+          SAF_NOTARY_KEY_ID: ${{ vars.SAF_APPLE_NOTARY_KEY_ID }}
+          SAF_NOTARY_ISSUER: ${{ vars.SAF_APPLE_NOTARY_ISSUER_ID }}
+        run: packaging/native/build-darwin-signed.sh "$RUNNER_TEMP/darwin"
+      - name: Nettoyage du trousseau
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/saf.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-signed-${{ github.sha }}
+          path: ${{ runner.temp }}/darwin/
+          retention-days: 7
+
+  bundle:
+    needs: macos-sign
+    # macOS signé facultatif : le paquet part sans lui si le travail est sauté,
+    # jamais s'il a échoué
+    if: ${{ !cancelled() && (needs.macos-sign.result == 'success' || needs.macos-sign.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    # environnement GitHub : les secrets de signature n'y sont servis qu'aux
+    # branches et étiquettes qu'il autorise (main, v*) ; sujet OIDC fixe pour Azure
+    environment: livraison
+    env:
+      SIGN_PFX_B64: ${{ secrets.SAF_SIGN_PFX_B64 }}
+      GPG_PRIVATE_KEY: ${{ secrets.SAF_GPG_PRIVATE_KEY }}
+      SAF_SIGN_REQUIRED: ${{ vars.SAF_SIGN_REQUIRED == '1' && startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: "1.26.12", cache-dependency-path: server/go.mod }
+      - name: Outils de paquetage et de signature (rpm, MSI, debsigs, osslsigncode)
+        run: |
+          sudo apt-get install -y -q rpm msitools wixl debsigs osslsigncode >/dev/null 2>&1 || sudo apt-get install -y -q rpm debsigs osslsigncode >/dev/null
+      - name: Agents macOS signés et notarisés
+        if: needs.macos-sign.result == 'success'
+        uses: actions/download-artifact@v7
+        with:
+          name: darwin-signed-${{ github.sha }}
+          path: ${{ runner.temp }}/darwin
+      - name: Repérage des agents macOS signés
+        if: needs.macos-sign.result == 'success'
+        run: echo "SAF_DARWIN_PREBUILT=$RUNNER_TEMP/darwin" >> "$GITHUB_ENV"
+      # Authenticode par Azure Artifact Signing : identité fédérée OIDC, aucun secret
+      # stocké ; la clé reste dans le HSM de Microsoft
+      - name: Connexion Azure (Artifact Signing)
+        if: vars.SAF_AZSIGN_ACCOUNT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0, épinglé
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Jeton de signature et jsign
+        if: vars.SAF_AZSIGN_ACCOUNT != ''
+        env:
+          JSIGN_SHA256: 6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5 # jsign 7.6
+        run: |
+          T=$(az account get-access-token --resource https://codesigning.azure.net --query accessToken -o tsv)
+          echo "::add-mask::$T"
+          curl -fsSL -o "$RUNNER_TEMP/jsign.jar" https://github.com/ebourg/jsign/releases/download/7.6/jsign-7.6.jar
+          echo "$JSIGN_SHA256  $RUNNER_TEMP/jsign.jar" | sha256sum -c -
+          {
+            echo "SAF_AZSIGN_TOKEN=$T"; echo "SAF_JSIGN_JAR=$RUNNER_TEMP/jsign.jar"
+            echo "SAF_AZSIGN_ENDPOINT=${{ vars.SAF_AZSIGN_ENDPOINT }}"
+            echo "SAF_AZSIGN_ACCOUNT=${{ vars.SAF_AZSIGN_ACCOUNT }}"
+            echo "SAF_AZSIGN_PROFILE=${{ vars.SAF_AZSIGN_PROFILE }}"
+          } >> "$GITHUB_ENV"
+      - name: Certificat Authenticode PKCS#12 (ancien mode, si fourni)
+        if: env.SIGN_PFX_B64 != '' && vars.SAF_AZSIGN_ACCOUNT == ''
+        run: |
+          umask 077; echo "$SIGN_PFX_B64" | base64 -d > "$RUNNER_TEMP/sign.pfx"
+          echo "SAF_SIGN_PFX=$RUNNER_TEMP/sign.pfx" >> "$GITHUB_ENV"
+      - name: Clé GPG de signature (rpm, deb, SHA256SUMS)
+        if: env.GPG_PRIVATE_KEY != ''
+        env: { GPG_PASSPHRASE: "${{ secrets.SAF_GPG_PASSPHRASE }}" }
+        run: |
+          umask 077; G="$RUNNER_TEMP/gnupg"; mkdir -p "$G"
+          printf '%s' "$GPG_PASSPHRASE" > "$G/pass"
+          printf 'batch\npinentry-mode loopback\npassphrase-file %s\n' "$G/pass" > "$G/gpg.conf"
+          echo "$GPG_PRIVATE_KEY" | GNUPGHOME="$G" gpg --import 2>/dev/null
+          FPR=$(GNUPGHOME="$G" gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          [ -n "$FPR" ] || { echo "clé GPG illisible" >&2; exit 1; }
+          { echo "GNUPGHOME=$G"; echo "SAF_GPG_KEY_ID=$FPR"; } >> "$GITHUB_ENV"
+      - name: Ce qui sera signé
+        env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
+        run: tools/sign/sign.sh status | tee "$RUNNER_TEMP/signatures.txt"
+      - name: Paquets serveur tout-en-un et agents (signés à la construction)
+        env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
         run: |
           make bundle
           cp build/agents/* dist/ 2>/dev/null || true
@@ -46,17 +157,11 @@ jobs:
           [ ${#AGT[@]} -gt 0 ] || { echo "aucun binaire d'agent construit" >&2; exit 1; }
           (cd server && SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) go run ./tools/sbom -version "$V" -o "../dist/sentinel-agentic-fim-$V.cdx.json" "${SRV[@]}" "${AGT[@]}")
           tools/sha256sums.sh dist
-      - name: Signature Authenticode des binaires Windows (si le certificat est fourni)
-        if: env.SIGN_PFX_B64 != ''
-        env: { SAF_SIGN_PASS: "${{ secrets.SAF_SIGN_PASS }}" }
-        run: |
-          sudo apt-get install -y -q osslsigncode >/dev/null
-          echo "$SIGN_PFX_B64" | base64 -d > /tmp/sign.pfx
-          for f in dist/*.msi dist/*.exe; do [ -f "$f" ] || continue
-            osslsigncode sign -pkcs12 /tmp/sign.pfx -pass "$SAF_SIGN_PASS" -h sha256 -ts http://timestamp.digicert.com -n "SENTINEL-AGENTIC-FIM" -in "$f" -out "$f.signed" && mv "$f.signed" "$f"
-          done
-          rm -f /tmp/sign.pfx
-          tools/sha256sums.sh dist
+      - name: Signature GPG des empreintes (SHA256SUMS.asc)
+        run: tools/sign/sign.sh sums dist
+      - name: Effacement des moyens de signature
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/sign.pfx" "$RUNNER_TEMP/gnupg" "$RUNNER_TEMP/jsign.jar"
       - name: Provenance SLSA des paquets (attestation signée Sigstore)
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0, épinglé (workflow à jeton OIDC)
         with:
@@ -82,5 +187,6 @@ jobs:
           V=${GITHUB_REF_NAME#v}
           # notes : la section de la version dans CHANGELOG.md, puis l'installation
           awk -v v="$V" '/^## \[/{p = index($0, "[" v "]") > 0; next} p' CHANGELOG.md > notes.md
-          printf '\n### Installation\n\n```bash\ntar -xzf sentinel-agentic-fim-server-%s-linux-amd64.tar.gz\ncd sentinel-agentic-fim-server-%s-linux-amd64\nsudo ./install.sh --public-host fim.banque.local\n```\n\nMise à jour : même commande avec le nouveau paquet (sauvegarde préalable, retour arrière automatique). Empreintes : `SHA256SUMS`, signées par Sigstore (`SHA256SUMS.sigstore.json`, vérifiable avec cosign ou importable dans la plateforme, Provenance logicielle) ; provenance SLSA de chaque paquet : `gh attestation verify <paquet> -R optimiumnexusllc/sentinel-agentic-fim`. Documentation : docs/DEPLOIEMENT.md.\n' "$V" "$V" >> notes.md
+          printf '\n### Signatures\n\n```\n' >> notes.md; cat "$RUNNER_TEMP/signatures.txt" >> notes.md; printf '```\n' >> notes.md
+          printf '\n### Installation\n\n```bash\ntar -xzf sentinel-agentic-fim-server-%s-linux-amd64.tar.gz\ncd sentinel-agentic-fim-server-%s-linux-amd64\nsudo ./install.sh --public-host fim.banque.local\n```\n\nMise à jour : même commande avec le nouveau paquet (sauvegarde préalable, retour arrière automatique). Empreintes : `SHA256SUMS`, signées par GPG (`SHA256SUMS.asc`, clé `sentinel-fim-release-key.asc`) et par Sigstore (`SHA256SUMS.sigstore.json`, vérifiable avec cosign ou importable dans la plateforme, Provenance logicielle) ; provenance SLSA de chaque paquet : `gh attestation verify <paquet> -R optimiumnexusllc/sentinel-agentic-fim`. Documentation : docs/DEPLOIEMENT.md.\n' "$V" "$V" >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --title "SENTINEL-AGENTIC-FIM $V" --notes-file notes.md

@@ -14,7 +14,7 @@ Cochez chaque ligne et notez le nom de la personne et la date. La livraison s'ar
 - [ ] La revue de code est faite sur l'écart avec 1.8.0. Une revue multi-angle est disponible : `/review-council:review-council`, à lancer vous-même.
 - [ ] Le CHANGELOG est à jour. Renommer la section « Non publié » en `## [1.9.0] - AAAA-MM-JJ` : le workflow `release` en tire les notes de version.
 - [ ] Version 1.9.0 partout : `server/internal/saf/brand.go`, `server/internal/agent/agent.go`, docker-compose, Ansible, documentation. Vérification : `grep -rn "1\.8\.0" --include=*.go --include=*.yml --include=*.md . | grep -vi tetragon` ne doit renvoyer que l'historique.
-- [ ] Certificat Authenticode fourni (`SAF_SIGN_PFX_B64`, `SAF_SIGN_PASS`) : **obligatoire pour une banque**. Sans lui, les MSI et EXE partent non signés.
+- [ ] Moyens de signature fournis ([SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md)) : Azure Artifact Signing (Windows), clé GPG (rpm, deb, SHA256SUMS), Developer ID Apple (macOS) ; **obligatoire pour une banque**. La section « Signatures » des notes de publication dit ce qui a été signé.
 - [ ] Étiquette `v1.9.0` poussée par l'éditeur. Le workflow `release` publie alors :
   - les paquets ;
   - `SHA256SUMS`, signé par Sigstore ;
