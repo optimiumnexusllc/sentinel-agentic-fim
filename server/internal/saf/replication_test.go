@@ -136,3 +136,43 @@ func TestFencing(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// A local copy that shares the head of a file but not its middle (another
+// history, after a change of leader) is copied whole, never extended.
+func TestReplicationDivergedTail(t *testing.T) {
+	a := newTestApp(t)
+	srv := httptest.NewUnstartedServer(a.Handler())
+	srv.TLS = a.TLSConfig()
+	srv.StartTLS()
+	defer srv.Close()
+	tok := strings.Repeat("cd", 32)
+	os.WriteFile(a.replTokenPath(), []byte(tok), 0o600)
+	head := strings.Repeat("{\"e\":\"commun\"}\n", 5000) // > 64 KiB
+	os.MkdirAll(filepath.Join(a.Cfg.DataDir, "events"), 0o700)
+	leader := head + strings.Repeat("{\"e\":\"meneur\"}\n", 200)
+	os.WriteFile(filepath.Join(a.Cfg.DataDir, "events", "x.jsonl"), []byte(leader), 0o600)
+
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "events"), 0o700)
+	os.WriteFile(filepath.Join(dir, "events", "x.jsonl"), []byte(head+"{\"e\":\"ancien\"}\n"), 0o600)
+	sb := &standby{cfg: StandbyConfig{DataDir: dir, Primary: srv.URL}, token: tok, client: pinnedClient(a.caFP)}
+	if err := sb.syncOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "events", "x.jsonl")); string(b) != leader {
+		t.Fatalf("copie divergente prolongée au lieu d'être remplacée (%d octets, attendu %d)", len(b), len(leader))
+	}
+	// a true prefix is extended by its tail only
+	more := leader + "{\"e\":\"suite\"}\n"
+	os.WriteFile(filepath.Join(a.Cfg.DataDir, "events", "x.jsonl"), []byte(more), 0o600)
+	before := sb.bytes
+	if err := sb.syncOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "events", "x.jsonl")); string(b) != more {
+		t.Fatal("suite non copiée")
+	}
+	if got := sb.bytes - before; got > int64(len(more)-len(leader))+64<<10 {
+		t.Fatalf("préfixe recopié en entier (%d octets)", got)
+	}
+}

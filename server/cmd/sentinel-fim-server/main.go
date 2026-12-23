@@ -78,6 +78,14 @@ func main() {
 		return
 	}
 
+	// cluster (<data>/cluster.json): election, active / active or active / passive
+	if cc, err := saf.LoadClusterConfig(cfg.DataDir); err != nil {
+		log.Fatalf("cluster : %v", err)
+	} else if cc != nil {
+		runCluster(cfg)
+		return
+	}
+
 	if *standbyOf != "" {
 		ctx, cancel := context.WithCancel(context.Background())
 		go func() {
@@ -130,4 +138,44 @@ func main() {
 	defer cancel()
 	srv.Shutdown(ctx)
 	app.Store.Close()
+}
+
+// runCluster serves a node of a cluster: data node or witness (arbitre).
+func runCluster(cfg saf.Config) {
+	node, err := saf.NewClusterNode(cfg.DataDir, cfg)
+	if err != nil {
+		log.Fatalf("cluster : %v", err)
+	}
+	srv := &http.Server{
+		Addr: cfg.Listen, Handler: node, TLSConfig: node.TLSConfig(),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 120 * time.Second, IdleTimeout: 120 * time.Second,
+		MaxHeaderBytes: 64 << 10,
+	}
+	// a leader that steps down leaves at once; systemd starts it again as a follower
+	node.Exit = func(code int) {
+		srv.Close()
+		os.Exit(code)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := node.Run(ctx); err != nil {
+			log.Fatalf("cluster : %v", err)
+		}
+	}()
+	go func() {
+		if err := srv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("cluster : écoute %s : %v", cfg.Listen, err)
+		}
+	}()
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Printf("arrêt du nœud…")
+	sc, c2 := context.WithTimeout(context.Background(), 10*time.Second)
+	srv.Shutdown(sc)
+	c2()
+	cancel()
+	<-done
 }

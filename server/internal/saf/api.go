@@ -199,6 +199,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/branding/export", a.auth(D, a.apiBrandingExport))
 	mux.HandleFunc("POST /api/branding/import", a.auth(D, a.apiBrandingImport))
 	mux.HandleFunc("GET /api/settings", a.auth(D, a.apiSettings))
+	mux.HandleFunc("GET /api/cluster", a.auth(D, a.apiCluster))
 	mux.HandleFunc("PUT /api/settings", a.auth(D, a.apiSettingsSave))
 	mux.HandleFunc("POST /api/settings/test-webhook", a.auth(D, a.apiTestWebhook))
 	mux.HandleFunc("GET /api/users", a.auth(D, a.apiUsers))

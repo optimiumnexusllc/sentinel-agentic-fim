@@ -38,7 +38,7 @@ Si l'IA on-premise est activée : validation du modèle sur le matériel de la b
 
 ## 3. Recommandé avant généralisation
 
-- **Tenue en charge** : 10 000 agents par serveur mesurés ([PERFORMANCE.md](PERFORMANCE.md)). La haute disponibilité actif/passif est livrée et passe sa recette ([DEPLOIEMENT.md](DEPLOIEMENT.md), section 7). Au-delà, plusieurs serveurs par mandant.
+- **Tenue en charge** : 10 000 agents par serveur mesurés ([PERFORMANCE.md](PERFORMANCE.md)). Le cluster à bascule automatique (actif / actif ou actif / passif, [HAUTE-DISPONIBILITE.md](HAUTE-DISPONIBILITE.md)) et le secours répliqué actif / passif sont livrés ; ce dernier passe sa recette ([DEPLOIEMENT.md](DEPLOIEMENT.md), section 7). Au-delà, plusieurs serveurs par mandant.
 - **Sauvegarde et PRA** du répertoire de données, avec un test de restauration. Protection de `data/keys` (HSM à terme) et chiffrement du disque, qui sert aussi à la [mise hors service](MISE-HORS-SERVICE.md).
 - **Supervision** : `/healthz` et les alertes de santé dans l'outil de supervision de la banque ; syslog TLS vers le SIEM.
 - **Procédures** :

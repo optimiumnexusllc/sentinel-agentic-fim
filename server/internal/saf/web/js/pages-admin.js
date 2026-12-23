@@ -219,7 +219,7 @@
     const [s, users, secrets, stor] = await Promise.all([SAF.get("/api/settings"), SAF.get("/api/users"), SAF.get("/api/secrets"), SAF.get("/api/storage").catch(() => null)]);
     const st = s.settings;
     const days = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
-    c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="sso">Connexion unique</button><button data-t="dir">Annuaire AD / LDAP</button><button data-t="agt">Agents</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button></div><div id="tab"></div></div>`;
+    c.innerHTML = `<div class="page"><div class="tabs" id="tabs"><button class="on" data-t="gen">Général</button><button data-t="int">Intégrations</button><button data-t="ia">Agent IA</button><button data-t="sso">Connexion unique</button><button data-t="dir">Annuaire AD / LDAP</button><button data-t="agt">Agents</button><button data-t="usr">Utilisateurs</button><button data-t="sec">Secrets d'enrôlement</button><button data-t="ha">Haute disponibilité</button></div><div id="tab"></div></div>`;
     const T = {
       gen: () => `<div class="panel"><div class="bd form c2">
         <label class="f">Organisation<input class="input" id="org" value="${esc(st.org_name)}"></label>
@@ -323,6 +323,7 @@
           <div class="full" id="dir_r"></div></div></div>
         <div class="full"><button class="btn pri" data-save>Enregistrer</button></div></div></div>`; },
       agt: () => `<div class="panel"><div class="hd"><h3>Politiques des agents natifs</h3><div class="sp"><select aria-label="Groupe d'hôtes de la politique" class="input" id="pg" style="width:220px"></select></div></div><div class="bd form c2" id="pform"><span class="spin"></span></div></div>`,
+      ha: () => `<div class="panel"><div class="hd"><h3>Haute disponibilité</h3><div class="sp"><button class="btn sm" id="har">Actualiser</button></div></div><div class="bd" id="hav" aria-live="polite"><p class="hint">Lecture de l'état du cluster…</p></div></div>`,
       usr: () => `<div class="panel"><div class="hd"><h3>Utilisateurs</h3><div class="sp"><button class="btn pri" id="addu">${icon.plus} Nouvel utilisateur</button></div></div><div class="bd" id="ul">${SAF.table([{ h: "Identifiant", f: (u) => `<b>${esc(u.username)}</b><div class="muted" style="font-size:12px">${esc(u.name)} ${esc(u.email)}</div>` }, { h: "Rôle", f: (u) => `<span class="chip">${esc(SAF.ROLE_FR[u.role])}</span>${(u.scope || []).length ? `<div class="muted" style="font-size:12px">mandant : ${esc(u.scope.join(", "))}</div>` : ""}` }, { h: "Dernière connexion", f: (u) => SAF.ago(u.last_login) }, { h: "Authentification", f: (u) => (u.directory ? `<span class="st resolved" title="${esc(u.directory_dn)}">Annuaire</span>${u.mfa_enabled ? ` <span class="st resolved">TOTP</span>` : ""}` : u.sso ? `<span class="st resolved">SSO</span>` : u.mfa_enabled ? `<span class="st resolved">TOTP</span>` : `<span class="st acknowledged">MFA non activé</span>`) + (u.break_glass ? ` <span class="chip" title="Mot de passe conservé si le SSO est obligatoire">secours</span>` : "") }, { h: "État", f: (u) => (u.disabled ? `<span class="st new" title="${esc(u.disabled_reason || "")}">Désactivé</span>` : u.locked ? `<span class="st new">Verrouillé</span>` : u.must_change ? `<span class="st acknowledged">Mot de passe à changer</span>` : `<span class="st resolved">Actif</span>`) }], users, { click: true })}</div></div>`,
       sec: () => `<div class="panel"><div class="hd"><h3>Secrets d'enrôlement par groupe</h3><div class="sp"><button class="btn pri" id="adds">${icon.plus} Nouveau groupe</button></div></div><div class="bd">${SAF.table([{ h: "Groupe", f: (x) => `<b>${esc(x.group)}</b>` }, { h: "Nom", f: (x) => esc(x.name) }, { h: "Secret", f: (x) => (x.revoked ? `<span class="muted">révoqué</span>` : `<span class="mono" style="font-size:11.5px">${esc(x.secret.slice(0, 6))}••••••••</span> <button class="icon-btn" style="display:inline-grid" data-copy="${esc(x.secret)}">${icon.copy}</button>`) }, { h: "Créé", f: (x) => `${SAF.fmtDate(x.created_at)} · ${esc(x.created_by)}` }, { h: "", f: (x) => (x.revoked ? "" : `<button class="btn sm danger" data-rv="${esc(x.id)}">Révoquer</button>`) }], secrets)}</div></div>`,
     };
@@ -369,6 +370,37 @@
       $$("#tabs button", c).forEach((b) => b.classList.toggle("on", b.dataset.t === t));
       $("#tab", c).innerHTML = T[t]();
       $$("[data-save]", c).forEach((b) => b.addEventListener("click", save));
+      if (t === "ha") {
+        const ROLE = { leader: "meneur", follower: "suiveur", candidate: "candidat", witness: "arbitre", stopping: "en retrait" };
+        const draw = async () => {
+          const el = $("#hav", c);
+          if (!el) return;
+          let d;
+          try { d = await SAF.get("/api/cluster"); } catch (e) { el.innerHTML = `<p class="hint">État indisponible : ${esc(e.message || e)}</p>`; return; }
+          if (!d.enabled) {
+            el.innerHTML = `<p class="hint">Serveur seul${d.replication ? " avec un secours répliqué (actif / passif, bascule manuelle : <span class=\"mono\">sentinel-fim-server-setup ha</span>)" : ""}. Rôle : <b>${esc(d.role || "primary")}</b>, époque ${esc(d.epoch || 0)}.</p>
+              <p class="hint">Cluster à bascule automatique, actif / actif ou actif / passif : trois votants au moins (deux serveurs et un arbitre), créé avec <span class="mono">sentinel-fim-server-setup cluster init</span>. Voir docs/HAUTE-DISPONIBILITE.md.</p>`;
+            return;
+          }
+          const mode = d.mode === "active-active" ? "actif / actif" : "actif / passif";
+          el.innerHTML = `<div class="grid mb" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+              <div class="panel kpi"><div class="lb">Cluster</div><div class="v" style="font-size:18px">${esc(d.cluster)}</div><div class="sub">${mode}, bascule ${d.failover === "auto" ? "automatique" : "manuelle"}</div></div>
+              <div class="panel kpi"><div class="lb">Meneur</div><div class="v" style="font-size:18px">${esc(d.leader || "aucun")}</div><div class="sub">mandat ${esc(d.term)}</div></div>
+              <div class="panel kpi"><div class="lb">Votants joignables</div><div class="v" style="font-size:18px">${esc(d.reachable ?? "—")} / ${esc(d.voters)}</div><div class="sub">majorité : ${esc(d.quorum)}</div></div>
+              <div class="panel kpi"><div class="lb">Bail du meneur</div><div class="v" style="font-size:18px">${d.lease_ok ? "valide" : "expiré"}</div><div class="sub">configuration ${esc(d.config)}</div></div></div>
+            ${SAF.table([
+              { h: "Nœud", f: (m) => `<b>${esc(m.id)}</b>${m.self ? ` <span class="chip">ce serveur</span>` : ""}<div class="muted mono" style="font-size:11px">${esc(m.url)}</div>` },
+              { h: "Type", f: (m) => (m.witness ? "arbitre" : "serveur") },
+              { h: "État", f: (m) => (m.role === "leader" ? `<span class="st resolved">meneur</span>` : m.ok ? `<span class="st resolved">en ligne</span>` : `<span class="st new" title="${esc(m.error || "")}">injoignable</span>`) },
+              { h: "Copie des données", f: (m) => (m.witness ? `<span class="muted">aucune (vote seulement)</span>` : m.role === "leader" ? `<span class="muted">source</span>` : m.lag_s != null ? `${Math.round(m.lag_s)} s de retard${m.sync_error ? `<div class="hint" style="color:#ff8fa3">${esc(m.sync_error)}</div>` : ""}` : "—") },
+              { h: "Version", f: (m) => `<span class="mono">${esc(m.version || "—")}</span>` },
+            ], d.members || [])}
+            ${(d.events || []).length ? `<h4 class="mt">Derniers événements</h4><pre class="mono" style="font-size:11.5px;white-space:pre-wrap">${esc(d.events.slice(-10).join("\n"))}</pre>` : ""}
+            <p class="hint">Bascule planifiée : <span class="mono">sentinel-fim-server-setup cluster stepdown</span> sur le meneur. État détaillé : <span class="mono">cluster status</span> sur chaque nœud.</p>`;
+        };
+        draw();
+        $("#har", c).addEventListener("click", draw);
+      }
       if (t === "ia") {
         const drawMcp = async () => {
           const d = await SAF.get("/api/mcp/tokens");

@@ -282,6 +282,8 @@ Références signées → ouvrir la version signée d'un hôte représentatif �
 
 ## 7. Haute disponibilité (actif / passif)
 
+> Pour une **bascule automatique**, en **actif / actif** ou en actif / passif, avec trois votants (deux serveurs et un arbitre), voir le **cluster** : [HAUTE-DISPONIBILITE.md](HAUTE-DISPONIBILITE.md). Ce qui suit décrit le secours répliqué à deux serveurs et bascule manuelle.
+
 Deux serveurs : un **principal** et un **secours** qui copie en continu les données du principal (toutes les 10 s). En cas de panne, l'exploitation promeut le secours ; les agents basculent seuls.
 
 **Prérequis.**

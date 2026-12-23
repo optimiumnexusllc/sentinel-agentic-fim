@@ -72,7 +72,21 @@ curl -fsSL https://raw.githubusercontent.com/optimiumnexusllc/sentinel-agentic-f
 
 `deploy.sh` fetches the platform (git clone, verified GitHub release or offline bundle), builds it, installs the server, the console, the backups, the local agent and the system branding. Run again, the same command upgrades with a backup and automatic rollback.
 
-High availability, second server:
+High availability, cluster with automatic failover (active / active or active / passive, three voters: two servers and a witness; see [HAUTE-DISPONIBILITE.md](docs/HAUTE-DISPONIBILITE.md)):
+
+```bash
+# first server: founds the cluster
+sudo sentinel-fim-server-setup cluster init --name production --mode active-active --node fim-a \
+     --member fim-a=fim-a.bank.local:8443 --member fim-b=fim-b.bank.local:8443 --witness witness=witness.bank.local:8445
+# witness, then second server (cluster-join.conf copied over a secure channel)
+sudo sentinel-fim-server-setup cluster witness --bundle cluster-join.conf --node witness
+sudo sentinel-fim-server-setup cluster join --bundle cluster-join.conf --node fim-b
+sudo sentinel-fim-server-setup cluster status
+```
+
+The leader is elected by a majority and is the only writer; in active / active every server serves agents and operators and relays writes to the leader. Two leaders never serve at the same time (durable votes, most recent data required, leader lease).
+
+High availability, two servers with manual failover:
 
 ```bash
 # on the primary
@@ -85,7 +99,7 @@ sudo sentinel-fim-server-setup ha promote
 
 ## Validated end to end
 
-Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, macOS 15 (Apple Silicon and Intel), a KVM appliance that reboots, a kind Kubernetes cluster, two-server high availability, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM, software TPM (swtpm), NIST ACVP vectors, 10,000-agent load test, OWASP ZAP.
+Every change runs real-system recipes (GitHub Actions): Ubuntu 22.04/24.04 (x64, arm64), Windows Server 2022/2025, macOS 15 (Apple Silicon and Intel), a KVM appliance that reboots, a kind Kubernetes cluster, two-server high availability, a three-node cluster with automatic failover, PostgreSQL 16, MySQL 8, SQL Server 2022 and Oracle 23ai, Active Directory and OpenLDAP, eBPF kernel sensor, on-premise LLM, software TPM (swtpm), NIST ACVP vectors, 10,000-agent load test, OWASP ZAP.
 
 ## Documentation
 
@@ -94,7 +108,8 @@ The detailed documentation is written in French (`docs/`). Main entry points:
 | Document | Topic |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, flows, security model |
-| [DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | deployment, integrations, high availability |
+| [DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | deployment, integrations, standby server |
+| [HAUTE-DISPONIBILITE.md](docs/HAUTE-DISPONIBILITE.md) | cluster: active / active, active / passive, automatic failover |
 | [AGENTS.md](docs/AGENTS.md) | agents: Linux, Windows, macOS, AIX, Solaris |
 | [PREUVE-LONG-TERME.md](docs/PREUVE-LONG-TERME.md) | post-quantum seals, RFC 3161 timestamps |
 | [DERIVE-GIT.md](docs/DERIVE-GIT.md) · [PROVENANCE.md](docs/PROVENANCE.md) | Git reference; SBOM and Sigstore |

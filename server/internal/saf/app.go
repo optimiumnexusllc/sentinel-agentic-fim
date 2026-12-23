@@ -47,6 +47,11 @@ type Config struct {
 	DevInsecure   bool   // serve plain HTTP (development only)
 	AgentsDir     string // agent packages shipped with the server (all-in-one bundle); <data>/dist takes precedence
 	AgentServers  string // servers given to agents, "host:port,host:port" (high availability)
+	// ClusterToken authorizes the other nodes of the cluster on /api/repl/*
+	// (set by the cluster node, never written to disk by the App).
+	ClusterToken string
+	// ClusterStatus, set by the cluster node, describes the cluster for the console.
+	ClusterStatus func() map[string]any `json:"-"`
 }
 
 // distPath finds an agent package: <data>/dist (published by the operator)

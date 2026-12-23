@@ -4,6 +4,19 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 
 ## [Non publié]
 
+### Ajouté
+- **Cluster haute disponibilité, actif / actif ou actif / passif** ([HAUTE-DISPONIBILITE.md](docs/HAUTE-DISPONIBILITE.md)) :
+  - trois votants ou plus (serveurs et arbitres sans données) ; meneur élu à la majorité, pré-vote, vote écrit sur disque avant d'être donné, candidat refusé si ses données sont moins récentes ;
+  - bascule automatique en quelques secondes (ou manuelle, `--failover manual`) ; bail du meneur et fidélité des votants : deux meneurs ne servent jamais en même temps ; un meneur sans majorité cesse de servir et redémarre en suiveur ;
+  - actif / actif : chaque serveur sert agents et console, relaie l'écriture au meneur (TLS épinglé, adresse du client signée) et sert les paquets d'agents depuis sa copie ; actif / passif : les suiveurs renvoient vers le meneur ;
+  - copie continue toutes les 2 s (empreintes d'en-tête mises en cache) ; un ancien meneur consigne le nombre exact d'écritures non copiées (`cluster-divergence.log`) ; journaux coupés en cours de copie réparés avant l'ouverture ;
+  - échanges entre nœuds authentifiés HMAC-SHA-256 dans les deux sens, horodatés, à usage unique ; configuration comparée par empreinte ;
+  - `sentinel-fim-server-setup cluster init | join | witness | status | promote | stepdown | leave` ; les données d'un serveur installé seul sont mises de côté, jamais effacées ;
+  - deux clés dérivées du secret : messages et copie des données ; un arbitre ne reçoit que celle des messages et ne peut pas lire les données ;
+  - avant de prolonger une copie par sa fin, le suiveur vérifie qu'elle est le début du fichier du meneur (sinon copie complète) ;
+  - console : **Paramètres → Haute disponibilité** (meneur, mandat, votants, retard de copie, bail) ;
+  - recette `e2e-cluster` sur trois machines réelles avec un agent.
+
 ## [1.9.0] — 2026-12-13 · Cyber Resilience Act et signature des livraisons
 
 ### Ajouté

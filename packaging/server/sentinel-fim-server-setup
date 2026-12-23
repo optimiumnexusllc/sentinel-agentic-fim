@@ -36,6 +36,13 @@
 #   sentinel-fim-server-setup ha promote               (secours) prend le relais comme principal
 #   sentinel-fim-server-setup ha demote --primary HÔTE --token …   (ancien principal) devient secours
 #   sentinel-fim-server-setup ha agents HÔTE:PORT,HÔTE:PORT        serveurs donnés aux agents
+#
+# Cluster (bascule automatique, actif / actif ou actif / passif, docs/HAUTE-DISPONIBILITE.md) :
+#   sentinel-fim-server-setup cluster init --name N --mode active-active|active-passive [--failover auto|manual]
+#        --node ID --member ID=HÔTE:PORT … [--witness ID=HÔTE:PORT]   (premier serveur) fonde le cluster
+#   sentinel-fim-server-setup cluster join --bundle F --node ID        (autre serveur) rejoint le cluster
+#   sentinel-fim-server-setup cluster witness --bundle F --node ID     (arbitre) vote, sans données
+#   sentinel-fim-server-setup cluster status | promote [--force] | stepdown | leave
 #                                    installe et joint l'agent sur des machines Linux par SSH
 # Habillage du système (GRUB, écran de démarrage, bannières, accueil, shell) :
 #   sentinel-fim-server-setup branding apply [--full|--minimal] | status | revert
@@ -91,6 +98,7 @@ BRANDING_ARGS=()
 BRAND_ID=""
 BRAND_ACTIVATE=0
 HA_PRIMARY="" HA_TOKEN="" HA_TOKEN_FILE="" HA_PEER=""
+CL_NAME="" CL_MODE="" CL_FAILOVER=auto CL_NODE="" CL_BUNDLE="" CL_FORCE=0 CL_MEMBERS=() CL_WITNESSES=()
 
 usage() {
   sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -124,7 +132,15 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding|brand|ha) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
+    install|upgrade|status|backup|restore|rollback|check|uninstall|agent-join|agents|join-command|deploy|branding|brand|ha|cluster) [ "$CMD" = install ] && CMD=$1 || TARGETS+=("$1") ;;
+    --name) CL_NAME=$2; shift ;;
+    --mode) CL_MODE=$2; shift ;;
+    --failover) CL_FAILOVER=$2; shift ;;
+    --node) CL_NODE=$2; shift ;;
+    --member) CL_MEMBERS+=("$2"); shift ;;
+    --witness) CL_WITNESSES+=("$2"); shift ;;
+    --bundle) CL_BUNDLE=$2; shift ;;
+    --force) CL_FORCE=1 ;;
     apply|revert|refresh) if [ "$CMD" = branding ]; then BRANDING_ARGS=("$1" "${BRANDING_ARGS[@]}"); else TARGETS+=("$1"); fi ;;
     --full|--minimal) BRANDING_ARGS+=("$1") ;;
     --env-label|--grub-timeout|--shell-timeout) BRANDING_ARGS+=("$1" "$2"); shift ;;
@@ -160,7 +176,7 @@ while [ $# -gt 0 ]; do
     -y|--yes) YES=1 ;;
     -h|--help) usage; exit 0 ;;
     *) if [ "$CMD" = restore ] && [ -z "$RESTORE_FILE" ]; then RESTORE_FILE=$1
-       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ] || [ "$CMD" = brand ] || [ "$CMD" = ha ]; then TARGETS+=("$1")
+       elif [ "$CMD" = deploy ] || [ "$CMD" = branding ] || [ "$CMD" = brand ] || [ "$CMD" = ha ] || [ "$CMD" = cluster ]; then TARGETS+=("$1")
        else echo "option inconnue : $1" >&2; usage >&2; exit 2; fi ;;
   esac
   shift
@@ -539,6 +555,139 @@ do_ha() {
   esac
 }
 
+# ------------------------------------------------------------------ cluster
+cl_node_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]]; }
+cl_api() { # cl_api CHEMIN [options curl] : API locale du nœud (serveur ou arbitre)
+  local tok; tok=$(cat "$DATA/local-api.token" 2>/dev/null) || die "jeton local introuvable : le nœud est-il démarré ?"
+  local ca=$DATA/tls/ca.pem; [ -s "$DATA/witness-tls/cert.pem" ] && ca=$DATA/witness-tls/cert.pem
+  local name=${SAF_PUBLIC_HOST:-localhost}; name=${name%%,*}
+  if [ -s "$DATA/witness-tls/cert.pem" ]; then
+    name=$(openssl x509 -in "$ca" -noout -ext subjectAltName 2>/dev/null | sed -n 's/.*\(DNS\|IP Address\):\([^, ]*\).*/\2/p' | head -1)
+  fi
+  curl -sS --max-time 30 --cacert "$ca" --resolve "${name:-localhost}:$PORT:127.0.0.1" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://${name:-localhost}:$PORT/api/local/cluster/$1"
+}
+cl_files() { # cl_files CONFIG_JSON TOKEN NODE [bootstrap] : fichiers du nœud dans les données
+  install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$DATA"
+  printf '%s\n' "$1" >"$DATA/cluster.json"
+  printf '%s\n' "$2" >"$DATA/cluster.token"
+  printf '%s\n' "$3" >"$DATA/cluster-node"
+  [ "${4:-}" = bootstrap ] && printf '{"bootstrap":true}\n' >"$DATA/cluster-state.json"
+  chown "$SVC_USER:$SVC_USER" "$DATA"/cluster.json "$DATA"/cluster.token "$DATA"/cluster-node "$DATA"/cluster-state.json 2>/dev/null || true
+  chmod 0600 "$DATA"/cluster.json "$DATA"/cluster.token "$DATA"/cluster-node "$DATA"/cluster-state.json 2>/dev/null || true
+}
+cl_bundle_get() { sed -n "s/^$1=//p" "$CL_BUNDLE" | head -1; }
+cl_aside() { # met de côté les données d'un serveur installé seul (jamais effacées)
+  [ -e "$DATA" ] || return 0
+  [ -z "$(ls -A "$DATA" 2>/dev/null)" ] && return 0
+  local d; d="$DATA.avant-cluster-$(date +%Y%m%d-%H%M%S)"
+  mv "$DATA" "$d"
+  ok "données locales mises de côté : $d (rien n'est effacé)"
+}
+do_cluster() {
+  need_root; load_env
+  local sub=${TARGETS[0]:-status}
+  case "$sub" in
+    init)
+      [ -s "$DATA/cluster.json" ] && die "ce serveur est déjà membre d'un cluster ($DATA/cluster.json)"
+      [ -n "$CL_NAME" ] || die "--name NOM requis"
+      case "$CL_MODE" in active-active|active-passive) ;; *) die "--mode active-active ou active-passive" ;; esac
+      case "$CL_FAILOVER" in auto|manual) ;; *) die "--failover auto ou manual" ;; esac
+      cl_node_ok "$CL_NODE" || die "--node ID requis (lettres, chiffres, . _ -)"
+      [ -s "$DATA/tls/ca.pem" ] || die "serveur jamais démarré : installer d'abord (install.sh)"
+      local members="" hosts="" n=0 self=0 e id hp
+      for e in "${CL_MEMBERS[@]}" "${CL_WITNESSES[@]/#/W:}"; do
+        local w=false; case "$e" in W:*) w=true; e=${e#W:} ;; esac
+        id=${e%%=*}; hp=${e#*=}
+        cl_node_ok "$id" && [[ $hp =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || die "membre invalide : $e (ID=HÔTE:PORT)"
+        [ "$id" = "$CL_NODE" ] && self=1
+        members="$members${members:+,}{\"id\":\"$id\",\"url\":\"https://$hp\"$( [ $w = true ] && echo ',"witness":true')}"
+        [ $w = false ] && hosts="$hosts${hosts:+,}${hp%:*}"
+        n=$((n + 1))
+      done
+      [ $self = 1 ] || die "le nœud --node $CL_NODE doit figurer parmi les --member"
+      [ $n -ge 3 ] || die "trois votants au moins : deux serveurs et un arbitre (--witness), ou trois serveurs"
+      local fp; fp=$(openssl x509 -in "$DATA/tls/ca.pem" -outform der | sha256sum | cut -d' ' -f1)
+      local cfg="{\"name\":\"$CL_NAME\",\"mode\":\"$CL_MODE\",\"failover\":\"$CL_FAILOVER\",\"ca_sha256\":\"$fp\",\"members\":[$members]}"
+      local tok; tok=$(openssl rand -hex 32)
+      # every server presents the same certificate: it names them all
+      local ph; ph=$(cur SAF_PUBLIC_HOST); local h
+      for h in ${hosts//,/ }; do case ",$ph," in *",$h,"*) ;; *) ph="$ph${ph:+,}$h" ;; esac; done
+      systemctl stop "$SVC"
+      set_env SAF_PUBLIC_HOST "$ph"
+      set_env SAF_STANDBY_OF ""
+      cl_files "$cfg" "$tok" "$CL_NODE" bootstrap
+      umask 077
+      { echo "# SENTINEL-AGENTIC-FIM : jointure d'un SERVEUR au cluster $CL_NAME — SECRET, à transmettre par un canal sûr puis effacer"
+        echo "SAF_CLUSTER_TOKEN=$tok"; echo "SAF_PUBLIC_HOST=$ph"; echo "SAF_CLUSTER_CONFIG=$(printf '%s' "$cfg" | base64 -w0)"; } >"$ETC/cluster-join.conf"
+      # an arbitre receives the key of the messages only: it cannot copy the data
+      local rk; rk=$(printf rpc | openssl dgst -sha256 -mac HMAC -macopt "key:$tok" | awk '{print $NF}')
+      { echo "# SENTINEL-AGENTIC-FIM : jointure d'un ARBITRE au cluster $CL_NAME — secret des votes (sans accès aux données)"
+        echo "SAF_CLUSTER_TOKEN=rpc:$rk"; echo "SAF_CLUSTER_CONFIG=$(printf '%s' "$cfg" | base64 -w0)"; } >"$ETC/cluster-witness.conf"
+      chmod 0600 "$ETC/cluster-join.conf" "$ETC/cluster-witness.conf"
+      systemctl start "$SVC"
+      for _ in $(seq 30); do cl_api status >/dev/null 2>&1 && break; sleep 1; done
+      cl_api status >/dev/null 2>&1 || die "le nœud ne démarre pas (journalctl -u $SVC)"
+      ok "cluster « $CL_NAME » fondé ($CL_MODE, bascule $CL_FAILOVER, $n votants)"
+      ok "fichiers de jointure (secrets, canal sûr) :"
+      echo "      serveurs : $ETC/cluster-join.conf    → sudo sentinel-fim-server-setup cluster join --bundle cluster-join.conf --node ID"
+      echo "      arbitres : $ETC/cluster-witness.conf → sudo sentinel-fim-server-setup cluster witness --bundle cluster-witness.conf --node ID"
+      warn "ce serveur est élu meneur dès qu'un deuxième votant a rejoint (majorité) : console et agents attendent jusque-là" ;;
+    join|witness)
+      [ -r "$CL_BUNDLE" ] || die "--bundle FICHIER requis (cluster-join.conf ou cluster-witness.conf du premier serveur)"
+      cl_node_ok "$CL_NODE" || die "--node ID requis"
+      local tok cfg ph; tok=$(cl_bundle_get SAF_CLUSTER_TOKEN); ph=$(cl_bundle_get SAF_PUBLIC_HOST)
+      cfg=$(cl_bundle_get SAF_CLUSTER_CONFIG | base64 -d 2>/dev/null) || die "fichier de jointure illisible"
+      if [ "$sub" = join ]; then
+        [[ $tok =~ ^[0-9a-f]{64}$ ]] || die "fichier de jointure : secret de serveur attendu (cluster-join.conf, pas cluster-witness.conf)"
+      else
+        [[ $tok =~ ^(rpc:)?[0-9a-f]{64}$ ]] || die "fichier de jointure : secret invalide"
+        # an arbitre keeps the key of the messages only, even given the servers' file
+        [[ $tok =~ ^rpc: ]] || tok="rpc:$(printf rpc | openssl dgst -sha256 -mac HMAC -macopt "key:$tok" | awk '{print $NF}')"
+      fi
+      printf '%s' "$cfg" | grep -q "\"id\":\"$CL_NODE\"" || die "le nœud $CL_NODE n'est pas déclaré dans ce cluster"
+      local mine; mine=$(printf '%s' "$cfg" | grep -o "{\"id\":\"$CL_NODE\",[^}]*}")
+      local isw=0; printf '%s' "$mine" | grep -q '"witness":true' && isw=1
+      [ "$sub" = witness ] && [ $isw = 0 ] && die "$CL_NODE est déclaré comme serveur : « cluster join »"
+      [ "$sub" = join ] && [ $isw = 1 ] && die "$CL_NODE est déclaré comme arbitre : « cluster witness »"
+      local port; port=$(printf '%s' "$mine" | sed -n 's/.*"url":"https:\/\/[^"]*:\([0-9]*\)".*/\1/p')
+      systemctl stop "$SVC" 2>/dev/null || true
+      cl_aside
+      set_env SAF_STANDBY_OF ""; set_env SAF_PEER ""
+      [ -n "$port" ] && { set_env SAF_LISTEN ":$port"; PORT=$port; }
+      [ "$sub" = join ] && set_env SAF_PUBLIC_HOST "$ph"
+      cl_files "$cfg" "$tok" "$CL_NODE"
+      systemctl start "$SVC"
+      for _ in $(seq 90); do cl_api status 2>/dev/null | grep -q '"leader":"[^"]' && break; sleep 2; done
+      if [ "$sub" = join ]; then
+        for _ in $(seq 90); do cl_api status 2>/dev/null | grep -q '"last_sync"' && break; sleep 2; done
+        cl_api status 2>/dev/null | grep -q '"last_sync"' || die "aucune copie depuis le meneur (« cluster status », journalctl -u $SVC)"
+        ok "serveur $CL_NODE dans le cluster : données copiées depuis le meneur"
+      else
+        cl_api status 2>/dev/null | grep -q '"leader":"[^"]' || die "aucun meneur entendu (pare-feu ? « cluster status »)"
+        ok "arbitre $CL_NODE dans le cluster : il vote, ne garde aucune donnée"
+      fi
+      rm -f "$CL_BUNDLE" 2>/dev/null && ok "fichier de jointure effacé de ce serveur" || true ;;
+    status)
+      cl_api "status?format=text" -f || die "le nœud ne répond pas (journalctl -u $SVC)" ;;
+    promote)
+      local out; out=$(cl_api "promote$( [ $CL_FORCE = 1 ] && echo '?force=1')" -X POST) || die "nœud injoignable"
+      printf '%s' "$out" | grep -q '"leader"' || die "$(printf '%s' "$out" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')"
+      ok "ce nœud est meneur ; les agents et les opérateurs sont servis par lui" ;;
+    stepdown)
+      local out; out=$(cl_api stepdown -X POST) || die "nœud injoignable"
+      printf '%s' "$out" | grep -q '"status"' || die "$(printf '%s' "$out" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')"
+      ok "retrait du meneur : un autre nœud est élu (bascule manuelle : « cluster promote » sur le nœud choisi)" ;;
+    leave)
+      [ -s "$DATA/cluster.json" ] || die "ce serveur n'est pas membre d'un cluster"
+      [ "$YES" = 1 ] || { read -r -p "Retirer ce nœud du cluster (il redevient un serveur seul, avec sa copie des données) ? [oui/N] " a; [ "$a" = oui ] || die "abandon"; }
+      systemctl stop "$SVC"
+      rm -f "$DATA"/cluster.json "$DATA"/cluster.token "$DATA"/cluster-node "$DATA"/cluster-state.json
+      systemctl start "$SVC"
+      warn "retirer aussi ce nœud de cluster.json sur les autres nœuds, sinon il compte encore comme votant absent" ;;
+    *) die "cluster : init, join, witness, status, promote, stepdown ou leave" ;;
+  esac
+}
+
 # ------------------------------------------------------------------ white label
 do_brand() {
   need_root; load_env
@@ -829,4 +978,5 @@ case "$CMD" in
   branding) do_branding ;;
   brand) do_brand ;;
   ha) do_ha ;;
+  cluster) do_cluster ;;
 esac

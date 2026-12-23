@@ -45,7 +45,9 @@ const replChunk = 32 << 20
 // files that belong to one node only
 func replExcluded(rel string) bool {
 	switch rel {
-	case "local-api.token", "replication.token", "ha.json", "db/.lock", ".lock":
+	case "local-api.token", "replication.token", "ha.json", "db/.lock", ".lock",
+		// cluster (cluster.go): configuration, identity, secret and vote of this node
+		"cluster.json", "cluster-node", "cluster.token", "cluster-state.json", "cluster-divergence.log":
 		return true
 	}
 	return strings.HasSuffix(rel, ".tmp") || strings.Contains(rel, "/.tmp")
@@ -92,7 +94,9 @@ func (a *App) replAuth(h http.HandlerFunc) http.HandlerFunc {
 		b, err := os.ReadFile(a.replTokenPath())
 		tok := strings.TrimSpace(string(b))
 		got := r.Header.Get("X-SAF-Repl-Token")
-		if err != nil || len(tok) < 32 || subtle.ConstantTimeCompare([]byte(tok), []byte(got)) != 1 {
+		okRepl := err == nil && len(tok) >= 32 && subtle.ConstantTimeCompare([]byte(tok), []byte(got)) == 1
+		okCluster := len(a.Cfg.ClusterToken) >= 32 && subtle.ConstantTimeCompare([]byte(a.Cfg.ClusterToken), []byte(got)) == 1
+		if !okRepl && !okCluster {
 			writeJSON(w, 403, map[string]string{"error": "réplication : jeton refusé ou réplication non activée (ha token)"})
 			return
 		}
@@ -120,6 +124,39 @@ func fileHead(p string, n int64) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// heads of unchanged files are not hashed again: the manifest is asked for
+// every few seconds by each node of a cluster
+var replHeads = struct {
+	sync.Mutex
+	m map[string]replHeadEntry
+}{m: map[string]replHeadEntry{}}
+
+type replHeadEntry struct {
+	size  int64
+	mtime time.Time
+	head  string
+}
+
+func cachedHead(p string, fi os.FileInfo) (string, error) {
+	replHeads.Lock()
+	e, ok := replHeads.m[p]
+	replHeads.Unlock()
+	if ok && e.size == fi.Size() && e.mtime.Equal(fi.ModTime()) {
+		return e.head, nil
+	}
+	h, err := fileHead(p, min(fi.Size(), replHeadBytes))
+	if err != nil {
+		return "", err
+	}
+	replHeads.Lock()
+	if len(replHeads.m) > 100000 {
+		replHeads.m = map[string]replHeadEntry{}
+	}
+	replHeads.m[p] = replHeadEntry{fi.Size(), fi.ModTime(), h}
+	replHeads.Unlock()
+	return h, nil
+}
+
 func replManifest(dir string) ([]replFile, error) {
 	var out []replFile
 	err := filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
@@ -131,7 +168,7 @@ func replManifest(dir string) ([]replFile, error) {
 		if replExcluded(rel) {
 			return nil
 		}
-		head, err := fileHead(p, min(fi.Size(), replHeadBytes))
+		head, err := cachedHead(p, fi)
 		if err != nil {
 			return nil
 		}
@@ -142,6 +179,9 @@ func replManifest(dir string) ([]replFile, error) {
 }
 
 func (a *App) apiReplManifest(w http.ResponseWriter, r *http.Request) {
+	// position read BEFORE the flush: every write it counts is on disk when the
+	// files are listed, so a copy never claims more than it holds
+	seq := a.Store.Seq()
 	a.Store.Flush() // the journal on disk is up to date
 	files, err := replManifest(a.Cfg.DataDir)
 	if err != nil {
@@ -149,7 +189,9 @@ func (a *App) apiReplManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := readHA(a.Cfg.DataDir)
-	writeJSON(w, 200, map[string]any{"files": files, "epoch": st.Epoch, "version": Version, "at": time.Now().UTC()})
+	// position of the data (cluster): epoch of the leader, writes since its start
+	pos := clusterPos{Term: int64(st.Epoch), Seq: seq}
+	writeJSON(w, 200, map[string]any{"files": files, "epoch": st.Epoch, "pos": pos, "version": Version, "at": time.Now().UTC()})
 }
 
 func (a *App) apiReplFile(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +206,18 @@ func (a *App) apiReplFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+	// hash_end=N: SHA-256 of the 64 KiB before N, so that a copy appended from
+	// N is checked to be a prefix of this file (not another history)
+	if he := r.URL.Query().Get("hash_end"); he != "" {
+		end, err := strconv.ParseInt(he, 10, 64)
+		h, herr := rangeHash(f, end)
+		if err != nil || herr != nil {
+			bad(w, "position invalide")
+			return
+		}
+		writeJSON(w, 200, map[string]string{"sha256": h})
+		return
+	}
 	off, _ := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
 	if off > 0 {
 		if _, err := f.Seek(off, io.SeekStart); err != nil {
@@ -173,6 +227,20 @@ func (a *App) apiReplFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	io.Copy(w, io.LimitReader(f, replChunk))
+}
+
+// rangeHash: SHA-256 of the bytes [end-64 KiB, end) of f.
+func rangeHash(f *os.File, end int64) (string, error) {
+	fi, err := f.Stat()
+	if err != nil || end < 0 || end > fi.Size() {
+		return "", errors.New("position hors du fichier")
+	}
+	start := max(0, end-replHeadBytes)
+	h := sha256.New()
+	if _, err := io.Copy(h, io.NewSectionReader(f, start, end-start)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ---------------------------------------------------------------- standby
@@ -198,6 +266,8 @@ type standby struct {
 	bytes    int64
 	syncs    int
 	primaryV string
+	pos      clusterPos // position of the last complete copy (cluster)
+	noHA     bool       // cluster: the node keeps its own role file
 }
 
 func readReplToken(p string) (token, caFP string, err error) {
@@ -269,6 +339,7 @@ func (s *standby) syncOnce(ctx context.Context) error {
 	var m struct {
 		Files   []replFile `json:"files"`
 		Epoch   int        `json:"epoch"`
+		Pos     clusterPos `json:"pos"`
 		Version string     `json:"version"`
 	}
 	err = json.NewDecoder(resp.Body).Decode(&m)
@@ -288,12 +359,12 @@ func (s *standby) syncOnce(ctx context.Context) error {
 		off := int64(0)
 		if fi, err := os.Stat(local); err == nil && fi.Mode().IsRegular() {
 			if fi.Size() == f.Size {
-				if h, _ := fileHead(local, min(fi.Size(), replHeadBytes)); h == f.Head {
+				if h, _ := cachedHead(local, fi); h == f.Head {
 					continue // unchanged
 				}
 			} else if fi.Size() < f.Size && fi.Size() >= replHeadBytes {
-				if h, _ := fileHead(local, replHeadBytes); h == f.Head {
-					off = fi.Size() // append-only file: copy the tail
+				if h, _ := cachedHead(local, fi); h == f.Head && s.samePrefix(ctx, f.Path, local, fi.Size()) {
+					off = fi.Size() // append-only file whose local copy is a prefix: copy the tail
 				}
 			}
 		}
@@ -316,15 +387,43 @@ func (s *standby) syncOnce(ctx context.Context) error {
 		return nil
 	})
 	s.mu.Lock()
-	s.lastOK, s.lastErr, s.epoch, s.files, s.primaryV = time.Now(), "", m.Epoch, len(m.Files), m.Version
+	s.lastOK, s.lastErr, s.epoch, s.files, s.primaryV, s.pos = time.Now(), "", m.Epoch, len(m.Files), m.Version, m.Pos
 	s.bytes += copied
 	s.syncs++
 	s.mu.Unlock()
+	if s.noHA {
+		return nil
+	}
 	st := readHA(s.cfg.DataDir)
 	if st.Role != "standby" || st.Epoch != m.Epoch {
 		writeHA(s.cfg.DataDir, HAState{Role: "standby", Epoch: m.Epoch})
 	}
 	return nil
+}
+
+// samePrefix checks that the local file ends like the remote one at the same
+// offset: after a change of leader, a local copy may be longer than what the
+// new leader holds of the same file, or diverge from it.
+func (s *standby) samePrefix(ctx context.Context, rel, local string, size int64) bool {
+	resp, err := s.get(ctx, "/api/repl/file?path="+url.QueryEscape(rel)+"&hash_end="+strconv.FormatInt(size, 10))
+	if err != nil {
+		return false
+	}
+	var r struct {
+		SHA256 string `json:"sha256"`
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&r)
+	resp.Body.Close()
+	if err != nil || len(r.SHA256) != 64 {
+		return false // older server: full copy
+	}
+	lf, err := os.Open(local)
+	if err != nil {
+		return false
+	}
+	defer lf.Close()
+	h, err := rangeHash(lf, size)
+	return err == nil && h == r.SHA256
 }
 
 // fetch copies a file (whole, or its tail from off) in chunks.

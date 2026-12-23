@@ -1,0 +1,31 @@
+# Haute disponibilité : cluster (1.10.0)
+, époque	, epoch
+Actualiser	Refresh
+Bail du meneur	Leader lease
+Bascule planifiée :	Planned switchover:
+Cluster	Cluster
+Cluster à bascule automatique, actif / actif ou actif / passif : trois votants au moins (deux serveurs et un arbitre), créé avec	Cluster with automatic failover, active / active or active / passive: at least three voters (two servers and a witness), created with
+Copie des données	Data copy
+Derniers événements	Latest events
+Haute disponibilité	High availability
+Lecture de l'état du cluster…	Reading the cluster state…
+Meneur	Leader
+Serveur seul	Single server
+Votants joignables	Reachable voters
+avec un secours répliqué (actif / passif, bascule manuelle :	with a replicated standby (active / passive, manual failover:
+majorité :	majority:
+sur chaque nœud.	on each node.
+sur le meneur. État détaillé :	on the leader. Detailed state:
+État indisponible :	State unavailable:
+meneur	leader
+suiveur	follower
+candidat	candidate
+arbitre	witness
+en retrait	stepping down
+injoignable	unreachable
+aucune (vote seulement)	none (vote only)
+source	source
+valide	valid
+expiré	expired
+ce serveur	this server
+Nœud	Node

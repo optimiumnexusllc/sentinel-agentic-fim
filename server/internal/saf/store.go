@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -66,7 +67,12 @@ type Store struct {
 	evMu sync.Mutex
 
 	lock *os.File
+
+	seq atomic.Uint64 // writes since start (cluster: position of the data held by the leader)
 }
+
+// Seq counts the writes made since the store was opened.
+func (s *Store) Seq() uint64 { return s.seq.Load() }
 
 type journalRec struct {
 	T  string          `json:"t"`
@@ -277,6 +283,7 @@ func (s *Store) Put(table, id string, v any) {
 	line, _ := json.Marshal(journalRec{T: table, Op: "put", ID: id, V: b})
 	s.jw.Write(line)
 	s.jw.WriteByte('\n')
+	s.seq.Add(1)
 }
 
 // trackQuery keeps the index of pending queries per host: the agents poll
@@ -324,6 +331,7 @@ func (s *Store) Del(table, id string) {
 	line, _ := json.Marshal(journalRec{T: table, Op: "del", ID: id})
 	s.jw.Write(line)
 	s.jw.WriteByte('\n')
+	s.seq.Add(1)
 }
 
 // Flush forces journal and event segments to stable storage.
@@ -452,6 +460,7 @@ func (s *Store) segment() {
 func (s *Store) AppendEvent(e *Event) {
 	s.evMu.Lock()
 	defer s.evMu.Unlock()
+	defer s.seq.Add(1) // counted once written: a position read before a flush is a lower bound
 	s.segment()
 	if s.evFile != nil {
 		b, _ := json.Marshal(e)
@@ -475,6 +484,7 @@ func (s *Store) AppendEvent(e *Event) {
 func (s *Store) UpdateEvent(e *Event) {
 	s.evMu.Lock()
 	defer s.evMu.Unlock()
+	defer s.seq.Add(1) // counted once written: a position read before a flush is a lower bound
 	s.segment()
 	if s.evFile != nil {
 		b, _ := json.Marshal(e)
