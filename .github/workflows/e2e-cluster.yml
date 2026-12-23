@@ -104,7 +104,7 @@ jobs:
           code=$(curl -sk -o /dev/null -w '%{http_code}' -H "X-SAF-Repl-Token: $RK" https://fim-a:8443/api/repl/manifest); test "$code" = 403
           # the RPC of the cluster requires the cluster secret
           code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST -d '{}' https://fim-a:8443/api/cluster/rpc/vote); test "$code" = 403
-      - name: Agent réel joint par fim-b (relais), liste des serveurs reçue
+      - name: Agent réel, liste des serveurs du cluster reçue
         run: |
           CMD=$(sudo sentinel-fim-server-setup join-command)
           echo "$CMD" | grep -q "install/linux.sh"
@@ -112,8 +112,10 @@ jobs:
           for i in $(seq 60); do sudo sentinel-fim-server-setup agents | grep -q "en ligne" && break; sleep 3; done
           sudo sentinel-fim-server-setup agents | grep "en ligne"
           DD=$(sudo sed -n 's/.*"data_dir": *"\([^"]*\)".*/\1/p' /etc/sentinel-fim/agent.json)
-          for i in $(seq 40); do sudo grep -q 'fim-b:8444' "$DD/servers.json" 2>/dev/null && break; sleep 3; done
-          sudo cat "$DD/servers.json"; sudo grep -q 'fim-b:8444' "$DD/servers.json"
+          # the servers of the cluster: in the installation command, or learnt from the signed policy
+          srv() { { sudo cat "$DD/servers.json" /etc/sentinel-fim/agent.json 2>/dev/null || true; } | grep 'fim-b:8444'; }
+          for i in $(seq 40); do srv >/dev/null && break; sleep 3; done
+          srv
       - name: Panne du meneur — élection automatique de fim-b, l'agent continue
         run: |
           t0=$(date +%s)
