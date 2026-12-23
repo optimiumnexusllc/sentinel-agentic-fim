@@ -30,6 +30,7 @@
   <a href="#en-un-coup-dœil">En un coup d'œil</a> ·
   <a href="#ce-quaucun-fim-du-marché-ne-fait">Exclusivités</a> ·
   <a href="#les-atouts-de-sentinel-agentic-fim">Atouts</a> ·
+  <a href="#12-haute-disponibilité--cluster-actif--actif-ou-actif--passif">Haute disponibilité</a> ·
   <a href="#visite-de-la-console">Console</a> ·
   <a href="#validé-en-conditions-réelles">Validation</a> ·
   <a href="#démarrage-rapide">Démarrage</a> ·
@@ -42,7 +43,7 @@
 </p>
 
 > **Version 1.9.0 publiée le 23/12/2026** ([télécharger](https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases/tag/v1.9.0)) :
-> - **Cluster haute disponibilité actif / actif ou actif / passif**, bascule automatique en quelques secondes ([détails](docs/HAUTE-DISPONIBILITE.md)) ;
+> - **Cluster haute disponibilité actif / actif ou actif / passif**, bascule automatique en quelques secondes ([captures](#12-haute-disponibilité--cluster-actif--actif-ou-actif--passif), [détails](docs/HAUTE-DISPONIBILITE.md)) ;
 > - **Cyber Resilience Act** : période de support affichée, avis de sécurité CSAF, SBOM, politique de divulgation, mise hors service ([détails](docs/CRA.md)) ;
 > - **signature des livraisons** intégrée : Authenticode, GPG, notarisation Apple ([détails](docs/SIGNATURE-LIVRAISONS.md)).
 >
@@ -286,9 +287,7 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Cluster haute disponibilité, actif / actif ou actif / passif** ([détails](docs/HAUTE-DISPONIBILITE.md)) : trois votants ou plus (deux serveurs et un arbitre), meneur élu à la majorité, **bascule automatique en quelques secondes**. En actif / actif, chaque serveur sert agents et opérateurs et relaie l'écriture au meneur ; deux meneurs ne servent jamais en même temps (vote durable, données les plus récentes exigées, bail). Échanges entre nœuds authentifiés HMAC dans les deux sens.
 - **Secours répliqué (actif / passif à deux serveurs)** : copie continue (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
-
-<p align="center"><img src="docs/images/console-haute-disponibilite.png" width="100%" alt="Console, Paramètres, Haute disponibilité : cluster production-paris en actif / actif, meneur fim-paris, 3 votants joignables sur 3, retard de copie du suiveur, bascules planifiées sans perte"></p>
-<p align="center"><sub>Cluster de démonstration à trois votants : deux bascules planifiées, aucune écriture perdue</sub></p>
+  Captures et fonctionnement : [section 12](#12-haute-disponibilité--cluster-actif--actif-ou-actif--passif).
 
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.
 - **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
@@ -296,6 +295,41 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Principe des quatre yeux** sur toute opération qui réduit la surveillance : exclusions, suspension, levée de protection, désactivation de l'audit.
 - Intégrations **SIEM** (syslog CEF sur TLS), Teams, Slack et SOAR par webhooks, export CSV.
 - **Marque blanche** gérée depuis la console, avec une charte d'éditeur aux champs verrouillables (section 10).
+
+### 12. Haute disponibilité : cluster actif / actif ou actif / passif
+
+Trois votants (deux serveurs et un arbitre, dans trois salles si possible) élisent un **meneur à la majorité**. Lui seul écrit les données, que l'autre serveur copie en continu. Si le meneur tombe, le suiveur à jour est élu en **quelques secondes**, sans intervention. En **actif / actif**, les deux serveurs servent agents et opérateurs : pendant une bascule, les agents restent sur leur serveur. En **actif / passif**, le suiveur les renvoie vers le meneur ([fonctionnement, garanties et limites](docs/HAUTE-DISPONIBILITE.md)).
+
+<p align="center"><img src="docs/images/cluster.svg" width="100%" alt="Cluster SENTINEL : agents et opérateurs servis par les deux serveurs, fim-paris meneur seul à écrire, fim-lyon suiveur qui copie et relaie l'écriture, arbitre qui vote sans données"></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-haute-disponibilite.png" alt="Console, Paramètres, Haute disponibilité : cluster production-paris en actif / actif, meneur fim-paris, trois votants joignables sur trois, retard de copie du suiveur d'une seconde"></td>
+<td width="50%"><img src="docs/images/console-bascule-automatique.png" alt="Console juste après la panne du meneur : fim-paris élu au mandat 9, fim-lyon injoignable, bail valide avec deux votants sur trois"></td>
+</tr>
+<tr>
+<td align="center"><sub>Cluster en service : meneur, mandat, votants joignables, retard de copie, bail</sub></td>
+<td align="center"><sub>Juste après la panne brutale du meneur : élection automatique, la majorité (2 sur 3) suffit</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/images/terminal-bascule-automatique.png" width="100%" alt="Terminal : le meneur fim-lyon est arrêté brutalement, fim-paris devient meneur au mandat 9 en 4,1 secondes ; cluster status montre fim-lyon absent et l'arbitre en ligne"></p>
+<p align="center"><sub>Sortie réelle : panne brutale du meneur, nouveau meneur élu en 4,1 s ; la bascule planifiée qui précédait n'a perdu aucune écriture</sub></p>
+
+```bash
+sudo sentinel-fim-server-setup cluster init --name production --mode active-active --node fim-paris \
+     --member fim-paris=fim-paris.banque.local:8443 --member fim-lyon=fim-lyon.banque.local:8443 \
+     --witness arbitre=arbitre.banque.local:8445          # premier serveur
+sudo sentinel-fim-server-setup cluster witness --bundle cluster-witness.conf --node arbitre   # arbitre
+sudo sentinel-fim-server-setup cluster join --bundle cluster-join.conf --node fim-lyon        # second serveur
+sudo sentinel-fim-server-setup cluster status | stepdown | promote
+```
+
+- **Jamais deux meneurs** : chaque voix est écrite sur disque avant d'être donnée ; un candidat aux données moins récentes est refusé ; le meneur ne sert que sous un bail confirmé par la majorité. Lors d'une coupure réseau, seul le côté majoritaire garde un meneur.
+- **Arrêt planifié sans perte** (mise à jour, maintenance, `cluster stepdown`) : le meneur attend qu'un suiveur ait copié ses écritures. Un enrôlement d'agent n'est acquitté qu'une fois copié.
+- **Panne brutale** : perte limitée aux 2 dernières secondes d'écritures, compensée par la file locale des agents. L'ancien meneur consigne le décompte (`cluster-divergence.log`).
+- **Échanges entre nœuds** authentifiés HMAC dans les deux sens, liés à l'expéditeur et au destinataire. L'arbitre ne détient que la clé des votes et ne peut pas lire les données.
+- **Recette `e2e-cluster`** sur trois machines réelles avec un agent : bascule automatique, retour de l'ancien meneur, bascule planifiée, perte puis retour de la majorité.
 
 ---
 

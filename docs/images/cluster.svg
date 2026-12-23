@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" font-family="Segoe UI, -apple-system, system-ui, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#22d3ee"/></marker>
+    <marker id="v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#a78bfa"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#34d399"/></marker>
+  </defs>
+  <rect width="1280" height="620" rx="20" fill="#070b16"/>
+  <text x="44" y="52" font-size="13" font-weight="700" fill="#64779b" letter-spacing="3">CLUSTER SENTINEL — ACTIF / ACTIF, BASCULE AUTOMATIQUE</text>
+
+  <!-- agents and operators -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="44" y="84" width="1192" height="70" rx="14" fill="#0b1222" stroke="#78a0ff" stroke-opacity=".35"/>
+    <text x="70" y="114" font-size="17" font-weight="700">Agents et opérateurs</text>
+    <text x="70" y="138" fill="#9fb0cf">Liste des serveurs reçue dans la politique signée ; en actif / actif, n'importe quel serveur répond (répartiteur de charge possible)</text>
+  </g>
+  <path d="M330 156 V226" stroke="#22d3ee" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M950 156 V226" stroke="#22d3ee" stroke-width="2" marker-end="url(#a)"/>
+  <text x="342" y="198" font-size="12.5" fill="#22d3ee">TLS épinglé</text>
+  <text x="962" y="198" font-size="12.5" fill="#22d3ee">TLS épinglé</text>
+
+  <!-- leader -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="80" y="230" width="500" height="196" rx="16" fill="#0b1a1a" stroke="#34d399" stroke-width="2"/>
+    <text x="106" y="266" font-size="19" font-weight="700">fim-paris</text>
+    <rect x="216" y="248" width="86" height="24" rx="12" fill="#34d399" fill-opacity=".16" stroke="#34d399" stroke-opacity=".6"/>
+    <text x="231" y="265" font-size="13" font-weight="700" fill="#34d399">MENEUR</text>
+    <text x="106" y="300" fill="#9fb0cf">Seul à écrire : événements, alertes, références,</text>
+    <text x="106" y="322" fill="#9fb0cf">audit, archive scellée (cohérence forte)</text>
+    <text x="106" y="352" fill="#9fb0cf">Bail : sert tant qu'une majorité le confirme</text>
+    <text x="106" y="374" fill="#9fb0cf">Arrêt ordonné : attend la copie, aucune perte</text>
+    <text x="106" y="404" font-size="13" fill="#64779b">élu au mandat N par 2 voix sur 3</text>
+  </g>
+
+  <!-- follower -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="700" y="230" width="500" height="196" rx="16" fill="#0b1222" stroke="#22d3ee" stroke-opacity=".6"/>
+    <text x="726" y="266" font-size="19" font-weight="700">fim-lyon</text>
+    <rect x="830" y="248" width="86" height="24" rx="12" fill="#22d3ee" fill-opacity=".14" stroke="#22d3ee" stroke-opacity=".6"/>
+    <text x="843" y="265" font-size="13" font-weight="700" fill="#22d3ee">SUIVEUR</text>
+    <text x="726" y="300" fill="#9fb0cf">Copie les données du meneur toutes les 2 s</text>
+    <text x="726" y="322" fill="#9fb0cf">(préfixe vérifié, historiques jamais mêlés)</text>
+    <text x="726" y="352" fill="#9fb0cf">Sert console et agents, relaie l'écriture</text>
+    <text x="726" y="374" fill="#9fb0cf">au meneur, adresse du client signée</text>
+    <text x="726" y="404" font-size="13" fill="#64779b">élu en ~4 s si le meneur tombe</text>
+  </g>
+
+  <!-- copy and relay arrows -->
+  <path d="M700 300 H586" stroke="#34d399" stroke-width="2" marker-end="url(#g)"/>
+  <text x="640" y="290" font-size="12" text-anchor="middle" fill="#34d399">écritures relayées</text>
+  <path d="M582 352 H694" stroke="#22d3ee" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#a)"/>
+  <text x="640" y="342" font-size="12" text-anchor="middle" fill="#22d3ee">copie continue</text>
+
+  <!-- witness -->
+  <g font-size="15" fill="#e6edf9">
+    <rect x="440" y="490" width="400" height="96" rx="16" fill="#120f24" stroke="#a78bfa" stroke-opacity=".7"/>
+    <text x="466" y="524" font-size="19" font-weight="700">arbitre</text>
+    <text x="556" y="524" font-size="13" font-weight="700" fill="#a78bfa">VOTE · AUCUNE DONNÉE</text>
+    <text x="466" y="552" fill="#9fb0cf">Troisième salle, petite VM ; clé des votes</text>
+    <text x="466" y="574" fill="#9fb0cf">seulement : ne peut pas lire les données</text>
+  </g>
+  <path d="M330 428 L520 488" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#v)"/>
+  <path d="M950 428 L760 488" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#v)"/>
+  <text x="110" y="470" font-size="12.5" fill="#a78bfa">battements · votes (HMAC, liés au destinataire)</text>
+  <text x="900" y="470" font-size="12.5" fill="#a78bfa">votes durables, majorité 2/3</text>
+
+  <text x="44" y="606" font-size="12.5" fill="#64779b">Coupure réseau : seul le côté majoritaire garde un meneur. Deux meneurs ne servent jamais en même temps (vote écrit avant d'être donné, données les plus récentes exigées, bail).</text>
+</svg>

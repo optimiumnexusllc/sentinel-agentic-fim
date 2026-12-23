@@ -10,6 +10,10 @@ SENTINEL-AGENTIC-FIM propose deux niveaux de haute disponibilité :
 | Double meneur | impossible par construction (majorité, bail) | empêché par les époques |
 | Bascule planifiée | `cluster stepdown` | arrêt, promotion, rétrogradation |
 
+<p align="center"><img src="images/cluster.svg" width="100%" alt="Cluster SENTINEL : deux serveurs et un arbitre"></p>
+
+<p align="center"><img src="images/console-bascule-automatique.png" width="49%" alt="Console après la panne du meneur"> <img src="images/terminal-bascule-automatique.png" width="49%" alt="Élection automatique en 4,1 s"></p>
+
 ## 1. Principe
 
 Un cluster est formé de **votants** :

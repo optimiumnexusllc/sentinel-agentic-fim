@@ -88,7 +88,21 @@ sudo sentinel-fim-server-setup cluster status
 
 The leader is elected by a majority and is the only writer; in active / active every server serves agents and operators and relays writes to the leader. Two leaders never serve at the same time (durable votes, most recent data required, leader lease). A planned stop of the leader loses nothing: it waits until a follower holds its writes.
 
-<p align="center"><img src="docs/images/console-haute-disponibilite.png" width="100%" alt="Console, Settings, High availability: production-paris cluster in active / active mode, leader fim-paris, 3 of 3 voters reachable"></p>
+<p align="center"><img src="docs/images/cluster.svg" width="100%" alt="SENTINEL cluster: agents and operators served by both servers, fim-paris leader and sole writer, fim-lyon follower copying the data and relaying writes, a witness that votes without data"></p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/console-haute-disponibilite.png" alt="Console, Settings, High availability: production-paris cluster in active / active mode, leader fim-paris, 3 of 3 voters reachable"></td>
+<td width="50%"><img src="docs/images/console-bascule-automatique.png" alt="Console right after the leader crashed: fim-paris elected at term 9, fim-lyon unreachable, lease valid with 2 of 3 voters"></td>
+</tr>
+<tr>
+<td align="center"><sub>Cluster in service: leader, term, reachable voters, copy lag, lease</sub></td>
+<td align="center"><sub>Right after a hard crash of the leader: automatic election, a majority (2 of 3) is enough</sub></td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/images/terminal-bascule-automatique.png" width="100%" alt="Terminal: the leader fim-lyon is killed, fim-paris becomes leader at term 9 in 4.1 seconds"></p>
+<p align="center"><sub>Real output (French console): hard crash of the leader, new leader elected in 4.1 s</sub></p>
 
 High availability, two servers with manual failover:
 
