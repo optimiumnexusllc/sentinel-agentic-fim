@@ -59,15 +59,20 @@
     ],
     "tracking": {
       "id": "SAF-2026-001",
-      "status": "interim",
-      "version": "1",
+      "status": "final",
+      "version": "2",
       "initial_release_date": "2026-12-13T03:14:00Z",
-      "current_release_date": "2026-12-13T03:14:00Z",
+      "current_release_date": "2026-12-23T17:27:38Z",
       "revision_history": [
         {
           "date": "2026-12-13T03:14:00Z",
           "number": "1",
           "summary": "Publication initiale (correctif disponible sur la branche main, version 1.9.0)."
+        },
+        {
+          "date": "2026-12-23T17:27:38Z",
+          "number": "2",
+          "summary": "Version 1.9.0 publiée (https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases/tag/v1.9.0) : avis final."
         }
       ],
       "generator": {

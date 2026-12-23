@@ -12,15 +12,15 @@ Cochez chaque ligne et notez le nom de la personne et la date. La livraison s'ar
 - [ ] `security` : govulncheck ne signale **aucune** vulnérabilité, staticcheck et OWASP ZAP sont propres.
 - [ ] `ci` : les trois campagnes de fuzzing (SVG, SBOM, motifs de chemins) passent sans plantage.
 - [ ] La revue de code est faite sur l'écart avec 1.8.0. Une revue multi-angle est disponible : `/review-council:review-council`, à lancer vous-même.
-- [ ] Le CHANGELOG est à jour. Renommer la section « Non publié » en `## [1.9.0] - AAAA-MM-JJ` : le workflow `release` en tire les notes de version.
-- [ ] Version 1.9.0 partout : `server/internal/saf/brand.go`, `server/internal/agent/agent.go`, docker-compose, Ansible, documentation. Vérification : `grep -rn "1\.8\.0" --include=*.go --include=*.yml --include=*.md . | grep -vi tetragon` ne doit renvoyer que l'historique.
+- [x] Le CHANGELOG est à jour. Renommer la section « Non publié » en `## [1.9.0] - AAAA-MM-JJ` : le workflow `release` en tire les notes de version.
+- [x] Version 1.9.0 partout : `server/internal/saf/brand.go`, `server/internal/agent/agent.go`, docker-compose, Ansible, documentation. Vérification : `grep -rn "1\.8\.0" --include=*.go --include=*.yml --include=*.md . | grep -vi tetragon` ne doit renvoyer que l'historique.
 - [ ] Moyens de signature fournis ([SIGNATURE-LIVRAISONS.md](SIGNATURE-LIVRAISONS.md)) : Azure Artifact Signing (Windows), clé GPG (rpm, deb, SHA256SUMS), Developer ID Apple (macOS) ; **obligatoire pour une banque**. La section « Signatures » des notes de publication dit ce qui a été signé.
-- [ ] Étiquette `v1.9.0` poussée par l'éditeur. Le workflow `release` publie alors :
+- [x] Étiquette `v1.9.0` poussée par l'éditeur. Le workflow `release` publie alors :
   - les paquets ;
   - `SHA256SUMS`, signé par Sigstore ;
   - les attestations SLSA ;
   - `sentinel-agentic-fim-1.9.0.cdx.json`, la SBOM, qui doit lister 16 binaires.
-- [ ] Après publication, passer l'avis `csaf/saf-2026-001.json` de `interim` à `final` : `tracking.status`, nouvelle révision dans `revision_history`, `current_release_date`.
+- [x] Après publication, passer l'avis `csaf/saf-2026-001.json` de `interim` à `final` : `tracking.status`, nouvelle révision dans `revision_history`, `current_release_date`.
 
 ## 2. Vérification de la livraison (client, avant installation)
 
