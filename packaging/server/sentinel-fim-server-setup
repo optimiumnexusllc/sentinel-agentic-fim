@@ -558,7 +558,7 @@ do_ha() {
 # ------------------------------------------------------------------ cluster
 cl_node_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]]; }
 cl_api() { # cl_api CHEMIN [options curl] : API locale du nœud (serveur ou arbitre)
-  local tok; tok=$(cat "$DATA/local-api.token" 2>/dev/null) || die "jeton local introuvable : le nœud est-il démarré ?"
+  local tok; tok=$(cat "$DATA/local-api.token" 2>/dev/null) || { echo "jeton local introuvable ($DATA/local-api.token) : le nœud est-il démarré ?" >&2; return 1; }
   local ca=$DATA/tls/ca.pem; [ -s "$DATA/witness-tls/cert.pem" ] && ca=$DATA/witness-tls/cert.pem
   local name=${SAF_PUBLIC_HOST:-localhost}; name=${name%%,*}
   if [ -s "$DATA/witness-tls/cert.pem" ]; then
@@ -600,7 +600,8 @@ do_cluster() {
         id=${e%%=*}; hp=${e#*=}
         cl_node_ok "$id" && [[ $hp =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || die "membre invalide : $e (ID=HÔTE:PORT)"
         [ "$id" = "$CL_NODE" ] && self=1
-        members="$members${members:+,}{\"id\":\"$id\",\"url\":\"https://$hp\"$( [ $w = true ] && echo ',"witness":true')}"
+        local wj=""; [ $w = true ] && wj=',"witness":true'
+        members="$members${members:+,}{\"id\":\"$id\",\"url\":\"https://$hp\"$wj}"
         [ $w = false ] && hosts="$hosts${hosts:+,}${hp%:*}"
         n=$((n + 1))
       done
