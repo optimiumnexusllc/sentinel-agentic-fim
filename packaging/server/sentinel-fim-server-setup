@@ -464,7 +464,7 @@ local_api() {
   tok=$(cat "$DATA/local-api.token" 2>/dev/null) || die "jeton local introuvable ($DATA/local-api.token) : le serveur est-il démarré ?"
   local name=${SAF_PUBLIC_HOST:-}; name=${name%%,*}; name=${name:-localhost}
   # certificate verified against the server's authority, connection forced to the loopback
-  curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
+  curl -fsS --noproxy "*" --max-time 20 --cacert "$DATA/tls/ca.pem" --resolve "$name:$PORT:127.0.0.1" \
     -H "X-SAF-Local-Token: $tok" "${@:2}" "https://$name:$PORT/api/local/$1" 2>/dev/null \
   || curl -fsS --max-time 20 --cacert "$DATA/tls/ca.pem" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://127.0.0.1:$PORT/api/local/$1"
 }
@@ -564,7 +564,7 @@ cl_api() { # cl_api CHEMIN [options curl] : API locale du nœud (serveur ou arbi
   if [ -s "$DATA/witness-tls/cert.pem" ]; then
     name=$(openssl x509 -in "$ca" -noout -ext subjectAltName 2>/dev/null | sed -n 's/.*\(DNS\|IP Address\):\([^, ]*\).*/\2/p' | head -1)
   fi
-  curl -sS --max-time 30 --cacert "$ca" --resolve "${name:-localhost}:$PORT:127.0.0.1" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://${name:-localhost}:$PORT/api/local/cluster/$1"
+  curl -sS --noproxy "*" --max-time 30 --cacert "$ca" --resolve "${name:-localhost}:$PORT:127.0.0.1" -H "X-SAF-Local-Token: $tok" "${@:2}" "https://${name:-localhost}:$PORT/api/local/cluster/$1"
 }
 cl_files() { # cl_files CONFIG_JSON TOKEN NODE [bootstrap] : fichiers du nœud dans les données
   install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$DATA"
