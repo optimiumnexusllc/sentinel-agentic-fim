@@ -173,6 +173,7 @@ func runCluster(cfg saf.Config) {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
 	log.Printf("arrêt du nœud…")
+	node.Drain(8 * time.Second) // a leader stops only once a follower holds its writes
 	sc, c2 := context.WithTimeout(context.Background(), 10*time.Second)
 	srv.Shutdown(sc)
 	c2()

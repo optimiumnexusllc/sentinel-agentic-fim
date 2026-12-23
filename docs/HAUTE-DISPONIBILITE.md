@@ -113,7 +113,11 @@ Supervision :
 
 ## 5. Garanties et limites
 
-**Perte de données en cas de panne (RPO).** Elle se limite aux écritures du meneur faites après la dernière copie de son suiveur, soit 2 s au plus par défaut. Elle est compensée en grande partie :
+**Arrêt ordonné : aucune perte.** Lors d'un `systemctl stop`, d'une mise à jour ou d'un `cluster stepdown`, le meneur refuse les nouvelles requêtes (les agents les gardent et passent à un autre serveur), puis attend qu'un suiveur ait copié tout ce qu'il a écrit, 8 s au plus, avant de s'arrêter.
+
+**Enrôlement d'un agent.** Il n'est acquitté qu'une fois copié par un suiveur (6 s au plus d'attente). L'agent efface son secret après l'enrôlement : sa clé doit survivre à une bascule.
+
+**Panne brutale du meneur (RPO).** La perte se limite aux écritures du meneur faites après la dernière copie de son suiveur, soit 2 s au plus par défaut. Elle est compensée en grande partie :
 
 - l'agent garde ses événements jusqu'à leur acquittement ;
 - l'état d'intégrité, scellé sur chaque agent, est revérifié par l'analyse de rattrapage.

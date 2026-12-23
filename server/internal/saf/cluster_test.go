@@ -427,7 +427,15 @@ func TestClusterFailover(t *testing.T) {
 		t.Fatal("santé du suiveur")
 	}
 
-	// the leader dies: B is elected with the witness, with the data
+	// a write just before an orderly stop: the leader drains, nothing is lost
+	h2 := testHost(A.node.app)
+	h2.ID, h2.Hostname = h2.ID+"-2", "srv-swift-02"
+	A.node.app.Store.mu.Lock()
+	A.node.app.Store.Put("hosts", h2.ID, h2)
+	A.node.app.Store.mu.Unlock()
+	A.node.Drain(5 * time.Second)
+
+	// the leader stops: B is elected with the witness, with the data
 	A.stop()
 	waitFor(t, 20*time.Second, "B élu meneur", func() bool { return leaderOf(B) == B })
 	B.node.app.Store.mu.RLock()
@@ -435,6 +443,12 @@ func TestClusterFailover(t *testing.T) {
 	B.node.app.Store.mu.RUnlock()
 	if got == nil || got.Hostname != "srv-paiement-01" {
 		t.Fatal("donnée écrite avant la panne absente du nouveau meneur")
+	}
+	B.node.app.Store.mu.RLock()
+	got2 := B.node.app.Store.Hosts[h2.ID]
+	B.node.app.Store.mu.RUnlock()
+	if got2 == nil {
+		t.Fatal("écriture faite juste avant l'arrêt ordonné perdue")
 	}
 	if st := B.status(); st["term"].(int64) < 2 {
 		t.Fatalf("mandat non incrémenté : %v", st["term"])

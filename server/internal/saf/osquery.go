@@ -144,6 +144,7 @@ func (a *App) osqEnroll(w http.ResponseWriter, r *http.Request) {
 		go a.autoBaseline(h.ID)
 	}
 	a.hub.Publish("host", h)
+	a.clusterCommit() // the agent erases its secret: its key must survive a failover
 	writeJSON(w, 200, map[string]any{"node_key": key, "node_invalid": false, "sentinel_signing_key": a.signingKeyB64()})
 }
 

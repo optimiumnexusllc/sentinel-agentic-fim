@@ -52,6 +52,9 @@ type Config struct {
 	ClusterToken string
 	// ClusterStatus, set by the cluster node, describes the cluster for the console.
 	ClusterStatus func() map[string]any `json:"-"`
+	// ClusterCommit, set by the cluster node, waits (bounded) until a follower
+	// holds the data up to this write: an enrolment is not lost by a failover.
+	ClusterCommit func(seq uint64) bool `json:"-"`
 }
 
 // distPath finds an agent package: <data>/dist (published by the operator)

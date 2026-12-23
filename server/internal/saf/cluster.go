@@ -507,6 +507,7 @@ type ClusterNode struct {
 	inSyncAt    time.Time
 	persistErr  string
 	campaigning bool
+	draining    bool      // orderly stop of the leader: only the copy is served
 	persisted   time.Time // leader: last write of its position
 	app         *App
 	appH        http.Handler
@@ -1040,6 +1041,7 @@ func (n *ClusterNode) becomeLeader(term int64) {
 			cfg.AgentServers = n.Cfg.agentServers()
 		}
 		cfg.ClusterStatus = n.Status
+		cfg.ClusterCommit = func(seq uint64) bool { return n.WaitCopied(seq, 6*time.Second) }
 		// a copy cut during a file leaves a partial last line: removed before opening
 		if k, err := repairJSONLTails(n.DataDir); err != nil {
 			n.logf("réparation des journaux : %v", err)
@@ -1155,6 +1157,9 @@ func (n *ClusterNode) committedLocked() clusterPos {
 
 // stepDown stops serving at once, then leaves the process: it comes back as a follower.
 func (n *ClusterNode) stepDown(reason string, voluntary bool) {
+	if voluntary {
+		n.Drain(8 * time.Second)
+	}
 	n.mu.Lock()
 	if n.role == "stopping" {
 		n.mu.Unlock()
@@ -1512,7 +1517,7 @@ func (n *ClusterNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n.mu.Lock()
-	role, a, h, lu, heard := n.role, n.app, n.appH, n.leaderURL, n.heard
+	role, a, h, lu, heard, draining := n.role, n.app, n.appH, n.leaderURL, n.heard, n.draining
 	valid := n.leaseValid(time.Now())
 	n.mu.Unlock()
 	switch role {
@@ -1523,6 +1528,10 @@ func (n *ClusterNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if !valid {
 			n.unavailable(w, r, "meneur sans majorité")
+			return
+		}
+		if draining && !strings.HasPrefix(p, "/api/repl/") {
+			n.unavailable(w, r, "meneur en retrait (arrêt ordonné)")
 			return
 		}
 		if r.Header.Get("X-SAF-Fwd-For") != "" {
@@ -1827,4 +1836,64 @@ func (n *ClusterNode) StatusText() string {
 		}
 	}
 	return b.String()
+}
+
+// clusterCommit waits until a follower holds what was just written (cluster only).
+func (a *App) clusterCommit() {
+	if a.Cfg.ClusterCommit != nil {
+		a.Cfg.ClusterCommit(a.Store.Seq())
+	}
+}
+
+// WaitCopied waits, at most timeout, until a data follower holds the leader's
+// writes up to seq. It returns at once when no follower is in contact (a
+// cluster reduced to its leader keeps serving).
+func (n *ClusterNode) WaitCopied(seq uint64, timeout time.Duration) bool {
+	end := time.Now().Add(timeout)
+	for {
+		n.mu.Lock()
+		term, contact, done := n.st.Term, false, false
+		for id, p := range n.peers {
+			m, _ := n.Cfg.member(id)
+			if m.Witness || p.err != "" || time.Since(p.contact) > n.eMin {
+				continue
+			}
+			contact = true
+			if p.pos.Term > term || (p.pos.Term == term && p.pos.Seq >= seq) {
+				done = true
+			}
+		}
+		lead := n.role == "leader" || n.draining
+		n.mu.Unlock()
+		if done {
+			return true
+		}
+		if !contact || !lead || time.Now().After(end) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Drain, on an orderly stop of the leader: new requests are refused (agents
+// keep them and turn to another server), then the leader waits until a
+// follower has copied everything it wrote. A planned failover loses nothing.
+func (n *ClusterNode) Drain(timeout time.Duration) {
+	n.mu.Lock()
+	a := n.app
+	lead := n.role == "leader" && a != nil
+	if lead {
+		n.draining = true
+	}
+	n.mu.Unlock()
+	if !lead {
+		return
+	}
+	time.Sleep(300 * time.Millisecond) // requests in progress end
+	seq := a.Store.Seq()
+	if n.WaitCopied(seq, timeout) {
+		n.logf("arrêt ordonné : toutes les écritures (%d) sont copiées par un suiveur", seq)
+	} else {
+		n.logf("arrêt ordonné : copie des %d écritures non confirmée par un suiveur en %v", seq, timeout)
+	}
 }

@@ -188,6 +188,7 @@ func (a *App) relayEnroll(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	a.Audit("relay", clientIP(r), "relay.enroll", h.Hostname, "capteur temps réel "+req.SensorVersion)
 	a.hub.Publish("host", h)
+	a.clusterCommit()
 	writeJSON(w, 200, map[string]any{"token": tok, "host_id": h.ID})
 }
 

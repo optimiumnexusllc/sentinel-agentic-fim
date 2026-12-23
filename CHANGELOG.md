@@ -9,6 +9,7 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
   - trois votants ou plus (serveurs et arbitres sans données) ; meneur élu à la majorité, pré-vote, vote écrit sur disque avant d'être donné, candidat refusé si ses données sont moins récentes ;
   - bascule automatique en quelques secondes (ou manuelle, `--failover manual`) ; bail du meneur et fidélité des votants : deux meneurs ne servent jamais en même temps ; un meneur sans majorité cesse de servir et redémarre en suiveur ;
   - actif / actif : chaque serveur sert agents et console, relaie l'écriture au meneur (TLS épinglé, adresse du client signée) et sert les paquets d'agents depuis sa copie ; actif / passif : les suiveurs renvoient vers le meneur ;
+  - arrêt ordonné du meneur (arrêt du service, mise à jour, `cluster stepdown`) sans perte : il attend qu'un suiveur ait copié ses écritures ; un enrôlement d'agent n'est acquitté qu'une fois copié ;
   - copie continue toutes les 2 s (empreintes d'en-tête mises en cache) ; un ancien meneur consigne le nombre exact d'écritures non copiées (`cluster-divergence.log`) ; journaux coupés en cours de copie réparés avant l'ouverture ;
   - échanges entre nœuds authentifiés HMAC-SHA-256 dans les deux sens, horodatés, à usage unique ; configuration comparée par empreinte ;
   - `sentinel-fim-server-setup cluster init | join | witness | status | promote | stepdown | leave` ; les données d'un serveur installé seul sont mises de côté, jamais effacées ;
