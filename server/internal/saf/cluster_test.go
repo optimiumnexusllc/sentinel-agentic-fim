@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -471,23 +470,47 @@ func TestClusterFailover(t *testing.T) {
 		t.Fatalf("remplacement des données de l'ancien meneur non consigné : %v", err)
 	}
 
-	// B alone (A and the witness gone): no majority, B stops serving and leaves
-	A.stop()
-	W.stop()
+	// planned switchover: B steps down (drain, exit 75, restarted by the
+	// service manager as a follower) and A, holding a recent copy, is elected
+	waitFor(t, 10*time.Second, "A à jour vu du meneur", func() bool {
+		B.node.mu.Lock()
+		defer B.node.mu.Unlock()
+		p := B.node.peers[A.id]
+		return !p.lastSync.IsZero() && time.Since(p.lastSync) < 5*time.Second
+	})
+	go B.node.stepDown("bascule planifiée", true)
 	select {
 	case code := <-B.exited:
+		if code != ExitStepDown {
+			t.Fatalf("code de sortie %d", code)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("le meneur ne se retire pas")
+	}
+	B.stop()
+	B.start(t)
+	waitFor(t, 20*time.Second, "A élu après le retrait de B", func() bool { return leaderOf(A) == A })
+	waitFor(t, 20*time.Second, "B suit A", func() bool {
+		B.node.mu.Lock()
+		defer B.node.mu.Unlock()
+		return B.node.leader == A.id
+	})
+
+	// A alone (B and the witness gone): no majority, A stops serving and leaves
+	B.stop()
+	W.stop()
+	select {
+	case code := <-A.exited:
 		if code != ExitStepDown {
 			t.Fatalf("code de sortie %d", code)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("le meneur isolé sert toujours")
 	}
-	if resp, _ := get(B, "/api/brand"); resp != nil && resp.StatusCode == 200 {
+	if resp, _ := get(A, "/api/brand"); resp != nil && resp.StatusCode == 200 {
 		t.Fatal("le meneur sans majorité répond encore")
 	}
 }
-
-var _ = sync.Mutex{}
 
 // Manual failover: no change of leader without the operator, but the last
 // leader comes back by itself after a full stop (cold start).

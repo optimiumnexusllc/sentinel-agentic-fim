@@ -488,39 +488,41 @@ type ClusterNode struct {
 	eMin    time.Duration
 	lease   time.Duration
 
-	mu          sync.Mutex
-	st          clusterState
-	role        string // follower | candidate | leader | witness | stopping
-	leader      string
-	leaderURL   string
-	heard       time.Time // last heartbeat of a leader (or vote given)
-	votedCand   string    // candidate this node voted for, and when: no other
-	votedAt     time.Time // candidate is helped before the minimum election timeout
-	deadline    time.Time // next candidacy
-	committed   clusterPos
-	peers       map[string]*peerInfo
-	since       time.Time   // leader since
-	base        clusterPos  // leader: position of its data at its election
-	former      *clusterPos // this node led before its restart: what it held then
-	formerClean bool
-	inSync      map[string]bool // followers the leader reported as copying (in_sync)
-	inSyncAt    time.Time
-	persistErr  string
-	campaigning bool
-	draining    bool      // orderly stop of the leader: only the copy is served
-	persisted   time.Time // leader: last write of its position
-	app         *App
-	appH        http.Handler
-	appStop     func()
-	appErr      string
-	syncer      *standby
-	syncStop    context.CancelFunc
-	syncDone    chan struct{}
-	certMu      sync.Mutex
-	cert        *tls.Certificate
-	certAt      time.Time
-	rp          *httputil.ReverseProxy
-	events      []string
+	mu            sync.Mutex
+	st            clusterState
+	role          string // follower | candidate | leader | witness | stopping
+	leader        string
+	leaderURL     string
+	heard         time.Time // last heartbeat of a leader (or vote given)
+	votedCand     string    // candidate this node voted for, and when: no other
+	votedAt       time.Time // candidate is helped before the minimum election timeout
+	deadline      time.Time // next candidacy
+	committed     clusterPos
+	peers         map[string]*peerInfo
+	since         time.Time   // leader since
+	base          clusterPos  // leader: position of its data at its election
+	former        *clusterPos // this node led before its restart: what it held then
+	formerClean   bool
+	inSync        map[string]bool // followers the leader reported as copying (in_sync)
+	inSyncAt      time.Time
+	persistErr    string
+	campaigning   bool
+	draining      bool // orderly stop of the leader: only the copy is served
+	lastPreVote   string
+	lastPreVoteAt time.Time
+	persisted     time.Time // leader: last write of its position
+	app           *App
+	appH          http.Handler
+	appStop       func()
+	appErr        string
+	syncer        *standby
+	syncStop      context.CancelFunc
+	syncDone      chan struct{}
+	certMu        sync.Mutex
+	cert          *tls.Certificate
+	certAt        time.Time
+	rp            *httputil.ReverseProxy
+	events        []string
 }
 
 // NewClusterNode prepares a node from <data>/cluster.json, cluster-node and cluster.token.
@@ -918,7 +920,14 @@ func (n *ClusterNode) campaign(ctx context.Context, force bool) (bool, string) {
 	if ok, why := n.ballot(ctx, voteReq{Term: term + 1, Candidate: n.Self.ID, Pos: pos, PreVote: true, Force: force, Config: n.cfgHash}); !ok {
 		n.mu.Lock()
 		n.resetDeadline(time.Now())
+		logIt := why != n.lastPreVote || time.Since(n.lastPreVoteAt) > 30*time.Second
+		if logIt {
+			n.lastPreVote, n.lastPreVoteAt = why, time.Now()
+		}
 		n.mu.Unlock()
+		if logIt {
+			n.logf("candidature écartée au pré-vote : %s", why)
+		}
 		return false, "pré-vote : " + why
 	}
 	n.mu.Lock()
@@ -1094,6 +1103,7 @@ func (n *ClusterNode) heartbeat(ctx context.Context) {
 	}
 	now := time.Now()
 	q := beatReq{Term: n.st.Term, Leader: n.Self.ID, URL: n.Self.URL, Committed: n.committedLocked(), Base: n.base, Config: n.cfgHash, Version: Version}
+	q.InSync = []string{n.Self.ID} // the leader holds the data
 	for id, p := range n.peers {
 		if m, _ := n.Cfg.member(id); !m.Witness && !p.lastSync.IsZero() && now.Sub(p.lastSync) < time.Duration(n.Cfg.MaxLagS)*time.Second {
 			q.InSync = append(q.InSync, id)

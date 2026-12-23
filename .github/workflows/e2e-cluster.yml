@@ -144,6 +144,12 @@ jobs:
           for i in $(seq 30); do sudo sentinel-fim-server-setup cluster status | grep -q "copie" && break; sleep 2; done
       - name: Bascule planifiée — retrait de fim-b, fim-a élu
         run: |
+          # fim-a holds a recent copy, as seen by the leader
+          for i in $(seq 30); do $B "sudo sentinel-fim-server-setup cluster status" | grep -Eq "fim-a +serveur +ok +[0-9]+ s" && break; sleep 2; done
+          $B "sudo sentinel-fim-server-setup cluster status" | tee /dev/stderr | grep -Eq "fim-a +serveur +ok +[0-9]+ s"
+          # fim-a holds a recent copy, as seen by the leader
+          for i in $(seq 30); do $B "sudo sentinel-fim-server-setup cluster status" | grep -Eq "fim-a +serveur +ok +[0-9]+ s" && break; sleep 2; done
+          $B "sudo sentinel-fim-server-setup cluster status" | tee /dev/stderr | grep -Eq "fim-a +serveur +ok +[0-9]+ s"
           $B "sudo sentinel-fim-server-setup cluster stepdown" | tee /tmp/sd.log
           grep -q "retrait du meneur" /tmp/sd.log
           for i in $(seq 60); do curl -fsk https://fim-a:8443/healthz 2>/dev/null | grep -q '"role":"primary"' && break; sleep 1; done
