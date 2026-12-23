@@ -10,6 +10,8 @@
 
 <p align="center"><img src="docs/images/console-tableau-de-bord.png" alt="SENTINEL command centre: security posture, open alerts, integrity activity, compliance" width="100%"></p>
 
+> **Version 1.9.0 released on 23 December 2026** ([download](https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases/tag/v1.9.0)): active / active or active / passive **high-availability cluster** with automatic failover, **Cyber Resilience Act** readiness (support period, CSAF advisories, SBOM, disclosure policy, decommissioning), and **release signing** built into the pipeline (Authenticode, GPG, Apple notarization). [All versions](CHANGELOG.md)
+
 ## In short
 
 SENTINEL-AGENTIC-FIM is a file integrity monitoring (FIM) and configuration integrity platform built for banks and payment processors. It covers PCI DSS 4.0.1 (10.2, 10.3.4, 10.7.2, 11.5, 6.4.3, 11.6.1), DORA (art. 9, 10, 17–19), ISO/IEC 27001:2022 (A.8.9, A.8.15, A.8.16, A.8.32) and SWIFT CSCF (6.2, 6.4).
@@ -27,7 +29,7 @@ SENTINEL-AGENTIC-FIM is a file integrity monitoring (FIM) and configuration inte
 | **Harden** | CIS-style assessment: 133 Linux and Windows checks, score, drift alerts, exceptions under four eyes |
 | **Protect** | File locks, automatic restore, ransomware response, decoys, kernel write blocking |
 | **Prove** | Ed25519-signed baselines, archive sealed with **post-quantum signatures and RFC 3161 timestamps**, **TPM 2.0 / IMA attestation**, chained audit log, compliance reports |
-| **Operate** | One-command deployment (`deploy.sh`), offline appliance, **10,000 agents per server**, active/passive HA, **tenants (MSSP)**, **MCP server**, full white label |
+| **Operate** | One-command deployment (`deploy.sh`), offline appliance, **10,000 agents per server**, **active / active cluster with automatic failover**, **tenants (MSSP)**, **MCP server**, full white label |
 
 ## What no FIM on the market does
 
@@ -84,7 +86,9 @@ sudo sentinel-fim-server-setup cluster join --bundle cluster-join.conf --node fi
 sudo sentinel-fim-server-setup cluster status
 ```
 
-The leader is elected by a majority and is the only writer; in active / active every server serves agents and operators and relays writes to the leader. Two leaders never serve at the same time (durable votes, most recent data required, leader lease).
+The leader is elected by a majority and is the only writer; in active / active every server serves agents and operators and relays writes to the leader. Two leaders never serve at the same time (durable votes, most recent data required, leader lease). A planned stop of the leader loses nothing: it waits until a follower holds its writes.
+
+<p align="center"><img src="docs/images/console-haute-disponibilite.png" width="100%" alt="Console, Settings, High availability: production-paris cluster in active / active mode, leader fim-paris, 3 of 3 voters reachable"></p>
 
 High availability, two servers with manual failover:
 

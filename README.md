@@ -41,12 +41,12 @@
   <img src="docs/images/console-tableau-de-bord.png" alt="Centre de commande : posture de sécurité, alertes, activité d'intégrité sur 24 h, conformité continue" width="100%">
 </p>
 
-> **Nouveau dans la prochaine version : huit fonctions qu'aucun FIM du marché n'offre aujourd'hui.**
-> - Archive inviolable sur dix ans (signature post-quantique, horodatage tiers).
-> - Configuration attendue lue dans Git ; binaires reliés au pipeline qui les a construits (SBOM, Sigstore).
-> - Retour arrière en un clic ; détection des propagations sur plusieurs serveurs ; bruit appris sous contrôle humain.
-> - Attestation TPM de la chaîne de démarrage ; serveur MCP pour votre assistant IA.
-> - [Voir les exclusivités](#ce-quaucun-fim-du-marché-ne-fait) · [toutes les versions](CHANGELOG.md)
+> **Version 1.9.0 publiée le 23/12/2026** ([télécharger](https://github.com/optimiumnexusllc/sentinel-agentic-fim/releases/tag/v1.9.0)) :
+> - **Cluster haute disponibilité actif / actif ou actif / passif**, bascule automatique en quelques secondes ([détails](docs/HAUTE-DISPONIBILITE.md)) ;
+> - **Cyber Resilience Act** : période de support affichée, avis de sécurité CSAF, SBOM, politique de divulgation, mise hors service ([détails](docs/CRA.md)) ;
+> - **signature des livraisons** intégrée : Authenticode, GPG, notarisation Apple ([détails](docs/SIGNATURE-LIVRAISONS.md)).
+>
+> Et huit fonctions qu'aucun FIM du marché n'offre : archive inviolable sur dix ans (post-quantique, horodatage tiers), configuration attendue lue dans Git, binaires reliés à leur pipeline (SBOM, Sigstore), retour arrière en un clic, propagations multi-serveurs, bruit appris sous contrôle humain, attestation TPM, serveur MCP. [Voir les exclusivités](#ce-quaucun-fim-du-marché-ne-fait) · [toutes les versions](CHANGELOG.md)
 
 ---
 
@@ -82,7 +82,7 @@ SENTINEL-AGENTIC-FIM fait ce travail à sa place, **sur l'infrastructure de la b
 | **Protéger** | Fichiers verrouillés et restaurés, tentatives bloquées attribuées, rançongiciel suspendu, fichiers leurres |
 | **Corriger** | **Retour arrière en un clic** depuis n'importe quel événement, fichier créé mis en quarantaine, par ordre signé |
 | **Prouver** | Références signées Ed25519, archive scellée **post-quantique et horodatée RFC 3161**, attestation **TPM**, rapports **PCI DSS 4.0.1, DORA, ISO 27001, SWIFT CSCF** |
-| **Exploiter** | Déploiement en une commande depuis GitHub (`deploy.sh`), appliance tout-en-un hors ligne, **10 000 agents par serveur**, haute disponibilité, **mandants (MSSP)**, serveur **MCP** |
+| **Exploiter** | Déploiement en une commande depuis GitHub (`deploy.sh`), appliance tout-en-un hors ligne, **10 000 agents par serveur**, **cluster actif / actif à bascule automatique**, **mandants (MSSP)**, serveur **MCP** |
 | **Personnaliser** | Marque blanche de la page de connexion jusqu'au menu GRUB, plusieurs marques par serveur, packs signés |
 
 ---
@@ -153,7 +153,7 @@ Au-delà de l'empreinte : **ACL, propriétaire et flux de données alternatifs**
 Les analystes se connectent avec leur compte d'entreprise. Client LDAP v3 écrit pour le produit, **sans dépendance** : LDAPS et StartTLS (LDAP en clair refusé), autorité de certification de la banque, bascule entre plusieurs contrôleurs, **groupes imbriqués Active Directory**, correspondance groupe → rôle, création du compte à la première connexion, raisons de refus précises (compte désactivé, verrouillé, expiré, mot de passe à changer…). Un compte désactivé ou retiré de ses groupes dans l'annuaire **perd ses sessions ouvertes en moins de 10 minutes**. Le mot de passe du compte de service est chiffré au repos et toute modification qui affaiblit la configuration passe par les quatre yeux.
 
 
-<p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte : tâche cron créée par bash puis supprimée par rm, auteur identifié, lignes ajoutées analysées, hypothèses et actions recommandées" width="100%"></p>
+<p align="center"><img src="docs/images/console-alerte-analyse.png" alt="Alerte critique : clé SSH autorisée ajoutée sur un serveur, auteur identifié, analyse de l'agent, hypothèses et actions recommandées" width="100%"></p>
 <p align="center"><sub>Alerte réelle de l'agent natif Linux : création d'une tâche cron qui télécharge et exécute une charge distante. L'auteur (<code>bash</code>, compte root) est identifié, la suppression par <code>rm</code> aussi. Les lignes ajoutées sont analysées. Analyse produite ici par le système expert embarqué (sans LLM).</sub></p>
 
 ### 4. Une IA qui enquête, pas un chatbot, et qui reste chez vous
@@ -286,6 +286,10 @@ Les pages de paiement sont surveillées sous trois angles :
 - **Évaluation du durcissement (CIS)** : 133 contrôles Linux et Windows en lecture seule. Score, dérives alertées, exceptions sous quatre yeux, rapport d'audit ([détails](docs/DURCISSEMENT.md)).
 - **Cluster haute disponibilité, actif / actif ou actif / passif** ([détails](docs/HAUTE-DISPONIBILITE.md)) : trois votants ou plus (deux serveurs et un arbitre), meneur élu à la majorité, **bascule automatique en quelques secondes**. En actif / actif, chaque serveur sert agents et opérateurs et relaie l'écriture au meneur ; deux meneurs ne servent jamais en même temps (vote durable, données les plus récentes exigées, bail). Échanges entre nœuds authentifiés HMAC dans les deux sens.
 - **Secours répliqué (actif / passif à deux serveurs)** : copie continue (autorité épinglée), promu en une commande. Les agents basculent seuls ; un double principal est impossible grâce aux époques.
+
+<p align="center"><img src="docs/images/console-haute-disponibilite.png" width="100%" alt="Console, Paramètres, Haute disponibilité : cluster production-paris en actif / actif, meneur fim-paris, 3 votants joignables sur 3, retard de copie du suiveur, bascules planifiées sans perte"></p>
+<p align="center"><sub>Cluster de démonstration à trois votants : deux bascules planifiées, aucune écriture perdue</sub></p>
+
 - **Archive consultable sur toute la rétention** : recherche par période, texte, hôte et action. Segments scellés et compressés ; 200 000 événements cherchés en 30 ms.
 - **Serveur Go sans aucune dépendance externe**, console sans ressource externe : fonctionne en réseau isolé.
 - **SSO OpenID Connect** (Entra ID, ADFS, Okta, Ping, Keycloak), MFA TOTP par QR code, politique de mots de passe PCI 8, RBAC (administrateur, analyste SOC, auditeur).
@@ -320,13 +324,13 @@ Les pages de paiement sont surveillées sous trois angles :
 </tr>
 </table>
 
-<sub>Captures réelles de la console (décembre 2026). Le parc vient du simulateur fourni (<code>sentinel-fim-sim</code>, 16 hôtes) ; l'alerte de la section 3 et la télémétrie d'agent viennent d'un agent natif réel ; captures de l'appliance : VM de recette <code>e2e-appliance</code>.</sub>
+<sub>Captures réelles de la console 1.9.0 (23/12/2026), servie par un cluster de démonstration à trois votants : le parc du simulateur fourni (<code>sentinel-fim-sim</code>, 16 hôtes) passe par le serveur suiveur, qui relaie au meneur (actif / actif) ; l'alerte de la section 3 et la télémétrie d'agent viennent d'un agent natif réel ; captures de l'appliance : VM de recette <code>e2e-appliance</code>.</sub>
 
 ---
 
 ## Validé en conditions réelles
 
-Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **23/12/2026, commit `876bafd`** : les 17 recettes réussies sous Linux et Windows (macOS : exécuteurs GitHub indisponibles ce jour-là), Go 1.26.12, 0 vulnérabilité connue (govulncheck).
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **23/12/2026, commit `4ca6e78` (version 1.9.0 publiée)** : les 17 recettes réussies, macOS compris, Go 1.26.12, 0 vulnérabilité connue (govulncheck).
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|
@@ -485,8 +489,8 @@ CHANGELOG.md            journal des versions          SECURITY.md   signalement 
 
 ## Statut
 
-**Prêt pour un pilote bancaire.** Avant la production, il reste à faire :
-- le certificat de signature de code Windows et la notarisation Apple (la chaîne Sigstore et SLSA est en place) ;
+**Version 1.9.0 publiée. Prête pour un pilote bancaire.** Avant la production, il reste à faire :
+- fournir les moyens de signature de l'éditeur (Azure Artifact Signing, clé GPG, Developer ID Apple) : la signature est intégrée à la publication, la chaîne Sigstore et SLSA est en place ;
 - la recette sur les images de référence de la banque ;
 - le choix et la validation du modèle IA sur son matériel ;
 - un test d'intrusion indépendant, puis l'évaluation CSPN par un CESTI agréé (dossier préparé).

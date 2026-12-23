@@ -4,6 +4,9 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 
 ## [Non publié]
 
+### Corrigé
+- Console, Journal d'audit, « Vérifier » les sceaux sur une installation neuve (aucun jour encore scellé) : erreur JavaScript au lieu du message « aucun segment complet ». Le serveur renvoie une liste vide, la console la tolère.
+
 ## [1.9.0] — 2026-12-23 · Cluster haute disponibilité, Cyber Resilience Act et signature des livraisons
 
 ### Ajouté

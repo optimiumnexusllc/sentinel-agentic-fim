@@ -516,6 +516,9 @@ func (a *App) verifySeals() (bool, []SealStatus) {
 func (a *App) apiSeals(w http.ResponseWriter, r *http.Request) {
 	a.sealSegments()
 	ok, list := a.verifySeals()
+	if list == nil {
+		list = []SealStatus{} // a fresh installation has no sealed day yet: an empty list, not null
+	}
 	if len(list) > 400 {
 		list = list[:400]
 	}
