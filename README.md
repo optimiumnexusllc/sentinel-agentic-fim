@@ -326,7 +326,7 @@ Les pages de paiement sont surveillées sous trois angles :
 
 ## Validé en conditions réelles
 
-Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **13/12/2026, commit `9da2867`** : les 16 recettes réussies, Go 1.26.12, 0 vulnérabilité connue (govulncheck).
+Chaque version passe des recettes de bout en bout sur de vraies machines GitHub Actions. Dernière exécution complète : **23/12/2026, commit `876bafd`** : les 17 recettes réussies sous Linux et Windows (macOS : exécuteurs GitHub indisponibles ce jour-là), Go 1.26.12, 0 vulnérabilité connue (govulncheck).
 
 | Recette | Plateformes | Ce qui est vérifié | Résultat |
 |---|---|---|---|

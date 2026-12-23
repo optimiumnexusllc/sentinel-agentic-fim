@@ -1,6 +1,6 @@
 # Préparation au déploiement
 
-**Statut au 13/12/2026, version 1.9.0 : prêt pour un pilote et la recette chez le client. Pas encore pour une mise en production bancaire.**
+**Statut au 23/12/2026, version 1.9.0 : prêt pour un pilote et la recette chez le client. Pas encore pour une mise en production bancaire.**
 
 Le produit est complet et ses 16 recettes de bout en bout passent sur des machines réelles : Linux, Windows, macOS, Kubernetes, haute disponibilité, 10 000 agents. Il reste huit étapes bloquantes, listées en section 2. Elles relèvent de la sécurité, de la recette chez le client et de l'industrialisation, pas du développement.
 
@@ -23,7 +23,7 @@ Le produit est complet et ses 16 recettes de bout en bout passent sur des machin
 
 ## 2. Bloquant avant production
 
-| # | Action | Responsable | État au 13/12/2026 |
+| # | Action | Responsable | État au 23/12/2026 |
 |---|---|---|---|
 | 1 | Rendre le dépôt **privé** | Optimium Nexus | ❌ le dépôt GitHub est **public** : code propriétaire et documentation interne exposés. GitHub → Settings → Danger Zone. |
 | 2 | **Publier la version** : étiquette `v1.9.0` | Optimium Nexus | ❌ aucune étiquette. Le workflow `release` publie alors les paquets, SHA256SUMS signé, SLSA et SBOM. Voir [LIVRAISON-1.9.0.md](LIVRAISON-1.9.0.md). |

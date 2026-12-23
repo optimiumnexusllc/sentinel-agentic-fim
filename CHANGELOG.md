@@ -4,6 +4,8 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
 
 ## [Non publié]
 
+## [1.9.0] — 2026-12-23 · Cluster haute disponibilité, Cyber Resilience Act et signature des livraisons
+
 ### Ajouté
 - **Cluster haute disponibilité, actif / actif ou actif / passif** ([HAUTE-DISPONIBILITE.md](docs/HAUTE-DISPONIBILITE.md)) :
   - trois votants ou plus (serveurs et arbitres sans données) ; meneur élu à la majorité, pré-vote, vote écrit sur disque avant d'être donné, candidat refusé si ses données sont moins récentes ;
@@ -17,10 +19,6 @@ Toutes les versions de SENTINEL-AGENTIC-FIM. Chaque version est validée par les
   - avant de prolonger une copie par sa fin, le suiveur vérifie qu'elle est le début du fichier du meneur (sinon copie complète) ;
   - console : **Paramètres → Haute disponibilité** (meneur, mandat, votants, retard de copie, bail) ;
   - recette `e2e-cluster` sur trois machines réelles avec un agent.
-
-## [1.9.0] — 2026-12-13 · Cyber Resilience Act et signature des livraisons
-
-### Ajouté
 - **Signature des livraisons** ([procédure](docs/SIGNATURE-LIVRAISONS.md)), chacune activée dès que ses moyens sont fournis à GitHub :
   - Windows : Authenticode de l'agent `.exe` et du `.msi` par Azure Artifact Signing (clé dans un HSM FIPS 140-2 niveau 3 de Microsoft, identité fédérée OIDC, aucun secret stocké) ; certificat PKCS#12 accepté pour l'existant. Le binaire est signé avant d'être mis dans le MSI, le zip et le paquet serveur ;
   - Linux : paquets rpm et deb signés GPG (`rpm -K`, `debsig-verify`) ; empreintes `SHA256SUMS.asc` et clé publique `sentinel-fim-release-key.asc` jointes à la publication ;

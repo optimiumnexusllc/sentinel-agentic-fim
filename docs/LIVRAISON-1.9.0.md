@@ -54,6 +54,7 @@ gh attestation verify sentinel-agentic-fim-server-1.9.0-linux-amd64.tar.gz -R op
 
 - [ ] Fenêtre de changement ouverte et changement approuvé, rattaché dans la plateforme par la référence du changement.
 - [ ] Serveur principal mis à jour, puis le serveur de secours en haute disponibilité (même paquet). Vérifier que la réplication reprend.
+- [ ] Cluster ([HAUTE-DISPONIBILITE.md](HAUTE-DISPONIBILITE.md)) : mettre à jour les suiveurs et l'arbitre un par un, puis `cluster stepdown` sur le meneur et le mettre à jour. Vérifier `cluster status` (tous les votants « ok », bail valide) après chaque nœud.
 - [ ] Agents mis à jour par vagues :
   - 10 % du parc ;
   - observation pendant 30 min ;
